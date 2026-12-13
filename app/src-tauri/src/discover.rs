@@ -1,0 +1,80 @@
+//! Finding Claude Code config folders on this machine (WSL distros on Windows).
+
+use std::path::PathBuf;
+#[cfg(windows)]
+use std::process::Command;
+use std::time::Duration;
+
+#[cfg(windows)]
+use ezzio_core::sources::parse_wsl_list;
+use ezzio_core::sources::{find_config_dirs, ConfigDir};
+
+const ROOT_TIMEOUT: Duration = Duration::from_secs(3);
+
+pub fn config_dirs() -> Vec<ConfigDir> {
+    find_config_dirs(&candidate_roots(), ROOT_TIMEOUT)
+}
+
+fn candidate_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    #[cfg(windows)]
+    {
+        for distro in wsl_distros() {
+            if let Some(home) = wsl_home(&distro) {
+                let home = home.trim().trim_start_matches('/').replace('/', "\\");
+                roots.push(PathBuf::from(format!(r"\\wsl.localhost\{distro}\{home}\.claude")));
+            }
+        }
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            roots.push(PathBuf::from(profile).join(".claude"));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(dir) = std::env::var("CLAUDE_CONFIG_DIR") {
+            roots.push(PathBuf::from(dir));
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            roots.push(PathBuf::from(home).join(".claude"));
+        }
+    }
+    roots.dedup();
+    roots
+}
+
+#[cfg(windows)]
+fn hidden(cmd: &mut Command) -> &mut Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW)
+}
+
+#[cfg(windows)]
+fn wsl_distros() -> Vec<String> {
+    hidden(Command::new("wsl.exe").args(["-l", "-q"]))
+        .output()
+        .map(|o| parse_wsl_list(&o.stdout))
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn wsl_home(distro: &str) -> Option<String> {
+    let out = hidden(Command::new("wsl.exe").args(["-d", distro, "--", "sh", "-c", "echo $HOME"]))
+        .output()
+        .ok()?;
+    let home = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    home.starts_with('/').then_some(home)
+}
+
+/// Whether Ezzio can install its hook in this folder in M1 (WSL or Linux/macOS).
+pub fn hook_supported(dir: &ConfigDir) -> bool {
+    let s = dir.path.to_string_lossy();
+    s.starts_with(r"\\wsl") || !cfg!(windows)
+}
+
+/// The command written into settings.json for this folder.
+pub fn hook_command(dir: &ConfigDir) -> String {
+    let s = dir.path.to_string_lossy();
+    let linux = ezzio_core::sources::wsl_linux_path(&s).unwrap_or_else(|| s.into_owned());
+    format!("sh \"{linux}/ezzio/{}\"", ezzio_core::hooks::HOOK_MARKER)
+}

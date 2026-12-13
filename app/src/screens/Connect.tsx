@@ -1,0 +1,78 @@
+import { useEffect, useState } from "react";
+import { api, type ConnectItem } from "../api";
+
+type Pending = { path: string; kind: "connect" | "disconnect"; before: string; after: string };
+
+export function Connect() {
+  const [items, setItems] = useState<ConnectItem[]>([]);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [message, setMessage] = useState("");
+
+  const load = async () => setItems(await api.connectPreview());
+  useEffect(() => { load(); }, []);
+
+  const confirm = async () => {
+    if (!pending) return;
+    try {
+      const backup = pending.kind === "connect"
+        ? await api.connectApply(pending.path)
+        : await api.disconnectApply(pending.path);
+      setMessage(backup ? `Done. Backup saved as ${backup}` : "Nothing needed changing.");
+    } catch (e) {
+      setMessage(`Not changed: ${String(e)}`);
+    }
+    setPending(null);
+    load();
+  };
+
+  return (
+    <div className="screen">
+      <h1>Connect to Claude Code</h1>
+      <p className="meta">
+        Ezzio adds one hook to each folder's settings.json so it knows when a session finishes.
+        You'll see the exact change first, and a backup is saved before anything is written.
+      </p>
+      {message && <p className="notice" role="status">{message}</p>}
+      {items.length === 0 && <p className="meta">No Claude Code folders found yet.</p>}
+      {items.map((it) => (
+        <section key={it.settings_path} className="card">
+          <div className="row between">
+            <span>
+              <span className="title">{it.label}</span>
+              <span className="meta mono">{it.settings_path}</span>
+            </span>
+            {!it.supported ? (
+              <span className="meta">Coming in a later version</span>
+            ) : it.installed ? (
+              <span className="row">
+                <span className="ok">Connected</span>
+                <button className="btn" onClick={async () => {
+                  const [before, after] = await api.disconnectPreview(it.settings_path);
+                  setPending({ path: it.settings_path, kind: "disconnect", before, after });
+                }}>Disconnect…</button>
+              </span>
+            ) : (
+              <button className="btn primary" onClick={() =>
+                setPending({ path: it.settings_path, kind: "connect", before: it.install_before, after: it.install_after })
+              }>Connect…</button>
+            )}
+          </div>
+        </section>
+      ))}
+
+      {pending && (
+        <section className="card" role="dialog" aria-label="Review the change">
+          <h2>{pending.kind === "connect" ? "Add Ezzio's hook?" : "Remove Ezzio's hook?"}</h2>
+          <div className="diff">
+            <div><span className="cap">Now</span><pre>{pending.before || "(empty file)"}</pre></div>
+            <div><span className="cap">After</span><pre>{pending.after}</pre></div>
+          </div>
+          <div className="row">
+            <button className="btn" onClick={() => setPending(null)}>Cancel</button>
+            <button className="btn primary" onClick={confirm}>Save change</button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
