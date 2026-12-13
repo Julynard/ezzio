@@ -344,6 +344,26 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
 - The mockup's office art is a placeholder; the real view uses the Pixel
   Agents style.
 
+### 5.15 Phone companion (M6, home-screen web app)
+- Ezzio on the PC can serve a phone version of its screens over the home
+  Wi-Fi. The phone opens it in its browser and adds it to the home screen
+  (a web app, no APK). Decided by the author 2026-12-13.
+- Off by default. Turning it on shows a QR code with the address and a
+  pairing key; only paired phones get in. Listens on the local network only
+  and refuses connections from outside private address ranges.
+- On the phone: session list, done alerts, read transcripts, mark read,
+  Files/links browsing. Terminal on the phone: later, if wanted.
+- Known limits to settle when planning M6:
+  - Browsers only allow full web-app features (offline, installable app,
+    notifications) on HTTPS. On a plain local address the home-screen icon
+    works but behaves like a bookmark. Options: Ezzio creates its own local
+    certificate that the phone trusts once, or the user uses Tailscale's
+    HTTPS names.
+  - Alerts reach the phone while the web app is open. Alerts on a locked
+    phone need a push service that goes through the internet (browser
+    vendor's servers) or a native app; out of scope unless the author wants
+    it.
+
 ## 6. Connecting to Claude Code
 
 Ezzio adds two things to each account's `settings.json`, only after showing
@@ -436,9 +456,12 @@ and logo: `assets/brand/` (desk bell whose button is the "ding" dot).
 - Installer, updater, hooks with consent, accounts, terminal, search,
   attachments, usage bars, done alerts.
 
+**M6** (after M3)
+- Phone companion web app (5.15).
+
 **v2**
 - Plan estimates and the optional `ezzio estimate` skill.
-- Office view (5.14).
+- Office view (5.14), postponed by the author in favour of the core build.
 - macOS and Linux builds (keep v1 code portable: no Windows-only paths outside
   platform modules).
 

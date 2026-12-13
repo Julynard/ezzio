@@ -19,7 +19,8 @@
 | M3 | Built-in terminal: PTY tabs, quick commands, find bar, image paste, status line capture, usage panel, skill banner, full tray popover | 5.2, 5.8 (v1), 5.11 banner |
 | M4 | Setup and accounts: first-run wizard, storage, add account, resume as, native Windows hook, installer and updater | 5.7, 7 |
 | M5 | Files, photos and links (with OCR), Skills tab, Projects and git | 5.6, 5.10, 5.11, 5.12, 5.13 |
-| v2 | Plan estimates, Office view, macOS/Linux | 5.8 (v2), 5.14 |
+| M6 | Phone companion: home-screen web app over home Wi-Fi, QR pairing | 5.15 |
+| v2 | Plan estimates, Office view (postponed), macOS/Linux | 5.8 (v2), 5.14 |
 
 ## Global Constraints
 
