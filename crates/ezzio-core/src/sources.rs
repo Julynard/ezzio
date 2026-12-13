@@ -104,3 +104,13 @@ pub fn list_session_files(dir: &ConfigDir) -> Vec<PathBuf> {
     files.sort_by(|a, b| b.0.cmp(&a.0));
     files.into_iter().map(|(_, p)| p).collect()
 }
+
+/// The Linux path inside WSL for a Windows `\\wsl.localhost\<distro>\...` or
+/// `\\wsl$\<distro>\...` path; None for any other path.
+pub fn wsl_linux_path(windows_path: &str) -> Option<String> {
+    let rest = windows_path
+        .strip_prefix(r"\\wsl.localhost\")
+        .or_else(|| windows_path.strip_prefix(r"\\wsl$\"))?;
+    let (_distro, inner) = rest.split_once('\\')?;
+    Some(format!("/{}", inner.replace('\\', "/")))
+}

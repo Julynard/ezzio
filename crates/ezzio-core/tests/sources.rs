@@ -64,3 +64,14 @@ fn sessions_newest_first() {
     let dir = ConfigDir { path: tmp.path().to_path_buf(), label: "test".into() };
     assert_eq!(list_session_files(&dir), vec![new, old]);
 }
+
+#[test]
+fn wsl_path_to_linux() {
+    use ezzio_core::sources::wsl_linux_path;
+    assert_eq!(
+        wsl_linux_path(r"\\wsl.localhost\Ubuntu\home\dev\.claude").as_deref(),
+        Some("/home/dev/.claude")
+    );
+    assert_eq!(wsl_linux_path(r"\\wsl$\Debian\root\.claude").as_deref(), Some("/root/.claude"));
+    assert_eq!(wsl_linux_path(r"C:\Users\dev\.claude"), None);
+}
