@@ -8,4 +8,8 @@ pub enum CoreError {
     Json(#[from] serde_json::Error),
     #[error("file has no user or assistant messages")]
     NotASession,
+    #[error("settings.json can't be changed safely: {0}")]
+    InvalidSettings(String),
+    #[error("settings.json changed since the plan was made")]
+    Changed,
 }

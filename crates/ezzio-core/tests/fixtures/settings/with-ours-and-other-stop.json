@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "sh \"/home/dev/.claude/ezzio/ezzio-stop-hook.sh\"" } ] },
+      { "hooks": [ { "type": "command", "command": "afplay done.wav" } ] }
+    ]
+  }
+}

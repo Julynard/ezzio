@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": ["Bash(git status)"]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"/home/dev/.claude/hooks/start.js\"", "timeout": 30 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"/home/dev/.claude/hooks/prompt.js\"" }
+        ]
+      }
+    ]
+  },
+  "statusLine": { "type": "command", "command": "bash /home/dev/.claude/statusline.sh" },
+  "enabledPlugins": { "example@market": true }
+}
