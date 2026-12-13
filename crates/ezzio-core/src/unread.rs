@@ -68,12 +68,13 @@ impl UnreadStore {
     }
 
     /// Where reading of an events file stopped last time (0 if never read).
-    pub fn get_offset(&self, path: &str) -> Result<u64, CoreError> {
+    /// The saved read position in an events file, or None if never saved.
+    pub fn get_offset(&self, path: &str) -> Result<Option<u64>, CoreError> {
         let mut stmt = self.conn.prepare("SELECT offset FROM offsets WHERE path = ?1")?;
         let mut rows = stmt.query([path])?;
         Ok(match rows.next()? {
-            Some(r) => r.get::<_, i64>(0)? as u64,
-            None => 0,
+            Some(r) => Some(r.get::<_, i64>(0)? as u64),
+            None => None,
         })
     }
 

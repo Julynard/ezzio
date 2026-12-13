@@ -48,15 +48,29 @@ pub fn plan_uninstall(settings_path: &Path) -> Result<InstallPlan, CoreError> {
     let Some(stop) = hooks.get_mut("Stop").and_then(Value::as_array_mut) else {
         return Ok(unchanged(settings_path, before, false));
     };
-    let len_before = stop.len();
-    stop.retain(|g| !group_is_ours(g));
-    if stop.len() == len_before {
+    if !stop.iter().any(group_is_ours) {
         return Ok(unchanged(settings_path, before, false));
     }
+    // Remove only Ezzio's own entries; keep the user's commands in a shared group.
+    for group in stop.iter_mut() {
+        if let Some(hs) = group.get_mut("hooks").and_then(Value::as_array_mut) {
+            hs.retain(|h| !is_ours(h));
+        }
+    }
+    stop.retain(|g| g.get("hooks").and_then(Value::as_array).map_or(true, |hs| !hs.is_empty()));
     if stop.is_empty() {
         hooks.remove("Stop");
     }
     Ok(changed(settings_path, before, &root))
+}
+
+/// Like [`apply`], but also refuses unless the plan starts from exactly the
+/// text the user approved in the preview.
+pub fn apply_approved(plan: &InstallPlan, approved_before: &str, now: DateTime<Utc>) -> Result<PathBuf, CoreError> {
+    if plan.before != approved_before {
+        return Err(CoreError::Changed);
+    }
+    apply(plan, now)
 }
 
 /// Writes `settings.json.ezzio-backup-<UTC time>` with the old content, then
@@ -77,7 +91,7 @@ pub fn apply(plan: &InstallPlan, now: DateTime<Utc>) -> Result<PathBuf, CoreErro
         .unwrap_or_else(|| "settings.json".into());
     let backup = plan
         .settings_path
-        .with_file_name(format!("{file_name}.ezzio-backup-{}", now.format("%Y%m%dT%H%M%SZ")));
+        .with_file_name(format!("{file_name}.ezzio-backup-{}", now.format("%Y%m%dT%H%M%S%.3fZ")));
     fs::write(&backup, &plan.before)?;
     fs::write(&plan.settings_path, &plan.after)?;
     Ok(backup)
@@ -112,12 +126,14 @@ fn group_is_ours(group: &Value) -> bool {
         .get("hooks")
         .and_then(Value::as_array)
         .is_some_and(|hs| {
-            hs.iter().any(|h| {
-                h.get("command")
-                    .and_then(Value::as_str)
-                    .is_some_and(|c| c.contains(HOOK_MARKER))
-            })
+            hs.iter().any(is_ours)
         })
+}
+
+fn is_ours(hook: &Value) -> bool {
+    hook.get("command")
+        .and_then(Value::as_str)
+        .is_some_and(|c| c.contains(HOOK_MARKER))
 }
 
 fn unchanged(path: &Path, before: String, already_installed: bool) -> InstallPlan {

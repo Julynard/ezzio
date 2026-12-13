@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use chrono::{TimeZone, Utc};
-use ezzio_core::alerts::{badge_name, process_events, Theme};
+use ezzio_core::alerts::{badge_name, decide_alerts, process_events, record_alerts, Theme};
 use ezzio_core::events::StopEvent;
 use ezzio_core::unread::UnreadStore;
 
@@ -67,7 +67,19 @@ fn offsets_survive_reopen() {
     let db = d.path().join("ezzio.db");
     UnreadStore::open(&db).unwrap().set_offset("/c/ezzio/events.jsonl", 512).unwrap();
     let again = UnreadStore::open(&db).unwrap();
-    assert_eq!(again.get_offset("/c/ezzio/events.jsonl").unwrap(), 512);
-    assert_eq!(again.get_offset("/other").unwrap(), 0);
+    assert_eq!(again.get_offset("/c/ezzio/events.jsonl").unwrap(), Some(512));
+    assert_eq!(again.get_offset("/other").unwrap(), None);
     fs::remove_file(db).ok();
+}
+
+#[test]
+fn decide_needs_no_store_and_record_numbers_them() {
+    let events = vec![stop("a", "done.jsonl", 1, "Stop", 0), stop("b", "interrupted.jsonl", 2, "Stop", 0)];
+    let entries = decide_alerts(&events);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].session_id, "a");
+    let (_d, s) = store();
+    let alerts = record_alerts(&s, &entries).unwrap();
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].n, 1);
 }

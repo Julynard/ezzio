@@ -75,3 +75,28 @@ fn wsl_path_to_linux() {
     assert_eq!(wsl_linux_path(r"\\wsl$\Debian\root\.claude").as_deref(), Some("/root/.claude"));
     assert_eq!(wsl_linux_path(r"C:\Users\dev\.claude"), None);
 }
+
+#[test]
+fn wsl_list_skips_docker_desktop() {
+    use ezzio_core::sources::parse_wsl_list;
+    assert_eq!(
+        parse_wsl_list(&utf16le("Ubuntu\r\ndocker-desktop\r\ndocker-desktop-data\r\n")),
+        vec!["Ubuntu".to_string()]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn command_timeout_kills_slow_child() {
+    use ezzio_core::sources::output_with_timeout;
+    use std::process::Command;
+    let t = std::time::Instant::now();
+    let mut slow = Command::new("sleep");
+    slow.arg("5");
+    assert!(output_with_timeout(slow, Duration::from_millis(300)).is_none());
+    assert!(t.elapsed() < Duration::from_secs(2));
+    let mut fast = Command::new("echo");
+    fast.arg("hi");
+    let out = output_with_timeout(fast, Duration::from_secs(2)).unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "hi");
+}

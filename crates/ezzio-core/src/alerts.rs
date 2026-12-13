@@ -26,11 +26,12 @@ pub fn badge_name(count: u32, theme: Theme) -> String {
     }
 }
 
-/// Marks sessions that finished normally as unread and returns their alerts
-/// (numbered as in the unread list). Ignores sub-agent stops, stops while
-/// background work still runs, interrupts and anything unclear.
-pub fn process_events(store: &UnreadStore, events: &[StopEvent]) -> Result<Vec<NumberedUnread>, CoreError> {
-    let mut alerted: Vec<String> = Vec::new();
+/// Decides which stops are done alerts, reading their transcripts. Needs no
+/// store, so callers can do this slow file work without holding a lock.
+/// Ignores sub-agent stops, stops while background work still runs,
+/// interrupts and anything unclear.
+pub fn decide_alerts(events: &[StopEvent]) -> Vec<UnreadEntry> {
+    let mut entries = Vec::new();
     for ev in events {
         if ev.event_name != "Stop" || ev.background_running > 0 {
             continue;
@@ -47,16 +48,30 @@ pub fn process_events(store: &UnreadStore, events: &[StopEvent]) -> Result<Vec<N
             .map(str::to_string)
             .or_else(|| summary.as_ref().map(|s| s.project_dir.clone()))
             .unwrap_or_default();
-        store.mark_unread(&UnreadEntry {
+        entries.push(UnreadEntry {
             session_id: ev.session_id.clone(),
             title: summary.as_ref().map(|s| s.title.clone()).unwrap_or_else(|| "Session".into()),
             project,
             account_org: summary.as_ref().and_then(|s| s.org_ids.last().cloned()),
             stopped_at: ev.ts,
-        })?;
-        alerted.retain(|id| id != &ev.session_id);
-        alerted.push(ev.session_id.clone());
+        });
+    }
+    entries
+}
+
+/// Marks the entries unread and returns them as numbered in the unread list.
+pub fn record_alerts(store: &UnreadStore, entries: &[UnreadEntry]) -> Result<Vec<NumberedUnread>, CoreError> {
+    let mut alerted: Vec<&str> = Vec::new();
+    for e in entries {
+        store.mark_unread(e)?;
+        alerted.retain(|id| *id != e.session_id);
+        alerted.push(&e.session_id);
     }
     let list = store.list()?;
-    Ok(list.into_iter().filter(|n| alerted.contains(&n.entry.session_id)).collect())
+    Ok(list.into_iter().filter(|n| alerted.contains(&n.entry.session_id.as_str())).collect())
+}
+
+/// [`decide_alerts`] then [`record_alerts`].
+pub fn process_events(store: &UnreadStore, events: &[StopEvent]) -> Result<Vec<NumberedUnread>, CoreError> {
+    record_alerts(store, &decide_alerts(events))
 }

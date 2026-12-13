@@ -6,10 +6,13 @@ use std::process::Command;
 use std::time::Duration;
 
 #[cfg(windows)]
-use ezzio_core::sources::parse_wsl_list;
+use ezzio_core::sources::{output_with_timeout, parse_wsl_list};
 use ezzio_core::sources::{find_config_dirs, ConfigDir};
 
 const ROOT_TIMEOUT: Duration = Duration::from_secs(3);
+/// wsl.exe can hang when the WSL service is stuck; never wait longer than this.
+#[cfg(windows)]
+const WSL_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub fn config_dirs() -> Vec<ConfigDir> {
     find_config_dirs(&candidate_roots(), ROOT_TIMEOUT)
@@ -43,25 +46,22 @@ fn candidate_roots() -> Vec<PathBuf> {
 }
 
 #[cfg(windows)]
-fn hidden(cmd: &mut Command) -> &mut Command {
+fn wsl(args: &[&str]) -> Option<std::process::Output> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    cmd.creation_flags(CREATE_NO_WINDOW)
+    let mut cmd = Command::new("wsl.exe");
+    cmd.args(args).creation_flags(CREATE_NO_WINDOW);
+    output_with_timeout(cmd, WSL_TIMEOUT)
 }
 
 #[cfg(windows)]
 fn wsl_distros() -> Vec<String> {
-    hidden(Command::new("wsl.exe").args(["-l", "-q"]))
-        .output()
-        .map(|o| parse_wsl_list(&o.stdout))
-        .unwrap_or_default()
+    wsl(&["-l", "-q"]).map(|o| parse_wsl_list(&o.stdout)).unwrap_or_default()
 }
 
 #[cfg(windows)]
 fn wsl_home(distro: &str) -> Option<String> {
-    let out = hidden(Command::new("wsl.exe").args(["-d", distro, "--", "sh", "-c", "echo $HOME"]))
-        .output()
-        .ok()?;
+    let out = wsl(&["-d", distro, "--", "sh", "-c", "echo $HOME"])?;
     let home = String::from_utf8_lossy(&out.stdout).trim().to_string();
     home.starts_with('/').then_some(home)
 }

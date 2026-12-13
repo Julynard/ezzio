@@ -74,9 +74,11 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
     // message id -> (usage of its last row, is sidechain)
     let mut usage_by_id: HashMap<String, (UsageTotals, bool)> = HashMap::new();
 
-    for line in reader.lines() {
-        let line = line?;
-        let Ok(rec) = serde_json::from_str::<Value>(&line) else {
+    for raw in reader.split(b'\n') {
+        let raw = raw?;
+        // A line cut mid-character (still being written) is not valid UTF-8: skip it.
+        let Ok(line) = std::str::from_utf8(&raw) else { continue };
+        let Ok(rec) = serde_json::from_str::<Value>(line) else {
             continue;
         };
         let kind = rec.get("type").and_then(Value::as_str).unwrap_or("");

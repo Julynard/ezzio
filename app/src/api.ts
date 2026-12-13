@@ -28,6 +28,7 @@ export type ConnectItem = {
   installed: boolean;
   install_before: string;
   install_after: string;
+  error: string | null;
 };
 
 export const api = {
@@ -36,10 +37,12 @@ export const api = {
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),
   markAllRead: () => invoke<void>("mark_all_read"),
   connectPreview: () => invoke<ConnectItem[]>("connect_preview"),
-  connectApply: (settingsPath: string) => invoke<string>("connect_apply", { settingsPath }),
+  connectApply: (settingsPath: string, approvedBefore: string) =>
+    invoke<string>("connect_apply", { settingsPath, approvedBefore }),
   disconnectPreview: (settingsPath: string) =>
     invoke<[string, string]>("disconnect_preview", { settingsPath }),
-  disconnectApply: (settingsPath: string) => invoke<string>("disconnect_apply", { settingsPath }),
+  disconnectApply: (settingsPath: string, approvedBefore: string) =>
+    invoke<string>("disconnect_apply", { settingsPath, approvedBefore }),
 };
 
 export const onUnreadChanged = (cb: (all: NumberedUnread[]) => void): Promise<UnlistenFn> =>

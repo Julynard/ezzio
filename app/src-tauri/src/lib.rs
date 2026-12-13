@@ -15,7 +15,7 @@ use serde::Serialize;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 
-use ezzio_core::hooks::{apply, plan_install, plan_uninstall};
+use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
 use ezzio_core::session::parse_session;
 use ezzio_core::sources::list_session_files;
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
@@ -43,10 +43,15 @@ struct ConnectItem {
     installed: bool,
     install_before: String,
     install_after: String,
+    /// Why this folder can't be connected right now (e.g. invalid settings.json).
+    error: Option<String>,
 }
 
-#[tauri::command]
-fn list_sessions(state: tauri::State<AppState>) -> Result<Vec<SessionRow>, String> {
+// Commands use `async` so Tauri runs them off the main thread: reading over
+// \\wsl.localhost can be slow, and the window and tray must stay responsive.
+#[tauri::command(async)]
+fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
+    let state = app.state::<AppState>();
     let dirs = state.dirs.lock().map_err(|e| e.to_string())?.clone();
     let unread: HashMap<String, u32> = state
         .store
@@ -95,12 +100,12 @@ fn list_sessions(state: tauri::State<AppState>) -> Result<Vec<SessionRow>, Strin
     Ok(rows)
 }
 
-#[tauri::command]
-fn list_unread(state: tauri::State<AppState>) -> Result<Vec<NumberedUnread>, String> {
-    state.store.lock().map_err(|e| e.to_string())?.list().map_err(|e| e.to_string())
+#[tauri::command(async)]
+fn list_unread(app: AppHandle) -> Result<Vec<NumberedUnread>, String> {
+    app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.list().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn mark_read(app: AppHandle, session_id: String) -> Result<(), String> {
     let state = app.state::<AppState>();
     let store = state.store.lock().map_err(|e| e.to_string())?;
@@ -111,9 +116,10 @@ fn mark_read(app: AppHandle, session_id: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-fn mark_all_read(app: AppHandle) {
+#[tauri::command(async)]
+fn mark_all_read(app: AppHandle) -> Result<(), String> {
     mark_all_read_inner(&app);
+    Ok(())
 }
 
 pub(crate) fn mark_all_read_inner<R: Runtime>(app: &AppHandle<R>) {
@@ -129,30 +135,37 @@ fn publish<R: Runtime>(app: &AppHandle<R>, all: &[NumberedUnread]) {
     let _ = app.emit("unread-changed", all);
 }
 
-#[tauri::command]
-fn connect_preview(state: tauri::State<AppState>) -> Result<Vec<ConnectItem>, String> {
-    let dirs = state.dirs.lock().map_err(|e| e.to_string())?.clone();
+#[tauri::command(async)]
+fn connect_preview(app: AppHandle) -> Result<Vec<ConnectItem>, String> {
+    let dirs = app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())?.clone();
     let mut items = Vec::new();
     for dir in dirs {
         let settings = dir.path.join("settings.json");
         let supported = discover::hook_supported(&dir);
-        let plan = plan_install(&settings, &discover::hook_command(&dir)).map_err(|e| e.to_string())?;
+        // One unreadable settings.json must not hide the other folders.
+        let (installed, install_before, install_after, error) =
+            match plan_install(&settings, &discover::hook_command(&dir)) {
+                Ok(plan) => (plan.already_installed, plan.before, plan.after, None),
+                Err(e) => (false, String::new(), String::new(), Some(e.to_string())),
+            };
         items.push(ConnectItem {
             label: dir.label.clone(),
             settings_path: settings.to_string_lossy().into_owned(),
             supported,
-            installed: plan.already_installed,
-            install_before: plan.before,
-            install_after: plan.after,
+            installed,
+            install_before,
+            install_after,
+            error,
         });
     }
     Ok(items)
 }
 
 /// Copies the hook script into `<dir>/ezzio/` and adds it to settings.json.
-/// Returns the backup file path.
-#[tauri::command]
-fn connect_apply(app: AppHandle, settings_path: String) -> Result<String, String> {
+/// `approved_before` is the settings text the user saw in the preview; if the
+/// file changed since, nothing is written. Returns the backup file path.
+#[tauri::command(async)]
+fn connect_apply(app: AppHandle, settings_path: String, approved_before: String) -> Result<String, String> {
     let dir = find_dir(&app, &settings_path)?;
     let script = app
         .path()
@@ -165,22 +178,24 @@ fn connect_apply(app: AppHandle, settings_path: String) -> Result<String, String
     if plan.already_installed {
         return Ok(String::new());
     }
-    apply(&plan, Utc::now()).map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string())
+    apply_approved(&plan, &approved_before, Utc::now()).map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn disconnect_preview(settings_path: String) -> Result<(String, String), String> {
     let plan = plan_uninstall(&PathBuf::from(settings_path)).map_err(|e| e.to_string())?;
     Ok((plan.before, plan.after))
 }
 
-#[tauri::command]
-fn disconnect_apply(settings_path: String) -> Result<String, String> {
+#[tauri::command(async)]
+fn disconnect_apply(settings_path: String, approved_before: String) -> Result<String, String> {
     let plan = plan_uninstall(&PathBuf::from(settings_path)).map_err(|e| e.to_string())?;
     if plan.after == plan.before {
         return Ok(String::new());
     }
-    apply(&plan, Utc::now()).map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string())
+    apply_approved(&plan, &approved_before, Utc::now())
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
 }
 
 fn find_dir(app: &AppHandle, settings_path: &str) -> Result<ezzio_core::sources::ConfigDir, String> {

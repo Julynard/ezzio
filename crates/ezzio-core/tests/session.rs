@@ -70,3 +70,10 @@ fn no_messages_is_not_a_session() {
     let r = parse_session(&fixture("no-messages.jsonl"));
     assert!(matches!(r, Err(CoreError::NotASession)));
 }
+
+#[test]
+fn multibyte_cut_last_line_is_skipped() {
+    let s = parse_session(&fixture("multibyte-cut.jsonl")).unwrap();
+    assert_eq!(s.prompts, 1);
+    assert_eq!(s.title, "première question");
+}

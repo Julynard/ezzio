@@ -8,18 +8,28 @@ export function Connect() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [message, setMessage] = useState("");
 
-  const load = async () => setItems(await api.connectPreview());
+  const load = async () => {
+    try {
+      setItems(await api.connectPreview());
+    } catch (e) {
+      setMessage(`Couldn't read your Claude Code folders: ${String(e)}`);
+    }
+  };
   useEffect(() => { load(); }, []);
 
   const confirm = async () => {
     if (!pending) return;
     try {
       const backup = pending.kind === "connect"
-        ? await api.connectApply(pending.path)
-        : await api.disconnectApply(pending.path);
+        ? await api.connectApply(pending.path, pending.before)
+        : await api.disconnectApply(pending.path, pending.before);
       setMessage(backup ? `Done. Backup saved as ${backup}` : "Nothing needed changing.");
     } catch (e) {
-      setMessage(`Not changed: ${String(e)}`);
+      setMessage(
+        String(e).includes("changed since")
+          ? "Not changed: settings.json was edited after you opened the preview. Review the new change and try again."
+          : `Not changed: ${String(e)}`,
+      );
     }
     setPending(null);
     load();
@@ -43,12 +53,18 @@ export function Connect() {
             </span>
             {!it.supported ? (
               <span className="meta">Coming in a later version</span>
+            ) : it.error ? (
+              <span className="meta">Can't read settings.json: {it.error}</span>
             ) : it.installed ? (
               <span className="row">
                 <span className="ok">Connected</span>
                 <button className="btn" onClick={async () => {
-                  const [before, after] = await api.disconnectPreview(it.settings_path);
-                  setPending({ path: it.settings_path, kind: "disconnect", before, after });
+                  try {
+                    const [before, after] = await api.disconnectPreview(it.settings_path);
+                    setPending({ path: it.settings_path, kind: "disconnect", before, after });
+                  } catch (e) {
+                    setMessage(`Can't read settings.json: ${String(e)}`);
+                  }
                 }}>Disconnect…</button>
               </span>
             ) : (

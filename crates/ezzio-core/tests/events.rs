@@ -82,3 +82,20 @@ fn classify_unknown_when_tool_use_last() {
     assert_eq!(classify_stop(&transcript("tool-use-last.jsonl")), StopKind::Unknown);
     assert_eq!(classify_stop(&transcript("missing.jsonl")), StopKind::Unknown);
 }
+
+#[test]
+fn classify_reads_past_invalid_utf8_line() {
+    assert_eq!(classify_stop(&transcript("done-after-bad-utf8.jsonl")), StopKind::Done);
+}
+
+#[test]
+fn start_offset_is_end_of_file_when_none_saved() {
+    use ezzio_core::events::start_offset;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("events.jsonl");
+    fs::write(&path, format!("{L1}\n{L2}\n")).unwrap();
+    let len = fs::metadata(&path).unwrap().len();
+    assert_eq!(start_offset(&path, None), len);
+    assert_eq!(start_offset(&path, Some(7)), 7);
+    assert_eq!(start_offset(&dir.path().join("missing.jsonl"), None), 0);
+}

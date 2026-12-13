@@ -61,3 +61,11 @@ fn survives_reopen() {
     assert_eq!(list[0].entry.title, "Title A");
     assert_eq!(list[0].entry.account_org.as_deref(), Some("org-a"));
 }
+
+#[test]
+fn offset_is_none_until_saved() {
+    let (_d, store) = open();
+    assert_eq!(store.get_offset("/x/events.jsonl").unwrap(), None);
+    store.set_offset("/x/events.jsonl", 42).unwrap();
+    assert_eq!(store.get_offset("/x/events.jsonl").unwrap(), Some(42));
+}

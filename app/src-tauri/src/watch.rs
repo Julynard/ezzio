@@ -6,8 +6,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_notification::NotificationExt;
 
-use ezzio_core::alerts::process_events;
-use ezzio_core::events::read_new_events;
+use ezzio_core::alerts::{decide_alerts, record_alerts};
+use ezzio_core::events::{read_new_events, start_offset};
 
 use crate::state::AppState;
 use crate::tray;
@@ -27,10 +27,19 @@ fn poll_once<R: Runtime>(app: &AppHandle<R>) {
     for dir in dirs {
         let events_path = dir.path.join("ezzio").join("events.jsonl");
         let key = events_path.to_string_lossy().into_owned();
-        let Ok(store) = state.store.lock() else { return };
-        let offset = store.get_offset(&key).unwrap_or(0);
+        let saved = match state.store.lock() {
+            Ok(store) => store.get_offset(&key).ok().flatten(),
+            Err(_) => return,
+        };
+        // No saved offset yet: start at the end so old stops are not replayed.
+        let offset = start_offset(&events_path, saved);
         let Ok((events, next)) = read_new_events(&events_path, offset) else { continue };
         if next == offset && events.is_empty() {
+            if saved.is_none() {
+                if let Ok(store) = state.store.lock() {
+                    let _ = store.set_offset(&key, next);
+                }
+            }
             continue;
         }
         let events: Vec<_> = events
@@ -41,7 +50,10 @@ fn poll_once<R: Runtime>(app: &AppHandle<R>) {
                 e
             })
             .collect();
-        let alerts = process_events(&store, &events).unwrap_or_default();
+        // Reading transcripts is slow over WSL: do it without holding the lock.
+        let entries = decide_alerts(&events);
+        let Ok(store) = state.store.lock() else { return };
+        let Ok(alerts) = record_alerts(&store, &entries) else { continue };
         let _ = store.set_offset(&key, next);
         let all = store.list().unwrap_or_default();
         drop(store);

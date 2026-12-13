@@ -32,6 +32,13 @@ pub enum StopKind {
     Unknown,
 }
 
+/// Where to start reading an events file: the saved offset, or, when none is
+/// saved yet (first run, or a lost database), the current end of the file so
+/// old stops are not replayed as alerts.
+pub fn start_offset(path: &Path, saved: Option<u64>) -> u64 {
+    saved.unwrap_or_else(|| std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
+}
+
 /// Events after `offset`, and the offset to use next time. An incomplete last
 /// line is left for the next call. If the file is shorter than `offset`
 /// (truncated or replaced), reading starts again from 0.
@@ -93,8 +100,10 @@ pub fn classify_stop(transcript: &Path) -> StopKind {
         return StopKind::Unknown;
     };
     let mut kind = StopKind::Unknown;
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
-        let Ok(rec) = serde_json::from_str::<Value>(&line) else { continue };
+    for raw in BufReader::new(file).split(b'\n') {
+        let Ok(raw) = raw else { break };
+        let Ok(line) = std::str::from_utf8(&raw) else { continue };
+        let Ok(rec) = serde_json::from_str::<Value>(line) else { continue };
         if rec.get("isSidechain").and_then(Value::as_bool).unwrap_or(false) {
             continue;
         }

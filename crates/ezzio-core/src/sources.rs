@@ -14,6 +14,35 @@ pub struct ConfigDir {
 }
 
 /// Parses the output of `wsl.exe -l -q`: UTF-16LE, maybe with a BOM, NULs and blank lines.
+/// Runs a command and returns its output, or None if it fails to start or
+/// does not finish within `timeout` (then it is killed). Used for `wsl.exe`,
+/// which can hang when the WSL service is stuck.
+pub fn output_with_timeout(mut cmd: std::process::Command, timeout: Duration) -> Option<std::process::Output> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        buf
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    let stdout = reader.join().ok()?;
+    Some(std::process::Output { status, stdout, stderr: Vec::new() })
+}
+
 pub fn parse_wsl_list(raw: &[u8]) -> Vec<String> {
     let units: Vec<u16> = raw
         .chunks_exact(2)
@@ -22,7 +51,7 @@ pub fn parse_wsl_list(raw: &[u8]) -> Vec<String> {
     String::from_utf16_lossy(&units)
         .split(['\r', '\n'])
         .map(|l| l.trim_matches(|c: char| c == '\u{feff}' || c == '\0' || c.is_whitespace()))
-        .filter(|l| !l.is_empty())
+        .filter(|l| !l.is_empty() && !l.starts_with("docker-desktop"))
         .map(str::to_string)
         .collect()
 }
