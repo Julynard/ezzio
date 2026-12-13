@@ -475,8 +475,9 @@ and logo: `assets/brand/` (desk bell whose button is the "ding" dot).
    (a fork: the original is never changed) and says so in the UI.
 2. **Telling a normal stop from Ctrl+C or an error** from the `Stop` hook input
    needs checking against current Claude Code.
-3. **Status line fields** are documented by Claude Code but could change; reset
-   times for the limits were not checked.
+3. **Status line fields** are documented by Claude Code but could change.
+   Checked 2026-12-13: `rate_limits.five_hour|seven_day` give `used_percentage`
+   and `resets_at` (Unix seconds), so the usage panel also shows reset times.
 4. **Unsigned installer** triggers SmartScreen; code signing costs money.
 5. **Name**: "Ezzio" had a quick check only. A pending "EZIO" application exists
    in class 9 (software). Professional clearance recommended before wide

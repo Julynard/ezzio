@@ -67,3 +67,17 @@ resume as a chosen account.
   is still running** (`background_tasks` has an item with `status: "running"`),
   then again when the work really ends. Ezzio raises a done alert only when
   the stop is `Done` **and** `background_running == 0`.
+
+## Spike: status line limits (2026-12-13, Claude Code 2.1.346)
+
+- `rate_limits.five_hour` and `rate_limits.seven_day`, each with
+  `used_percentage` (integer) and `resets_at` (Unix seconds). So Ezzio can show
+  "resets at 3:30 PM" as well as the percentage.
+- `context_window`: `used_percentage`, `remaining_percentage`,
+  `context_window_size`, `total_input_tokens`, `total_output_tokens`,
+  `current_usage` (input, output, cache creation, cache read).
+- Also `cost` (`total_cost_usd`, `total_duration_ms`, `total_api_duration_ms`,
+  `total_lines_added`, `total_lines_removed`), `model` (`id`, `display_name`),
+  `workspace` (`current_dir`, `project_dir`, `added_dirs`), `session_id`.
+- The status line command runs on the live session and picks up a changed
+  `statusLine.command` without a restart.
