@@ -324,8 +324,25 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   as Work); double-click opens its terminal tab.
 - Options: show helpers, animate (always off when the OS asks for reduced
   motion), keep the office on top as a small window.
-- Prior art: Pixel Agents, Pixtuoid, Claude Office Visualizer (community, not
-  Anthropic). Ezzio must not copy their art.
+- **Built on Pixel Agents** (github.com/pixel-agents-hq/pixel-agents, MIT,
+  TypeScript; the author likes its look). Reuse, with credit:
+  - its office engine: Canvas 2D rendering, pathfinding, character state
+    machines (walk to desk, sit, type, read, idle), sub-agents as their own
+    characters, and its office layout format;
+  - its character sprites and wardrobe, which are based on JIK-A-4's
+    "MetroCity" top-down character pack (itch.io), licensed CC0 1.0;
+  - its floors, walls and furniture **only after confirming their source and
+    licence** (the repo has no separate asset credits); otherwise draw our own.
+- Ezzio's own layer on top: shirts recoloured by account, Ezzio's bell for
+  "Done!", state bubbles, the side panel and actions, and Ezzio's data (hooks,
+  status line, session files) instead of Pixel Agents' event server.
+- Credits go in `THIRD_PARTY_NOTICES.md` (Pixel Agents MIT notice in full;
+  MetroCity CC0 credit) and in Settings › About. Track the upstream version
+  copied so fixes can be pulled in later.
+- Other prior art, ideas only: Pixtuoid (Rust, terminal), Claude Office
+  Visualizer. Pixel Agent Desk has no clear licence: do not use.
+- The mockup's office art is a placeholder; the real view uses the Pixel
+  Agents style.
 
 ## 6. Connecting to Claude Code
 
