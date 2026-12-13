@@ -37,6 +37,10 @@ impl UnreadStore {
                 project TEXT NOT NULL,
                 account_org TEXT,
                 stopped_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS offsets (
+                path TEXT PRIMARY KEY,
+                offset INTEGER NOT NULL
             );",
         )?;
         Ok(UnreadStore { conn })
@@ -60,6 +64,25 @@ impl UnreadStore {
 
     pub fn mark_read(&self, session_id: &str) -> Result<(), CoreError> {
         self.conn.execute("DELETE FROM unread WHERE session_id = ?1", [session_id])?;
+        Ok(())
+    }
+
+    /// Where reading of an events file stopped last time (0 if never read).
+    pub fn get_offset(&self, path: &str) -> Result<u64, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT offset FROM offsets WHERE path = ?1")?;
+        let mut rows = stmt.query([path])?;
+        Ok(match rows.next()? {
+            Some(r) => r.get::<_, i64>(0)? as u64,
+            None => 0,
+        })
+    }
+
+    pub fn set_offset(&self, path: &str, offset: u64) -> Result<(), CoreError> {
+        self.conn.execute(
+            "INSERT INTO offsets (path, offset) VALUES (?1, ?2)
+             ON CONFLICT(path) DO UPDATE SET offset = excluded.offset",
+            params![path, offset as i64],
+        )?;
         Ok(())
     }
 
