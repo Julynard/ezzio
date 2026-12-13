@@ -26,6 +26,16 @@ pub fn badge_name(count: u32, theme: Theme) -> String {
     }
 }
 
+/// File name of the 32 px taskbar overlay badge for an unread count, or
+/// None when there is nothing unread and the overlay should be cleared.
+pub fn overlay_name(count: u32) -> Option<String> {
+    match count {
+        0 => None,
+        1..=9 => Some(format!("overlay-{count}-32.png")),
+        _ => Some("overlay-9plus-32.png".to_string()),
+    }
+}
+
 /// Decides which stops are done alerts, reading their transcripts. Needs no
 /// store, so callers can do this slow file work without holding a lock.
 /// Ignores sub-agent stops, stops while background work still runs,

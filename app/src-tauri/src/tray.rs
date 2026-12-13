@@ -6,7 +6,7 @@ use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
 
-use ezzio_core::alerts::{badge_name, Theme};
+use ezzio_core::alerts::{badge_name, overlay_name, Theme};
 
 pub const TRAY_ID: &str = "ezzio";
 
@@ -42,6 +42,18 @@ pub fn set_count<R: Runtime>(app: &AppHandle<R>, count: u32) {
         let tip = if count == 0 { "Ezzio".to_string() } else { format!("Ezzio · {count} done") };
         let _ = tray.set_tooltip(Some(tip));
     }
+    set_overlay(app, count);
+}
+
+/// Teams-style count on the taskbar button. Windows shows it only while the
+/// window has a taskbar button, which is why closing minimizes instead of hiding.
+fn set_overlay<R: Runtime>(app: &AppHandle<R>, count: u32) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let img = overlay_name(count).and_then(|name| {
+        let path = app.path().resolve(format!("badges/{name}"), BaseDirectory::Resource).ok()?;
+        Image::from_path(path).ok()
+    });
+    let _ = w.set_overlay_icon(img);
 }
 
 fn icon<R: Runtime>(app: &AppHandle<R>, count: u32) -> tauri::Result<Image<'static>> {
@@ -60,8 +72,9 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
 
 fn toggle_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window("main") {
-        if w.is_visible().unwrap_or(false) {
-            let _ = w.hide();
+        let shown = w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false);
+        if shown {
+            let _ = w.minimize();
         } else {
             show_main(app);
         }

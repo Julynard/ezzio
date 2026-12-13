@@ -231,8 +231,10 @@ pub fn run() {
                 let w = window.clone();
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
+                        // Minimize, not hide: the taskbar button and its
+                        // unread count stay, like Teams. Quit is in the tray menu.
                         api.prevent_close();
-                        let _ = w.hide();
+                        let _ = w.minimize();
                     }
                 });
             }

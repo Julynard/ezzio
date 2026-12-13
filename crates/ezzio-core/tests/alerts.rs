@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use chrono::{TimeZone, Utc};
-use ezzio_core::alerts::{badge_name, decide_alerts, process_events, record_alerts, Theme};
+use ezzio_core::alerts::{badge_name, decide_alerts, overlay_name, process_events, record_alerts, Theme};
 use ezzio_core::events::StopEvent;
 use ezzio_core::unread::UnreadStore;
 
@@ -36,6 +36,13 @@ fn badge_names() {
     assert_eq!(badge_name(0, Theme::Dark), "tray-idle-dark-taskbar-32.png");
     assert_eq!(badge_name(3, Theme::Light), "tray-unread-light-3-32.png");
     assert_eq!(badge_name(12, Theme::Dark), "tray-unread-dark-9plus-32.png");
+}
+
+#[test]
+fn overlay_names() {
+    assert_eq!(overlay_name(0), None);
+    assert_eq!(overlay_name(3).as_deref(), Some("overlay-3-32.png"));
+    assert_eq!(overlay_name(12).as_deref(), Some("overlay-9plus-32.png"));
 }
 
 #[test]

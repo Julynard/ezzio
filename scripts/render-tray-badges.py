@@ -22,6 +22,16 @@ BADGE = (
     'fill="#1A1208">{label}</text>'
 )
 
+# Taskbar overlay (bottom-right of the taskbar button, drawn by Windows):
+# the count badge alone, filling its square.
+OVERLAY = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">'
+    '<circle cx="128" cy="128" r="120" fill="#E8964A" stroke="#1A1208" stroke-width="8"/>'
+    '<text x="128" y="134" text-anchor="middle" dominant-baseline="central" '
+    'font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="{size}" '
+    'fill="#1A1208">{label}</text></svg>'
+)
+
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
@@ -37,6 +47,9 @@ def main() -> None:
                 + "</svg>"
             )
             (OUT / f"tray-unread-{theme}-{name}.svg").write_text(svg)
+    for label, name in [(str(n), str(n)) for n in range(1, 10)] + [("9+", "9plus")]:
+        size = 210 if len(label) == 1 else 150
+        (OUT / f"overlay-{name}.svg").write_text(OVERLAY.format(size=size, label=label))
     print(f"wrote {len(list(OUT.glob('*.svg')))} SVGs to {OUT}")
 
 
