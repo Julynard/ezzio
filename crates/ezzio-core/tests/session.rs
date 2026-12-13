@@ -1,0 +1,72 @@
+use std::path::PathBuf;
+
+use ezzio_core::error::CoreError;
+use ezzio_core::session::parse_session;
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/sessions")
+        .join(name)
+}
+
+#[test]
+fn ai_title_last_wins() {
+    let s = parse_session(&fixture("ai-title-last-wins.jsonl")).unwrap();
+    assert_eq!(s.title, "Second");
+    assert!(s.title_is_ai);
+}
+
+#[test]
+fn title_falls_back_to_first_prompt() {
+    let s = parse_session(&fixture("title-fallback.jsonl")).unwrap();
+    assert_eq!(
+        s.title,
+        "fix the login page please and also check the session timeou…"
+    );
+    assert_eq!(s.title.chars().count(), 60);
+    assert!(!s.title_is_ai);
+}
+
+#[test]
+fn two_orgs_in_order() {
+    let s = parse_session(&fixture("two-orgs.jsonl")).unwrap();
+    assert_eq!(s.org_ids, vec!["org-a".to_string(), "org-b".to_string()]);
+}
+
+#[test]
+fn streamed_usage_counted_once() {
+    let s = parse_session(&fixture("streamed-usage.jsonl")).unwrap();
+    assert_eq!(s.usage.output, 55);
+    assert_eq!(s.usage.input, 2);
+}
+
+#[test]
+fn sidechain_usage_separate() {
+    let s = parse_session(&fixture("sidechain-usage.jsonl")).unwrap();
+    assert_eq!(s.usage.output, 4);
+    assert_eq!(s.subagent_usage.output, 7);
+}
+
+#[test]
+fn tool_results_not_prompts() {
+    let s = parse_session(&fixture("tool-results.jsonl")).unwrap();
+    assert_eq!(s.prompts, 2);
+    assert_eq!(s.last_stop_reason.as_deref(), Some("end_turn"));
+}
+
+#[test]
+fn partial_last_line_is_skipped() {
+    let s = parse_session(&fixture("partial-last-line.jsonl")).unwrap();
+    assert_eq!(s.prompts, 2);
+    assert_eq!(s.id, "partial-last-line");
+    assert_eq!(s.project_dir, "sessions");
+    assert_eq!(s.cwd.as_deref(), Some("/home/dev/shop-app"));
+    assert!(s.started_at.is_some());
+    assert!(s.last_activity > s.started_at);
+}
+
+#[test]
+fn no_messages_is_not_a_session() {
+    let r = parse_session(&fixture("no-messages.jsonl"));
+    assert!(matches!(r, Err(CoreError::NotASession)));
+}
