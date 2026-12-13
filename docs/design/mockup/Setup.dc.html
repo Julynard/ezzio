@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ezzio first-run setup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D10}
+button{font-family:inherit;cursor:pointer}
+.cap{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9097A3}
+.mono{font-family:'JetBrains Mono',monospace;font-size:13px}
+</style>
+</helmet>
+<div style="width: 760px; height: 720px; box-sizing: border-box; background: #0B0D10; padding: 30px; font-family: Inter, system-ui, sans-serif; color: #E6E8EC; font-size: 14px">
+  <div style="height: 100%; box-sizing: border-box; background: #161A20; border: 1px solid #2A2F39; border-radius: 14px; display: flex; flex-direction: column">
+    <div style="display: flex; align-items: center; gap: 14px; padding: 18px 24px; border-bottom: 1px solid #23272F">
+      <svg width="22" height="22" viewBox="0 0 256 256" aria-hidden="true"><path d="M38 182a90 90 0 0 1 180 0z" fill="#E6E8EC"></path><rect x="116" y="74" width="24" height="26" fill="#E6E8EC"></rect><circle cx="128" cy="58" r="28" fill="#E8964A"></circle><rect x="18" y="194" width="220" height="30" rx="15" fill="#E6E8EC"></rect></svg>
+    <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px">Set up Ezzio</span>
+      <div style="margin-left: auto; display: flex; gap: 6px">
+        <sc-for list="{{ steps }}" as="st" hint-placeholder-count="3">
+          <button onClick="{{ st.go }}" style="{{ st.style }}">{{ st.label }}</button>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 18px; overflow: auto">
+      <sc-if value="{{ s1 }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Where should Ezzio keep its data?</h1>
+          <p style="margin: 0; color: #A9AFBA; line-height: 1.5">Saved attachments, transcripts kept past Claude Code's cleanup, and the search index. This grows over time, so a roomy drive is best. Your Claude Code files are only read, never moved.</p>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+            <sc-for list="{{ drives }}" as="d" hint-placeholder-count="2">
+              <button onClick="{{ d.pick }}" style="{{ d.style }}">
+                <span style="font-weight: 600; font-size: 16px">{{ d.name }}</span>
+                <span style="color: #A9AFBA; font-size: 13px">{{ d.free }}</span>
+              </button>
+            </sc-for>
+          </div>
+          <label style="display: flex; flex-direction: column; gap: 6px">
+            <span class="cap">Folder</span>
+            <span style="display: flex; gap: 8px">
+              <input class="mono" value="{{ folder }}" readOnly="{{ ro }}" aria-label="Data folder" style="flex: 1; height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid #2A2F39; background: #0F1115; color: #E6E8EC">
+              <button style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #2A2F39; background: #1A1E26; color: #E6E8EC">Browse…</button>
+            </span>
+          </label>
+          <div style="font-size: 13px; color: #9097A3">You can move it later in Settings › Storage. The app itself installs wherever the installer puts it (you pick that in the installer).</div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ s2 }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Where does Claude Code run?</h1>
+          <p style="margin: 0; color: #A9AFBA; line-height: 1.5">Ezzio looked for Claude Code session folders on this PC.</p>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <label style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: #0F1115; border: 1px solid #5B8DEF"><input type="checkbox" checked style="width: 18px; height: 18px"><span style="flex: 1">WSL · Ubuntu</span><span class="mono" style="color: #A9AFBA">~/.claude</span></label>
+            <label style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: #0F1115; border: 1px solid #2A2F39"><input type="checkbox" style="width: 18px; height: 18px"><span style="flex: 1">Windows</span><span class="mono" style="color: #A9AFBA">not found</span></label>
+          </div>
+          <button style="align-self: flex-start; height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #2A2F39; background: #1A1E26; color: #E6E8EC">Add another folder…</button>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ s3 }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Your Claude accounts</h1>
+          <p style="margin: 0; color: #A9AFBA; line-height: 1.5">One account is all you need. Add more if you switch between them. Sign-in happens in Claude Code's own browser login; Ezzio never sees your password.</p>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <sc-for list="{{ accounts }}" as="a" hint-placeholder-count="1">
+              <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: #0F1115; border: 1px solid #2A2F39">
+                <span style="{{ a.dot }}">{{ a.letter }}</span>
+                <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">{{ a.name }}</span><span class="mono" style="color: #9097A3; font-size: 12px">{{ a.dir }}</span></span>
+                <span style="font-size: 12px; color: #4CC38A">{{ a.state }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <button onClick="{{ addAccount }}" style="align-self: flex-start; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px dashed #5A606B; background: transparent; color: #E6E8EC; font-weight: 600">+ Add account</button>
+          <div style="font-size: 13px; color: #9097A3">Adding one gives it its own Claude Code settings folder and opens its login in the Ezzio terminal.</div>
+        </div>
+      </sc-if>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; padding: 16px 24px; border-top: 1px solid #23272F">
+      <button onClick="{{ back }}" style="height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #2A2F39; background: #1A1E26; color: #E6E8EC">Back</button>
+      <button onClick="{{ next }}" style="height: 44px; padding: 0 22px; border-radius: 8px; border: 0; background: #E6E8EC; color: #0F1115; font-weight: 600">{{ nextLabel }}</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":720}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { step: 1, drive: 'D', n: 1 }; }
+  renderVals() {
+    const st = this.state;
+    const steps = [[1, '1 · Storage'], [2, '2 · Sources'], [3, '3 · Accounts']].map(([k, label]) => ({ label, go: () => this.setState({ step: k }),
+      style: `height:32px;padding:0 10px;border-radius:8px;border:0;font-size:12px;font-weight:600;background:${st.step === k ? '#222836' : 'transparent'};color:${st.step === k ? '#FFFFFF' : '#9097A3'}` }));
+    const drives = [['C', 'C:  Local Disk', '42 GB free'], ['D', 'D:  Data', '610 GB free']].map(([k, name, free]) => ({ name, free, pick: () => this.setState({ drive: k }),
+      style: `display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px;border-radius:10px;color:#E6E8EC;background:#0F1115;border:1px solid ${st.drive === k ? '#5B8DEF' : '#2A2F39'};box-shadow:${st.drive === k ? 'inset 0 0 0 1px #5B8DEF' : 'none'}` }));
+    const all = [
+      { letter: 'W', name: 'Work', dir: '~/.claude', fg: '#B9CEFF', bg: '#16233F', bd: '#5B8DEF', state: 'Signed in' },
+      { letter: 'P', name: 'Personal', dir: '~/.claude-personal', fg: '#F5C08E', bg: '#3A2614', bd: '#E8964A', state: 'Signed in' },
+      { letter: 'C', name: 'Client X', dir: '~/.claude-client-x', fg: '#C8B6FF', bg: '#2A2140', bd: '#9B7BEA', state: 'Waiting for login' }
+    ];
+    const accounts = all.slice(0, st.n).map((a) => ({ ...a, dot: `width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:600;color:${a.fg};background:${a.bg};border:1px solid ${a.bd}` }));
+    return {
+      steps, drives, accounts, ro: true,
+      s1: st.step === 1, s2: st.step === 2, s3: st.step === 3,
+      folder: st.drive + ':\\Ezzio',
+      nextLabel: st.step === 3 ? 'Finish' : 'Next',
+      next: () => this.setState({ step: Math.min(3, st.step + 1) }),
+      back: () => this.setState({ step: Math.max(1, st.step - 1) }),
+      addAccount: () => this.setState({ n: Math.min(3, st.n + 1) })
+    };
+  }
+}
+</script>
+</body>
+</html>

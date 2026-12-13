@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ezzio files and photos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1115}
+a{color:#8FB4FF}a:hover{color:#C2D6FF}
+button{font-family:inherit;cursor:pointer}
+.cap{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9097A3}
+.mono{font-family:'JetBrains Mono',monospace;font-size:12px}
+.act{height:38px;padding:0 12px;border-radius:8px;border:1px solid #2A2F39;background:#1A1E26;color:#E6E8EC;font-size:13px}
+</style>
+</helmet>
+<div style="min-height: 980px; background: #0F1115; color: #E6E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #23272F; background: #13161B">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="22" height="22" viewBox="0 0 256 256" aria-hidden="true"><path d="M38 182a90 90 0 0 1 180 0z" fill="#E6E8EC"></path><rect x="116" y="74" width="24" height="26" fill="#E6E8EC"></rect><circle cx="128" cy="58" r="28" fill="#E8964A"></circle><rect x="18" y="194" width="220" height="30" rx="15" fill="#E6E8EC"></rect></svg>
+      <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">Ezzio</span>
+    </div>
+    <nav aria-label="Sections" style="display: flex; gap: 4px; background: #1A1E26; padding: 4px; border-radius: 10px">
+      <a href="Main.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Sessions</a>
+      <span style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; background: #222836; color: #FFFFFF; font-weight: 600">Files &amp; photos</span>
+    </nav>
+    <label style="flex: 1 1 280px; display: flex; align-items: center; gap: 8px; background: #1A1E26; border: 1px solid #5B8DEF; border-radius: 8px; padding: 0 12px; height: 38px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A919E" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input aria-label="Search files and photos" value="invoice" readOnly="{{ ro }}" style="flex: 1; background: transparent; border: 0; outline: none; color: #E6E8EC; font: inherit">
+      <span style="font-size: 12px; color: #A9AFBA">6 files · names, messages and text inside photos</span>
+    </label>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; flex: 1">
+    <aside style="flex: 1 1 220px; max-width: 260px; padding: 20px 16px; border-right: 1px solid #23272F; background: #12151A; display: flex; flex-direction: column; gap: 22px">
+      <nav aria-label="File types" style="display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{ kinds }}" as="k" hint-placeholder-count="5">
+          <button onClick="{{ k.pick }}" style="{{ k.style }}"><span>{{ k.label }}</span><span style="color: #9097A3; font-size: 12px">{{ k.count }}</span></button>
+        </sc-for>
+      </nav>
+      <section style="display: flex; flex-direction: column; gap: 6px">
+        <div class="cap">Account</div>
+        <label style="display: flex; gap: 8px; align-items: center; color: #C9CDD4"><input type="checkbox" checked style="width: 16px; height: 16px">Work</label>
+        <label style="display: flex; gap: 8px; align-items: center; color: #C9CDD4"><input type="checkbox" checked style="width: 16px; height: 16px">Personal</label>
+      </section>
+      <section style="display: flex; flex-direction: column; gap: 6px">
+        <div class="cap">Group</div>
+        <div style="color: #C9CDD4; padding: 4px 0">Client portal launch</div>
+        <div style="color: #C9CDD4; padding: 4px 0">Sprint 24</div>
+        <div style="color: #C9CDD4; padding: 4px 0">Ideas</div>
+      </section>
+      <section style="display: flex; flex-direction: column; gap: 8px">
+        <div class="cap">Storage</div>
+        <div style="font-size: 13px; color: #C9CDD4">1.2 GB in D:\Ezzio</div>
+        <div style="height: 6px; border-radius: 3px; background: #23272F"><div style="width: 22%; height: 100%; border-radius: 3px; background: #8FB4FF"></div></div>
+        <button class="act" style="align-self: flex-start">Clean up older than…</button>
+      </section>
+    </aside>
+
+    <main style="flex: 999 1 420px; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
+        <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px">{{ heading }}</h1>
+        <span style="font-size: 12px; color: #9097A3">Newest first · grouped by session</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+        <sc-for list="{{ files }}" as="f" hint-placeholder-count="6">
+          <button onClick="{{ f.pick }}" style="{{ f.style }}">
+            <span style="{{ f.thumb }}">{{ f.kindLabel }}</span>
+            <span style="font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ f.name }}</span>
+            <span style="font-size: 12px; color: #9097A3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ f.session }} · {{ f.when }}</span>
+            <span style="font-size: 12px; color: #C9CDD4; line-height: 1.4">{{ f.match }}</span>
+          </button>
+        </sc-for>
+      </div>
+    </main>
+
+    <section style="flex: 1 1 320px; max-width: 400px; min-width: 0; padding: 20px; border-left: 1px solid #23272F; background: #12151A; display: flex; flex-direction: column; gap: 14px">
+      <div style="aspect-ratio: 16 / 10; border-radius: 10px; background: #1E232C; border: 1px solid #2A2F39; display: flex; align-items: center; justify-content: center; color: #9097A3; font-size: 13px">{{ sel.kindLabel }} preview</div>
+      <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; word-break: break-word">{{ sel.name }}</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; font-size: 13px">
+        <span style="color: #9097A3">From session</span><a href="Main.dc.html">{{ sel.session }}</a>
+        <span style="color: #9097A3">Account</span><span>{{ sel.account }}</span>
+        <span style="color: #9097A3">Added</span><span>{{ sel.when }}</span>
+        <span style="color: #9097A3">Size</span><span>{{ sel.size }}</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px; background: #0F1115; border: 1px solid #23272F; border-radius: 10px; padding: 12px">
+        <span class="cap">Why it matched</span>
+        <span style="font-size: 13px; line-height: 1.5; color: #C9CDD4">{{ sel.match }}</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button class="act">Open</button>
+        <button class="act">Show in folder</button>
+        <button class="act">Copy</button>
+        <button class="act">Rename</button>
+        <button class="act">Attach to another session</button>
+        <button class="act">Add to group</button>
+        <button class="act" style="border-color: #6B2E2E; color: #F7A8A8">Delete</button>
+      </div>
+      <div style="font-size: 12px; color: #9097A3; line-height: 1.5">Rename and Delete change Ezzio's saved copy only. Files in your projects are never touched.</div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":980}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { kind: 'all', sel: 'f1' }; }
+  renderVals() {
+    const st = this.state;
+    const F = [
+      { id: 'f1', kind: 'photo', name: 'Screenshot 2026-12-12 10.41.png', session: 'Next steps', when: 'Dec 12', account: 'Work', size: '184 KB', match: 'Text in photo: "… Invoice total 12,400 …"' },
+      { id: 'f2', kind: 'doc', name: 'invoice-template.pdf', session: 'Expense reconciliation report', when: 'Dec 7', account: 'Personal', size: '96 KB', match: 'File name' },
+      { id: 'f3', kind: 'paste', name: 'Pasted text · 214 lines', session: 'Staging test failures', when: 'Dec 10', account: 'Work', size: '11 KB', match: 'Pasted with: "why does the invoice export fail?"' },
+      { id: 'f4', kind: 'photo', name: 'Screenshot 2026-12-07 09.02.png', session: 'Promos', when: 'Dec 7', account: 'Personal', size: '240 KB', match: 'Text in photo: "Invoice #1042 · Paid"' },
+      { id: 'f5', kind: 'edited', name: 'app/Exports/InvoiceExport.php', session: 'Staging test failures', when: 'Dec 10', account: 'Work', size: '+42 −8 lines', match: 'File Claude edited' },
+      { id: 'f6', kind: 'photo', name: 'Screenshot 2026-12-01 16.20.png', session: 'Sprint 24 QA audit', when: 'Dec 1', account: 'Work', size: '156 KB', match: 'Sent with: "the invoice page looks off on mobile"' }
+    ];
+    const label = { photo: 'Photo', doc: 'Document', paste: 'Paste', edited: 'Edited file' };
+    const tint = { photo: '#1F2A3A', doc: '#2A2433', paste: '#23302A', edited: '#33291F' };
+    const keep = (f) => st.kind === 'all' || f.kind === st.kind;
+    const files = F.filter(keep).map((f) => ({ ...f, kindLabel: label[f.kind], pick: () => this.setState({ sel: f.id }),
+      style: `display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;text-align:left;color:inherit;font:inherit;background:#161A20;border:1px solid ${st.sel === f.id ? '#8FB4FF' : '#23272F'}`,
+      thumb: `aspect-ratio:4/3;border-radius:8px;display:flex;align-items:flex-end;padding:8px;box-sizing:border-box;font-size:11px;color:#C9CDD4;background:${tint[f.kind]}` }));
+    const cur = F.find((f) => f.id === st.sel) || F[0];
+    const K = [['all', 'All files', F.length], ['photo', 'Photos', 3], ['doc', 'Documents', 1], ['paste', 'Pastes', 1], ['edited', 'Files Claude edited', 1]];
+    const kinds = K.map(([k, l, n]) => ({ label: l, count: n, pick: () => this.setState({ kind: k }),
+      style: `display:flex;justify-content:space-between;align-items:center;height:40px;padding:0 10px;border:0;border-radius:8px;font:inherit;color:${st.kind === k ? '#FFFFFF' : '#C9CDD4'};background:${st.kind === k ? '#222836' : 'transparent'}` }));
+    return { files, kinds, ro: true, sel: { ...cur, kindLabel: label[cur.kind] },
+      heading: { all: 'Results for "invoice"', photo: 'Photos', doc: 'Documents', paste: 'Pastes', edited: 'Files Claude edited' }[st.kind] };
+  }
+}
+</script>
+</body>
+</html>
