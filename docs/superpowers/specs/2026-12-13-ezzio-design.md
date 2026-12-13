@@ -1,6 +1,6 @@
 # Ezzio: design
 
-Date: 2026-12-13 · Status: ready for approval
+Date: 2026-12-13 · Status: approved 2026-12-13
 
 Ezzio is a desktop tray app and session hub for Claude Code. It is an
 independent project, not made by or affiliated with Anthropic.
