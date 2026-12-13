@@ -29,3 +29,4 @@ dist/
 
 # Local secrets
 .env
+.superpowers/
