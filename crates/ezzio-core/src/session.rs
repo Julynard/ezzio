@@ -179,7 +179,7 @@ fn timestamp(rec: &Value) -> Option<DateTime<Utc>> {
 }
 
 /// The text of a user prompt, or None for tool results and other non-prompt content.
-fn prompt_text(message: &Value) -> Option<String> {
+pub(crate) fn prompt_text(message: &Value) -> Option<String> {
     match message.get("content")? {
         Value::String(s) => Some(s.clone()),
         Value::Array(blocks) => blocks

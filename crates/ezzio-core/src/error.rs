@@ -4,6 +4,8 @@ use thiserror::Error;
 pub enum CoreError {
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("database error: {0}")]
+    Db(#[from] rusqlite::Error),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
     #[error("file has no user or assistant messages")]

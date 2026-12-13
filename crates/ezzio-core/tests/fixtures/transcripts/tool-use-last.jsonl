@@ -1,0 +1,2 @@
+{"type": "user", "isSidechain": false, "message": {"role": "user", "content": "hi"}}
+{"type": "assistant", "isSidechain": false, "message": {"id": "m", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "text", "text": "ok"}]}}
