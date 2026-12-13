@@ -1,0 +1,106 @@
+//! Finding Claude Code config folders (in WSL or locally) and their session files.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfigDir {
+    pub path: PathBuf,
+    pub label: String,
+}
+
+/// Parses the output of `wsl.exe -l -q`: UTF-16LE, maybe with a BOM, NULs and blank lines.
+pub fn parse_wsl_list(raw: &[u8]) -> Vec<String> {
+    let units: Vec<u16> = raw
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    String::from_utf16_lossy(&units)
+        .split(['\r', '\n'])
+        .map(|l| l.trim_matches(|c: char| c == '\u{feff}' || c == '\0' || c.is_whitespace()))
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// `\\wsl.localhost\<distro>\home\<user>\.claude` for each distro with a known user.
+/// Built as a string so the Windows form is kept on any OS.
+pub fn wsl_candidate_roots(distros: &[String], users_by_distro: &HashMap<String, String>) -> Vec<PathBuf> {
+    distros
+        .iter()
+        .filter_map(|d| {
+            users_by_distro
+                .get(d)
+                .map(|u| PathBuf::from(format!(r"\\wsl.localhost\{d}\home\{u}\.claude")))
+        })
+        .collect()
+}
+
+/// Roots that contain a `projects` folder. Each root is checked on its own
+/// thread; a root that doesn't answer within `timeout` (WSL stopped, network
+/// path) is left out.
+pub fn find_config_dirs(roots: &[PathBuf], timeout: Duration) -> Vec<ConfigDir> {
+    let (tx, rx) = mpsc::channel();
+    for (i, root) in roots.iter().enumerate() {
+        let tx = tx.clone();
+        let root = root.clone();
+        thread::spawn(move || {
+            let ok = root.join("projects").is_dir();
+            let _ = tx.send((i, root, ok));
+        });
+    }
+    drop(tx);
+
+    let deadline = Instant::now() + timeout;
+    let mut found: Vec<(usize, PathBuf)> = Vec::new();
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok((i, root, true)) => found.push((i, root)),
+            Ok(_) => {}
+            Err(_) => break, // timed out or all threads done
+        }
+    }
+    found.sort_by_key(|(i, _)| *i);
+    found
+        .into_iter()
+        .map(|(_, path)| ConfigDir { label: label_for(&path), path })
+        .collect()
+}
+
+fn label_for(path: &Path) -> String {
+    let s = path.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\wsl.localhost\") {
+        let distro = rest.split('\\').next().unwrap_or("WSL");
+        let folder = rest.rsplit('\\').next().unwrap_or(".claude");
+        return format!("WSL {distro} ~/{folder}");
+    }
+    s.into_owned()
+}
+
+/// `projects/*/*.jsonl`, newest modified first.
+pub fn list_session_files(dir: &ConfigDir) -> Vec<PathBuf> {
+    let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
+    let Ok(projects) = fs::read_dir(dir.path.join("projects")) else {
+        return Vec::new();
+    };
+    for project in projects.flatten() {
+        let Ok(entries) = fs::read_dir(project.path()) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let modified = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            files.push((modified, path));
+        }
+    }
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.into_iter().map(|(_, p)| p).collect()
+}
