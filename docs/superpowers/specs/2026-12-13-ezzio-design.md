@@ -102,7 +102,7 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   5-hour window", clean transcript (see 5.4), attachments, continue actions:
   **Open in Ezzio terminal**, **Resume as <account>**, resume command with
   user-set extra flags, Mark read, Pin to tray, Copy command.
-- Header: Sessions | Projects | Files, photos & links | Skills tabs, Ctrl+K search, "used today" per
+- Header: Sessions | Projects | Files, photos & links | Skills | Office (v2) tabs, Ctrl+K search, "used today" per
   account as % of week, live indicator.
 - Groups and session management: see 5.9.
 
@@ -310,6 +310,23 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   never overwrites existing files. The verify skill is only a skeleton until
   it has been run once end to end; Ezzio marks it "draft" until then.
 
+### 5.14 Office view (v2)
+- An optional tab showing running sessions from above as pixel-art people at
+  desks, in Ezzio's own original art. Same live data as the tray and session
+  list (hooks, status line, session files); no extra data or tokens.
+- Each session is a desk: shirt colour = account, screen colour = state
+  (green working, orange done, blue waiting for the user, red near limit,
+  dark idle), a speech bubble ("typing…", "Done!" with the bell, "Needs you",
+  "88% of 5h"). Sub-agents appear as small grey helpers beside the desk. An
+  empty desk starts a new session.
+- Click selects a desk (side panel: state, account, project, helpers, what it
+  is doing, one main action such as Open terminal, Answer in terminal, Resume
+  as Work); double-click opens its terminal tab.
+- Options: show helpers, animate (always off when the OS asks for reduced
+  motion), keep the office on top as a small window.
+- Prior art: Pixel Agents, Pixtuoid, Claude Office Visualizer (community, not
+  Anthropic). Ezzio must not copy their art.
+
 ## 6. Connecting to Claude Code
 
 Ezzio adds two things to each account's `settings.json`, only after showing
@@ -404,6 +421,7 @@ and logo: `assets/brand/` (desk bell whose button is the "ding" dot).
 
 **v2**
 - Plan estimates and the optional `ezzio estimate` skill.
+- Office view (5.14).
 - macOS and Linux builds (keep v1 code portable: no Windows-only paths outside
   platform modules).
 

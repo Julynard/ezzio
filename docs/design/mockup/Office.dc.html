@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ezzio office view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1115}
+button{font-family:inherit;cursor:pointer}
+.cap{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9097A3}
+.act{height:38px;padding:0 12px;border-radius:8px;border:1px solid #2A2F39;background:#1A1E26;color:#E6E8EC;font-size:13px}
+.bob{animation:bob 0.6s steps(2) infinite}
+.ring{animation:ring 0.5s steps(2) infinite;transform-origin:50% 0}
+@keyframes bob{50%{transform:translateY(-2px)}}
+@keyframes ring{50%{transform:rotate(14deg)}}
+@media (prefers-reduced-motion: reduce){.bob,.ring{animation:none}}
+</style>
+</helmet>
+<div style="min-height: 820px; background: #0F1115; color: #E6E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #23272F; background: #13161B">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="22" height="22" viewBox="0 0 256 256" aria-hidden="true"><path d="M38 182a90 90 0 0 1 180 0z" fill="#E6E8EC"></path><rect x="116" y="74" width="24" height="26" fill="#E6E8EC"></rect><circle cx="128" cy="58" r="28" fill="#E8964A"></circle><rect x="18" y="194" width="220" height="30" rx="15" fill="#E6E8EC"></rect></svg>
+      <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">Ezzio</span>
+    </div>
+    <nav aria-label="Sections" style="display: flex; gap: 4px; background: #1A1E26; padding: 4px; border-radius: 10px">
+      <a href="Main.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Sessions</a>
+      <a href="Projects.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Projects</a>
+      <a href="Files.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Files, photos &amp; links</a>
+      <a href="Skills.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Skills</a>
+      <span style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; background: #222836; color: #FFFFFF; font-weight: 600">Office</span>
+    </nav>
+    <span style="margin-left: auto; font-size: 13px; color: #A9AFBA">3 working · 1 needs you · 1 done · 1 near limit</span>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; flex: 1">
+    <main style="flex: 999 1 640px; min-width: 0; padding: 20px">
+      <div style="border-radius: 14px; border: 6px solid #2B2420; background-color: #3B3129; background-image: linear-gradient(45deg, #41362D 25%, transparent 25%, transparent 75%, #41362D 75%), linear-gradient(45deg, #41362D 25%, transparent 25%, transparent 75%, #41362D 75%); background-size: 32px 32px; background-position: 0 0, 16px 16px; padding: 22px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px">
+        <sc-for list="{{ desks }}" as="d" hint-placeholder-count="6">
+          <button onClick="{{ d.pick }}" aria-label="{{ d.title }}" style="{{ d.cell }}">
+            <span style="{{ d.bubble }}">
+              <sc-if value="{{ d.isDone }}" hint-placeholder-val="{{ false }}"><svg class="ring" width="14" height="14" viewBox="0 0 256 256" aria-hidden="true"><path d="M38 182a90 90 0 0 1 180 0z" fill="#1A1208"></path><circle cx="128" cy="58" r="28" fill="#1A1208"></circle><rect x="18" y="194" width="220" height="30" rx="15" fill="#1A1208"></rect></svg></sc-if>
+              {{ d.bubbleText }}
+            </span>
+            <span style="position: relative; width: 132px; height: 44px; border-radius: 4px; background: #7A5A3E; box-shadow: inset 0 -6px 0 #5E4430; display: flex; justify-content: center">
+              <span style="{{ d.screen }}"></span>
+            </span>
+            <span style="display: flex; align-items: flex-end; gap: 6px; margin-top: -4px">
+              <sc-for list="{{ d.helpers }}" as="h" hint-placeholder-count="0">
+                <svg width="18" height="24" viewBox="0 0 12 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="3" y="0" width="6" height="2" fill="#5A606B"></rect><rect x="3" y="2" width="6" height="4" fill="#D9B48F"></rect><rect x="4" y="3" width="1" height="1" fill="#222"></rect><rect x="7" y="3" width="1" height="1" fill="#222"></rect><rect x="2" y="6" width="8" height="6" fill="#8A919E"></rect><rect x="3" y="12" width="2" height="4" fill="#2B2F3A"></rect><rect x="7" y="12" width="2" height="4" fill="#2B2F3A"></rect></svg>
+              </sc-for>
+              <sc-if value="{{ d.occupied }}" hint-placeholder-val="{{ true }}">
+                <svg class="{{ d.anim }}" width="36" height="48" viewBox="0 0 12 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="3" y="0" width="6" height="2" fill="{{ d.hair }}"></rect><rect x="3" y="2" width="6" height="4" fill="#F2C9A0"></rect><rect x="4" y="3" width="1" height="1" fill="#222"></rect><rect x="7" y="3" width="1" height="1" fill="#222"></rect><rect x="2" y="6" width="8" height="6" fill="{{ d.shirt }}"></rect><rect x="1" y="7" width="1" height="4" fill="{{ d.shirt }}"></rect><rect x="10" y="7" width="1" height="4" fill="{{ d.shirt }}"></rect><rect x="3" y="12" width="2" height="4" fill="#2B2F3A"></rect><rect x="7" y="12" width="2" height="4" fill="#2B2F3A"></rect></svg>
+              </sc-if>
+              <sc-if value="{{ d.empty }}" hint-placeholder-val="{{ false }}">
+                <span style="width: 36px; height: 48px; border-radius: 6px; border: 2px dashed #8A7660; display: flex; align-items: center; justify-content: center; color: #C9B8A3; font-weight: 700">+</span>
+              </sc-if>
+            </span>
+            <span style="{{ d.plate }}">{{ d.title }}</span>
+          </button>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; font-size: 12px; color: #A9AFBA">
+        <span><span style="display: inline-block; width: 10px; height: 10px; background: #5B8DEF; margin-right: 6px"></span>Work shirt</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; background: #E8964A; margin-right: 6px"></span>Personal shirt</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; background: #8A919E; margin-right: 6px"></span>Sub-agent helper</span>
+        <span>Screen: green working · orange done · blue waiting · dark idle</span>
+      </div>
+    </main>
+
+    <aside style="flex: 1 1 300px; max-width: 380px; padding: 20px; border-left: 1px solid #23272F; background: #12151A; display: flex; flex-direction: column; gap: 14px">
+      <span class="cap">Selected desk</span>
+      <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px">{{ sel.title }}</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; font-size: 13px">
+        <span style="color: #9097A3">State</span><span>{{ sel.stateLabel }}</span>
+        <span style="color: #9097A3">Account</span><span>{{ sel.account }}</span>
+        <span style="color: #9097A3">Project</span><span>{{ sel.project }}</span>
+        <span style="color: #9097A3">Helpers</span><span>{{ sel.helperText }}</span>
+        <span style="color: #9097A3">Doing</span><span>{{ sel.doing }}</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <a href="Terminal.dc.html" style="height: 38px; padding: 0 14px; border-radius: 8px; background: #E6E8EC; color: #0F1115; font-weight: 600; display: flex; align-items: center; text-decoration: none">{{ sel.cta }}</a>
+        <button class="act">Mark read</button>
+      </div>
+      <div style="height: 1px; background: #23272F"></div>
+      <label style="display: flex; gap: 8px; align-items: center; font-size: 13px; color: #C9CDD4"><input type="checkbox" checked style="width: 16px; height: 16px">Show sub-agent helpers</label>
+      <label style="display: flex; gap: 8px; align-items: center; font-size: 13px; color: #C9CDD4"><input type="checkbox" checked style="width: 16px; height: 16px">Animate (off when Windows reduces motion)</label>
+      <label style="display: flex; gap: 8px; align-items: center; font-size: 13px; color: #C9CDD4"><input type="checkbox" style="width: 16px; height: 16px">Keep office on top as a small window</label>
+      <div style="font-size: 12px; color: #9097A3; line-height: 1.5">Same live data as the tray and session list: hooks and status line. Click a desk to select it, double-click to open its terminal. The empty desk starts a new session.</div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":820}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 'd2' }; }
+  renderVals() {
+    const st = this.state;
+    const D = [
+      { id: 'd1', title: 'Claude dashboard…', state: 'working', acct: 'W', helpers: 2, project: '~ (home)', doing: 'Writing the design doc' },
+      { id: 'd2', title: 'Next steps', state: 'done', acct: 'W', helpers: 0, project: 'shop-app', doing: 'Finished 4 min ago' },
+      { id: 'd3', title: 'Staging test failures', state: 'waiting', acct: 'W', helpers: 0, project: 'inventory-web', doing: 'Asking to run php artisan migrate' },
+      { id: 'd4', title: 'Expense report', state: 'working', acct: 'P', helpers: 1, project: 'finance-app', doing: 'Running tests' },
+      { id: 'd5', title: 'Promos', state: 'limit', acct: 'P', helpers: 0, project: 'shop-app', doing: 'Personal at 88% of its 5-hour limit' },
+      { id: 'd6', title: 'New session', state: 'empty', acct: '', helpers: 0, project: '—', doing: '—' }
+    ];
+    const shirt = { W: '#5B8DEF', P: '#E8964A' };
+    const hair = { W: '#3A2A20', P: '#6B3E1F' };
+    const screen = { working: '#4CC38A', done: '#E8964A', waiting: '#5B8DEF', limit: '#C94A4A', empty: '#1E232C' };
+    const bub = { working: ['typing…', '#E6E8EC', '#1A1E26'], done: ['Done!', '#E8964A', '#1A1208'], waiting: ['Needs you', '#8FB4FF', '#0F1115'], limit: ['88% of 5h', '#F7A8A8', '#2A0F0F'], empty: ['', 'transparent', 'transparent'] };
+    const label = { working: 'Working', done: 'Done · unread', waiting: 'Waiting for your answer', limit: 'Paused near limit', empty: 'Free desk' };
+    const desks = D.map((d) => ({ ...d,
+      isDone: d.state === 'done', occupied: d.state !== 'empty', empty: d.state === 'empty',
+      anim: d.state === 'working' ? 'bob' : '', shirt: shirt[d.acct] || '#8A919E', hair: hair[d.acct] || '#3A2A20',
+      helpers: Array.from({ length: d.helpers }, (_, i) => ({ i })),
+      bubbleText: bub[d.state][0],
+      bubble: `min-height:24px;padding:0 10px;border-radius:12px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;background:${bub[d.state][1]};color:${bub[d.state][2]};visibility:${d.state === 'empty' ? 'hidden' : 'visible'}`,
+      screen: `width:44px;height:14px;margin-top:-10px;border-radius:2px;border:3px solid #2B2F3A;background:${screen[d.state]};box-shadow:0 0 10px ${screen[d.state]}`,
+      plate: `max-width:150px;padding:3px 8px;border-radius:5px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#1A1E26;color:${d.state === 'empty' ? '#A9AFBA' : '#E6E8EC'}`,
+      cell: `display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px;border-radius:10px;font:inherit;color:inherit;background:${st.sel === d.id ? 'rgba(143,180,255,0.16)' : 'transparent'};border:2px solid ${st.sel === d.id ? '#8FB4FF' : 'transparent'}`,
+      pick: () => this.setState({ sel: d.id }) }));
+    const cur = D.find((d) => d.id === st.sel) || D[0];
+    const cta = { working: 'Open terminal', done: 'Open and mark read', waiting: 'Answer in terminal', limit: 'Resume as Work', empty: 'Start a session' }[cur.state];
+    return { desks, sel: { ...cur, stateLabel: label[cur.state], account: cur.acct === 'W' ? 'Work' : cur.acct === 'P' ? 'Personal' : '—',
+      helperText: cur.helpers ? cur.helpers + ' sub-agent' + (cur.helpers > 1 ? 's' : '') : 'none', cta } };
+  }
+}
+</script>
+</body>
+</html>
