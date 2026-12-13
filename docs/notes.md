@@ -81,3 +81,29 @@ resume as a chosen account.
   `workspace` (`current_dir`, `project_dir`, `added_dirs`), `session_id`.
 - The status line command runs on the live session and picks up a changed
   `statusLine.command` without a restart.
+
+## Spike: shared projects folder (2026-12-14, Claude Code 2.1.346)
+
+Setup: `~/.claude` logged in to account A; `~/.claude-spike` logged in to
+account B, with `~/.claude-spike/projects` a symlink to `~/.claude/projects`.
+
+- `/resume` under B lists A's sessions for the current folder. The list is
+  per working folder, so start Claude in the session's folder (or pass
+  `--resume <id>`).
+- Opening A's session under B does not continue it. Claude Code shows
+  "This session belongs to another account" with three choices: Exit, Change
+  login, "Copy to <B> and continue".
+- "Copy and continue" writes a **new session file with a new id** in the same
+  project folder. Its `session-owner` records name B's organization, and it
+  starts with a `derived-from` record:
+  `{"type":"derived-from","sessions":[{"type":"claude_code_session","id":"<A's id>","via":"resume"}]}`.
+  The conversation continues in the new file.
+- The original keeps A as owner and gets no new messages (a few bookkeeping
+  records such as `cost-state` were appended when it was opened).
+- Ezzio already takes the org from `session-owner` records only, so the copy
+  shows B's badge and the original keeps A's.
+
+For M3: the shared folder is worth offering at Add account. "Resume as
+<other account>" can let Claude Code do the fork itself; Ezzio should link a
+copy to its original through `derived-from` instead of showing two unrelated
+sessions.

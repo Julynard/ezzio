@@ -473,6 +473,10 @@ and logo: `assets/brand/` (desk bell whose button is the "ding" dot).
    it at Add account (opt-in, with a warning). If it fails or is off, Resume as
    <other account> copies the session file into that account's `projects/`
    (a fork: the original is never changed) and says so in the UI.
+   **Outcome (spike, 2026-12-14):** the shared folder works: the other login
+   lists the sessions, and Claude Code itself offers "Copy to <account> and
+   continue", which forks to a new session id with a `derived-from` link to
+   the original. Details in `docs/notes.md`.
 2. **Telling a normal stop from Ctrl+C or an error** from the `Stop` hook input
    needs checking against current Claude Code.
 3. **Status line fields** are documented by Claude Code but could change.
