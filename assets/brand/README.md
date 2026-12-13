@@ -1,4 +1,4 @@
-# Bellhop brand kit
+# Ezzio brand kit
 
 The mark is a desk bell. Its round button is the "ding": orange when a
 session is done and unread.

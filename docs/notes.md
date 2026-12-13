@@ -1,4 +1,4 @@
-# Bellhop: notes and decisions so far (2026-12-13)
+# Ezzio: notes and decisions so far (2026-12-13)
 
 ## Facts about the current setup
 

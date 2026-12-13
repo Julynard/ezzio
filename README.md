@@ -1,11 +1,11 @@
-# Bellhop
+# Ezzio
 
 Tray app and session hub for Claude Code: done alerts, session history,
 one-click account switch.
 
 Status: **design stage**. No app code yet.
 
-Bellhop is an independent project. It is not made by or affiliated with
+Ezzio is an independent project. It is not made by or affiliated with
 Anthropic.
 
 ## What it does
@@ -20,7 +20,7 @@ Anthropic.
 - **One-click account switch** for new sessions, and **Resume as <account>**
   for an existing one.
 - **Prompts of deleted sessions**: Claude Code removes old transcripts, but
-  keeps your prompts in `~/.claude/history.jsonl`; Bellhop still shows them.
+  keeps your prompts in `~/.claude/history.jsonl`; Ezzio still shows them.
 
 ## Platforms (planned)
 
