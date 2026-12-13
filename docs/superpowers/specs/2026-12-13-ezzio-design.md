@@ -74,7 +74,7 @@ click.
 - Ezzio must work offline and keep all data local.
 - Must not add tokens to sessions: hooks print nothing back to Claude; the
   optional estimate skill is off by default.
-- Open source (public repo `Julynard/ezzio`). Licence not chosen yet (§12).
+- Open source under MIT (public repo `Julynard/ezzio`).
 
 ## 4. Approaches considered
 
@@ -354,8 +354,8 @@ and logo: `assets/brand/` (desk bell whose button is the "ding" dot).
 5. **Name**: "Ezzio" had a quick check only. A pending "EZIO" application exists
    in class 9 (software). Professional clearance recommended before wide
    release.
-6. **Licence** not chosen. MIT suggested; required to be compatible with reusing
-   Omnilogue's MIT code (keep its copyright notice).
+6. **Licence**: MIT (decided, `LICENSE`). Code reused from Omnilogue (MIT) must
+   keep its copyright notice, for example in `THIRD_PARTY_NOTICES.md`.
 7. **Near a limit Ezzio only warns** (author's decision). It never changes the
    default account by itself; the warning offers a one-click "Use Work for new
    sessions".

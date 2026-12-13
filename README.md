@@ -35,3 +35,8 @@ Windows (including Claude Code running in WSL), macOS and Linux.
 
 Tauri 2: a Rust core (session parsing, file watching, tray, notifications,
 account switching) with a web UI. Not final until the design doc is approved.
+
+## License
+
+[MIT](LICENSE). The wordmark font, Space Grotesk, is under the SIL Open Font
+License 1.1 (`assets/brand/src/SpaceGrotesk-OFL.txt`).
