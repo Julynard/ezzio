@@ -49,6 +49,8 @@ click.
 8. Organise sessions: groups, rename, archive, delete (one or many at once).
 9. A Files, photos & links library: browse, search and manage every
    attachment and link across sessions.
+10. A Skills tab: see, search and turn on/off installed skills, with a banner
+    when a session is using one.
 
 **Non-goals**
 - Replacing Claude Code's interface with a chat UI. The terminal runs the real
@@ -98,7 +100,7 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   5-hour window", clean transcript (see 5.4), attachments, continue actions:
   **Open in Ezzio terminal**, **Resume as <account>**, resume command with
   user-set extra flags, Mark read, Pin to tray, Copy command.
-- Header: Sessions | Files, photos & links tabs, Ctrl+K search, "used today" per
+- Header: Sessions | Files, photos & links | Skills tabs, Ctrl+K search, "used today" per
   account as % of week, live indicator.
 - Groups and session management: see 5.9.
 
@@ -248,6 +250,26 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
 - Actions: Open, Show in folder, Copy, Rename, Attach to another session, Add to
   group, Delete. Rename and Delete act on Ezzio's saved copy only; files in the
   user's projects are never touched.
+
+### 5.11 Skills
+- A third main tab, per account (account switch in its header).
+- Sources: the account's own skills folder (`<config dir>/skills/*/SKILL.md`)
+  and installed plugins' skills; on/off state from `skillOverrides` in that
+  account's `settings.json`; usage from Skill tool calls in session files.
+- Sub-tabs instead of one long list: **Used recently** (default: used in the
+  last 30 days, most used first, first few rows with "Show all"), All, Yours,
+  Plugins, Turned off, Unused (on but unused for 30 days: candidates to turn
+  off). Search box for names and descriptions.
+- Table: skill, source, times used, last used, on/off switch. Detail: full
+  description, status, size it adds to each session (small/medium/large, not
+  tokens), file path, recent sessions that used it; Open SKILL.md, Show in
+  folder, All sessions using it.
+- Turning a skill on or off edits `skillOverrides` with the same consent and
+  backup rule as §6.
+- **Skill in use**: when a live session's file shows a Skill tool call, the
+  terminal shows a small banner ("Using skill · superpowers:brainstorming ·
+  started 2 min ago") and the status bar shows it; the session detail lists
+  "Skills used".
 
 ## 6. Connecting to Claude Code
 
