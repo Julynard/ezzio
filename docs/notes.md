@@ -50,3 +50,20 @@ resume as a chosen account.
 - Build approach: Tauri 2 (recommended) vs pure Rust GUI vs minimal tray-only.
 - Account switch: swap logins in one `~/.claude` vs one config dir per account
   with a shared `projects/` folder (recommended). Deferred until after the app.
+
+## Spike: Stop hook input (2026-12-13, Claude Code 2.1.346)
+
+- Hook input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name`,
+  `stop_hook_active`, `last_assistant_message`, `context_window.context_window_size`,
+  `effort.level`, `model`, `permission_mode`, `prompt_id`, `background_tasks`,
+  `session_crons` (headless runs also send `scratchpad_dir`).
+- Normal finish: `Stop` fires; the transcript's last main assistant record has
+  `stop_reason: "end_turn"`.
+- Interrupt with Esc: **no `Stop` event**. The transcript gets a user text
+  block `[Request interrupted by user]` (or `... for tool use]`).
+- Sub-agents: separate `SubagentStop` events (extra fields `agent_id`,
+  `agent_transcript_path`, `agent_type`). Ezzio installs only `Stop`.
+- **`Stop` also fires when the main reply ends while a background sub-agent
+  is still running** (`background_tasks` has an item with `status: "running"`),
+  then again when the work really ends. Ezzio raises a done alert only when
+  the stop is `Done` **and** `background_running == 0`.

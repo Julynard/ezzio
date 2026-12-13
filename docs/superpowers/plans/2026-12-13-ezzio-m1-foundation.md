@@ -229,7 +229,7 @@ Rules (from the spec and the record formats checked on 2026-12-13):
 
 Behaviour:
 - Startup: discover distros and users, `find_config_dirs` (timeout 3 s per root) on a background thread.
-- `watch.rs`: every 1 s, for each config dir, `read_new_events` on `<dir>/ezzio/events.jsonl`; for each `Stop` event: `classify_stop(transcript_path)`; only `Done` → summary title/project → `mark_unread` → tray update → notification. Offsets kept in memory and saved in the unread DB (table `offsets(path TEXT PRIMARY KEY, offset INTEGER)`), so a restart doesn't replay old events.
+- `watch.rs`: every 1 s, for each config dir, `read_new_events` on `<dir>/ezzio/events.jsonl`; for each `Stop` event with `background_running == 0`: `classify_stop(transcript_path)`; only `Done` → summary title/project → `mark_unread` → tray update → notification. Offsets kept in memory and saved in the unread DB (table `offsets(path TEXT PRIMARY KEY, offset INTEGER)`), so a restart doesn't replay old events.
 - Notification: title `Ezzio`, body `"<n> · <title> is done"`; clicking it shows the window on that session.
 - Tray: idle icon `tray-idle-*-taskbar-32.png` when no unread; else the badge icon for the count (1–9, then `9+`), dark or light taskbar variant from the Windows theme. Left-click toggles the window; menu: Open Ezzio, Mark all read, Quit.
 - Window close hides to tray; Quit exits (no running sessions to protect in M1).

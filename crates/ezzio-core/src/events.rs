@@ -20,6 +20,9 @@ pub struct StopEvent {
     pub transcript_path: Option<String>,
     pub cwd: Option<String>,
     pub event_name: String,
+    /// Background tasks (such as sub-agents) still running when the main
+    /// reply stopped. A stop with running work is not "done" yet.
+    pub background_running: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -70,6 +73,16 @@ fn parse_line(line: &str) -> Option<StopEvent> {
         transcript_path: text("transcript_path"),
         cwd: text("cwd"),
         event_name: text("hook_event_name").unwrap_or_else(|| "Stop".into()),
+        background_running: event
+            .get("background_tasks")
+            .and_then(Value::as_array)
+            .map(|tasks| {
+                tasks
+                    .iter()
+                    .filter(|t| t.get("status").and_then(Value::as_str) == Some("running"))
+                    .count() as u32
+            })
+            .unwrap_or(0),
     })
 }
 

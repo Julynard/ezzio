@@ -27,6 +27,18 @@ fn reads_events_and_offset() {
     assert_eq!(same, offset);
 }
 
+const L3: &str = r#"{"ts":"2026-12-13T10:06:00Z","event":{"session_id":"s3","hook_event_name":"Stop","background_tasks":[{"type":"subagent","status":"running"},{"type":"subagent","status":"completed"}]}}"#;
+
+#[test]
+fn background_work_still_running_is_flagged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("events.jsonl");
+    fs::write(&path, format!("{L1}\n{L3}\n")).unwrap();
+    let (events, _) = read_new_events(&path, 0).unwrap();
+    assert_eq!(events[0].background_running, 0);
+    assert_eq!(events[1].background_running, 1);
+}
+
 #[test]
 fn waits_for_incomplete_line() {
     let dir = tempfile::tempdir().unwrap();
