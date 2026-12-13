@@ -51,6 +51,8 @@ click.
    attachment and link across sessions.
 10. A Skills tab: see, search and turn on/off installed skills, with a banner
     when a session is using one.
+11. A Projects tab: git host and account per project, connect projects that
+    have no remote, and check each project's AI-ready structure.
 
 **Non-goals**
 - Replacing Claude Code's interface with a chat UI. The terminal runs the real
@@ -100,7 +102,7 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   5-hour window", clean transcript (see 5.4), attachments, continue actions:
   **Open in Ezzio terminal**, **Resume as <account>**, resume command with
   user-set extra flags, Mark read, Pin to tray, Copy command.
-- Header: Sessions | Files, photos & links | Skills tabs, Ctrl+K search, "used today" per
+- Header: Sessions | Projects | Files, photos & links | Skills tabs, Ctrl+K search, "used today" per
   account as % of week, live indicator.
 - Groups and session management: see 5.9.
 
@@ -270,6 +272,36 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   terminal shows a small banner ("Using skill · superpowers:brainstorming ·
   started 2 min ago") and the status bar shows it; the session detail lists
   "Skills used".
+
+### 5.12 Projects & git
+- A Projects tab listing every folder where Claude Code has run (from session
+  `cwd`s), plus folders the user adds.
+- For each: git host (GitHub, GitLab, Bitbucket Cloud/Server, other, or none),
+  the account it uses, branch, status (changed files, ahead/behind), open PRs
+  where the host's CLI or token is available, and AI-setup score (5.13).
+- **Which account**: worked out locally, no network. Ezzio follows the remote
+  URL to its SSH `Host` alias in `~/.ssh/config` and its key (for example
+  `github-personal` → `id_ed25519_github_personal`), or to an HTTPS login (gh,
+  glab, credential helper). Detected git accounts are listed; the user labels
+  each Personal or Work. Every project shows its account, and the detail
+  explains how it was worked out.
+- **Identity check**: warns when a Work repo commits with a personal email (or
+  the other way round) and offers to set `user.email` for that repo only.
+- **Not connected** (no git, or git with no remote): "Connect to" GitHub,
+  GitLab or Bitbucket with a chosen account, repo name and visibility; runs
+  `git init` if needed, creates the repo, adds the remote and pushes, showing
+  each step first. Needs that host's CLI login or token; otherwise Ezzio
+  explains how to add one.
+- Actions: New Claude session here, Open on <host>, Fetch. No pull, push or
+  force operations on existing repos from Ezzio in v1.
+
+### 5.13 AI-ready project structure
+- The standard is `docs/ai-project-structure.md`: `AGENTS.md` as the single
+  cross-tool instruction file, `CLAUDE.md` that imports it, `.claude/`,
+  `docs/specs|plans|decisions`, `docs/features.md`, `scripts/check`.
+- Each project shows which pieces exist (n of 5). "Add missing pieces" creates
+  only what is missing, from templates, after a preview; it never overwrites
+  existing files.
 
 ## 6. Connecting to Claude Code
 

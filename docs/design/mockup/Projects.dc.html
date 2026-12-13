@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ezzio projects and git</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1115}
+a{color:#8FB4FF}a:hover{color:#C2D6FF}
+button{font-family:inherit;cursor:pointer}
+.cap{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9097A3}
+.mono{font-family:'JetBrains Mono',monospace;font-size:12px}
+.act{height:38px;padding:0 12px;border-radius:8px;border:1px solid #2A2F39;background:#1A1E26;color:#E6E8EC;font-size:13px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th{text-align:left;font-weight:500;color:#9097A3;font-size:12px;padding:8px 10px;border-bottom:1px solid #23272F}
+.t td{padding:10px;border-bottom:1px solid #1C2027;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 1000px; background: #0F1115; color: #E6E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #23272F; background: #13161B">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="22" height="22" viewBox="0 0 256 256" aria-hidden="true"><path d="M38 182a90 90 0 0 1 180 0z" fill="#E6E8EC"></path><rect x="116" y="74" width="24" height="26" fill="#E6E8EC"></rect><circle cx="128" cy="58" r="28" fill="#E8964A"></circle><rect x="18" y="194" width="220" height="30" rx="15" fill="#E6E8EC"></rect></svg>
+      <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">Ezzio</span>
+    </div>
+    <nav aria-label="Sections" style="display: flex; gap: 4px; background: #1A1E26; padding: 4px; border-radius: 10px">
+      <a href="Main.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Sessions</a>
+      <span style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; background: #222836; color: #FFFFFF; font-weight: 600">Projects</span>
+      <a href="Files.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Files, photos &amp; links</a>
+      <a href="Skills.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Skills</a>
+    </nav>
+    <label style="flex: 1 1 240px; display: flex; align-items: center; gap: 8px; background: #1A1E26; border: 1px solid #2A2F39; border-radius: 8px; padding: 0 12px; height: 38px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A919E" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input aria-label="Search projects" placeholder="Search projects, remotes, branches" style="flex: 1; background: transparent; border: 0; outline: none; color: #E6E8EC; font: inherit">
+    </label>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; flex: 1">
+    <aside style="flex: 1 1 240px; max-width: 280px; padding: 20px 16px; border-right: 1px solid #23272F; background: #12151A; display: flex; flex-direction: column; gap: 22px">
+      <nav aria-label="Host filters" style="display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{ hosts }}" as="h" hint-placeholder-count="5">
+          <button onClick="{{ h.pick }}" style="{{ h.style }}"><span>{{ h.label }}</span><span style="color: #9097A3; font-size: 12px">{{ h.count }}</span></button>
+        </sc-for>
+      </nav>
+      <section style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; align-items: center"><span class="cap">Git accounts found</span><button aria-label="Add git account" style="width: 28px; height: 28px; border-radius: 6px; border: 1px solid #2A2F39; background: #1A1E26; color: #E6E8EC">+</button></div>
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #161A20"><span style="font-size: 13px"><b style="color: #F5C08E">GitHub</b> · personal-user</span><span class="mono" style="color: #9097A3; font-size: 11px">ssh alias github-personal</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #161A20"><span style="font-size: 13px"><b style="color: #B9CEFF">GitHub</b> · work-user</span><span class="mono" style="color: #9097A3; font-size: 11px">default key · gh login</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #161A20"><span style="font-size: 13px"><b style="color: #F5C08E">GitLab</b> · personal-user</span><span class="mono" style="color: #9097A3; font-size: 11px">ssh alias gitlab-personal</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #161A20"><span style="font-size: 13px"><b style="color: #B9CEFF">Bitbucket Server</b> · work</span><span class="mono" style="color: #9097A3; font-size: 11px">ssh alias company-git</span></div>
+        <div style="font-size: 12px; color: #9097A3; line-height: 1.5">Read from ~/.ssh/config, gh / glab logins and each repo's remote. You choose which are Personal and which are Work.</div>
+      </section>
+    </aside>
+
+    <main style="flex: 999 1 460px; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
+        <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px">{{ heading }}</h1>
+        <span style="font-size: 12px; color: #9097A3">Folders where you've run Claude Code</span>
+      </div>
+      <div style="overflow-x: auto; border: 1px solid #23272F; border-radius: 10px; background: #12151A">
+        <table class="t">
+          <thead>
+            <tr><th scope="col" style="width: 30%">Project</th><th scope="col" style="width: 26%">Remote · account</th><th scope="col" style="width: 22%">Branch · status</th><th scope="col" style="width: 22%">AI setup</th></tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+              <tr onClick="{{ r.pick }}" style="{{ r.rowStyle }}">
+                <td><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">{{ r.name }}</span><span class="mono" style="color: #9097A3; font-size: 11px">{{ r.path }}</span></div></td>
+                <td><div style="display: flex; align-items: center; gap: 8px"><span style="{{ r.hostBadge }}">{{ r.hostLetter }}</span><span style="display: flex; flex-direction: column; gap: 2px"><span>{{ r.hostLabel }}</span><span style="{{ r.acctStyle }}">{{ r.acct }}</span></span></div></td>
+                <td><div style="display: flex; flex-direction: column; gap: 2px"><span class="mono" style="color: #E0B35A">{{ r.branch }}</span><span style="font-size: 12px; color: #A9AFBA">{{ r.status }}</span></div></td>
+                <td style="color: #C9CDD4; font-size: 12px">{{ r.ai }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <section style="flex: 1 1 340px; max-width: 420px; min-width: 0; padding: 20px; border-left: 1px solid #23272F; background: #12151A; display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px">{{ sel.name }}</h2>
+      <span class="mono" style="color: #9097A3">{{ sel.path }}</span>
+
+      <sc-if value="{{ sel.connected }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 8px; background: #0F1115; border: 1px solid #23272F; border-radius: 10px; padding: 12px">
+          <span class="cap">Remote</span>
+          <span class="mono" style="color: #8FB4FF; word-break: break-all">{{ sel.remote }}</span>
+          <span style="font-size: 13px; color: #C9CDD4; line-height: 1.5">{{ sel.how }}</span>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; font-size: 13px">
+            <span style="color: #9097A3">Branch</span><span class="mono" style="color: #E0B35A">{{ sel.branch }}</span>
+            <span style="color: #9097A3">Status</span><span>{{ sel.status }}</span>
+            <span style="color: #9097A3">Open PRs</span><span>{{ sel.prs }}</span>
+            <span style="color: #9097A3">Commits as</span><span>{{ sel.email }}</span>
+          </div>
+        </div>
+        <sc-if value="{{ sel.mismatch }}" hint-placeholder-val="{{ false }}">
+          <div style="background: #2A1E12; border: 1px solid #4A3A22; border-radius: 10px; padding: 12px; font-size: 13px; line-height: 1.5; color: #F5C08E">This Work repo commits with your personal email. Set a work email for this repo?<div style="display: flex; gap: 8px; margin-top: 8px"><button class="act" style="height: 32px">Use work email here</button><button class="act" style="height: 32px">It's fine</button></div></div>
+        </sc-if>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <button class="act" style="background: #E6E8EC; color: #0F1115; border: 0; font-weight: 600">New Claude session here</button>
+          <button class="act">{{ sel.openLabel }}</button>
+          <button class="act">Fetch</button>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ sel.notConnected }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 10px; background: #0F1115; border: 1px solid #23272F; border-radius: 10px; padding: 14px">
+          <span style="font-weight: 600">Not connected to a remote</span>
+          <span style="font-size: 13px; color: #A9AFBA">{{ sel.status }}</span>
+          <span class="cap">Connect to</span>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+            <button class="act" style="border-color: #8FB4FF">GitHub</button>
+            <button class="act">GitLab</button>
+            <button class="act">Bitbucket</button>
+          </div>
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px"><span style="color: #9097A3">Account</span>
+            <select style="height: 36px; border-radius: 8px; border: 1px solid #2A2F39; background: #1A1E26; color: #E6E8EC; padding: 0 8px; font: inherit"><option>GitHub · personal-user</option><option>GitHub · work-user</option></select></label>
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px"><span style="color: #9097A3">Repository name</span>
+            <input value="{{ sel.name }}" readOnly="{{ ro }}" class="mono" style="height: 36px; box-sizing: border-box; border-radius: 8px; border: 1px solid #2A2F39; background: #1A1E26; color: #E6E8EC; padding: 0 10px"></label>
+          <div style="display: flex; gap: 12px; font-size: 13px; color: #C9CDD4"><label><input type="radio" name="vis" checked> Private</label><label><input type="radio" name="vis"> Public</label></div>
+          <button class="act" style="background: #E6E8EC; color: #0F1115; border: 0; font-weight: 600">Create repository and push</button>
+          <span style="font-size: 12px; color: #9097A3">Runs git init if needed, creates the repo with the chosen account, adds the remote and pushes. Shows each step before it runs.</span>
+        </div>
+      </sc-if>
+
+      <div style="display: flex; flex-direction: column; gap: 6px; background: #0F1115; border: 1px solid #23272F; border-radius: 10px; padding: 12px; font-size: 13px">
+        <span class="cap">AI-ready structure</span>
+        <span>{{ sel.c1 }} AGENTS.md</span>
+        <span>{{ sel.c2 }} CLAUDE.md that imports AGENTS.md</span>
+        <span>{{ sel.c3 }} .claude/settings.json</span>
+        <span>{{ sel.c4 }} docs/ (specs, plans, decisions)</span>
+        <span>{{ sel.c5 }} one-command check script</span>
+        <button class="act" style="align-self: flex-start; margin-top: 4px">Add missing pieces (preview first)</button>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { host: 'all', sel: 'p1' }; }
+  renderVals() {
+    const st = this.state;
+    const P = [
+      { id: 'p1', name: 'shop-app', path: '~/personal/shop-app', host: 'github', acct: 'personal-user', who: 'P', remote: 'git@github-personal:personal-user/shop-app.git', how: 'Uses SSH alias github-personal, key id_ed25519_github_personal, so it signs in as personal-user.', branch: 'main', status: 'Clean · up to date', prs: '1 open', email: 'personal email', mismatch: false, ai: '5 of 5 ✓', ok: [1,1,1,1,1] },
+      { id: 'p2', name: 'inventory-web', path: '~/repos/inventory-web', host: 'github', acct: 'acme-org (work-user)', who: 'W', remote: 'git@github.com:acme-org/inventory-web.git', how: 'Uses the default github.com key, which belongs to work-user.', branch: 'feature/order-export', status: '3 changed · ahead 2', prs: '2 open', email: 'personal email', mismatch: true, ai: '2 of 5', ok: [0,1,1,0,0] },
+      { id: 'p3', name: 'finance-app', path: '~/personal/finance-app', host: 'gitlab', acct: 'personal-user', who: 'P', remote: 'git@gitlab-personal:personal-user/finance-app.git', how: 'Uses SSH alias gitlab-personal.', branch: 'develop', status: 'Clean · behind 4', prs: 'unknown (connect GitLab to see)', email: 'personal email', mismatch: false, ai: '1 of 5', ok: [0,1,0,0,0] },
+      { id: 'p4', name: 'client-portal', path: '~/repos/client-portal', host: 'bitbucket', acct: 'work (company server)', who: 'W', remote: 'ssh://git@company-git:7999/cp/client-portal.git', how: 'Uses SSH alias company-git (Bitbucket Server on port 7999).', branch: 'release/2.4', status: '1 changed', prs: '0 open', email: 'work email', mismatch: false, ai: '3 of 5', ok: [1,1,1,0,0] },
+      { id: 'p5', name: 'landing-site', path: '~/personal/landing-site', host: 'none', acct: 'No git yet', who: '', remote: '', how: '', branch: '—', status: 'Not a git repository', prs: '', email: '', mismatch: false, ai: '0 of 5', ok: [0,0,0,0,0] },
+      { id: 'p6', name: 'portfolio-demos', path: '~/personal/portfolio-demos', host: 'none', acct: 'Local git only', who: '', remote: '', how: '', branch: 'main', status: 'Git, but no remote · 14 commits', prs: '', email: '', mismatch: false, ai: '1 of 5', ok: [1,0,0,0,0] }
+    ];
+    const H = { github: ['G', 'GitHub', '#2A2F39'], gitlab: ['L', 'GitLab', '#3A2A1A'], bitbucket: ['B', 'Bitbucket', '#16233F'], none: ['–', 'Not connected', '#1E232C'] };
+    const keep = (x) => st.host === 'all' || x.host === st.host;
+    const rows = P.filter(keep).map((x) => ({ ...x, hostLetter: H[x.host][0], hostLabel: H[x.host][1],
+      hostBadge: `width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#E6E8EC;background:${H[x.host][2]}`,
+      acctStyle: `font-size:12px;color:${x.who === 'P' ? '#F5C08E' : x.who === 'W' ? '#B9CEFF' : '#9097A3'}`,
+      pick: () => this.setState({ sel: x.id }), rowStyle: `cursor:pointer;background:${st.sel === x.id ? '#1C2230' : 'transparent'}` }));
+    const cur = P.find((x) => x.id === st.sel) || P[0];
+    const mark = (v) => (v ? '✓' : '○');
+    const sel = { ...cur, connected: cur.host !== 'none', notConnected: cur.host === 'none', openLabel: 'Open on ' + H[cur.host][1],
+      c1: mark(cur.ok[0]), c2: mark(cur.ok[1]), c3: mark(cur.ok[2]), c4: mark(cur.ok[3]), c5: mark(cur.ok[4]) };
+    const C = [['all', 'All projects'], ['github', 'GitHub'], ['gitlab', 'GitLab'], ['bitbucket', 'Bitbucket'], ['none', 'Not connected']];
+    const hosts = C.map(([k, l]) => ({ label: l, count: k === 'all' ? P.length : P.filter((x) => x.host === k).length, pick: () => this.setState({ host: k }),
+      style: `display:flex;justify-content:space-between;align-items:center;height:40px;padding:0 10px;border:0;border-radius:8px;font:inherit;color:${st.host === k ? '#FFFFFF' : '#C9CDD4'};background:${st.host === k ? '#222836' : 'transparent'}` }));
+    return { rows, hosts, sel, ro: true, heading: { all: 'Projects', github: 'GitHub projects', gitlab: 'GitLab projects', bitbucket: 'Bitbucket projects', none: 'Not connected' }[st.host] };
+  }
+}
+</script>
+</body>
+</html>
