@@ -297,11 +297,18 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
 
 ### 5.13 AI-ready project structure
 - The standard is `docs/ai-project-structure.md`: `AGENTS.md` as the single
-  cross-tool instruction file, `CLAUDE.md` that imports it, `.claude/`,
-  `docs/specs|plans|decisions`, `docs/features.md`, `scripts/check`.
-- Each project shows which pieces exist (n of 5). "Add missing pieces" creates
-  only what is missing, from templates, after a preview; it never overwrites
-  existing files.
+  cross-tool instruction file, `CLAUDE.md` that imports it, a pstack-style
+  verify skill (`.claude/skills/verify-<app>/` with a `features/` map),
+  `scripts/check`, `docs/specs` and `docs/plans`, and per-task decision logs
+  in `.audit/<task>.tsv` (gitignored; columns ts, phase, decision, why,
+  evidence, result). The verify skill and decision log follow Lauren Tan's
+  pstack (MIT); credit it in the generated files.
+- Each project shows which of the 5 checked pieces exist: `AGENTS.md`,
+  `CLAUDE.md` importing it, verify skill with feature map, `scripts/check`,
+  `.gitignore` covering `.env`, `.audit/` and local settings. "Add missing
+  pieces" creates only what is missing, from templates, after a preview; it
+  never overwrites existing files. The verify skill is only a skeleton until
+  it has been run once end to end; Ezzio marks it "draft" until then.
 
 ## 6. Connecting to Claude Code
 
