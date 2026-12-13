@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session done notification</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 400px; height: 190px; box-sizing: border-box; padding: 10px; background: #0B0D10; font-family: Inter, system-ui, sans-serif; color: #E6E8EC">
+  <div style="background: #1F232A; border: 1px solid #2E333D; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #A9AFBA">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#E8964A" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 9h10M7 13h6"></path></svg>
+      <span>Session Hub</span>
+      <span style="margin-left: auto; font-size: 11px; padding: 2px 7px; border-radius: 6px; color: #B9CEFF; background: #16233F; border: 1px solid #5B8DEF">Work</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 3px">
+      <div style="font-weight: 600; font-size: 15px">1 · Next steps is done</div>
+      <div style="font-size: 13px; color: #A9AFBA">shop-app · finished after 14 min · 2 unread in total</div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <button style="height: 36px; border-radius: 6px; border: 0; background: #33404F; color: #E6E8EC; font-weight: 500">Open</button>
+      <button style="height: 36px; border-radius: 6px; border: 0; background: #2A2F39; color: #E6E8EC; font-weight: 500">Mark read</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":400,"height":190}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
