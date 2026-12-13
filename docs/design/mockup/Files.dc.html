@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Ezzio files and photos</title>
+<title>Ezzio files, photos and links</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -26,12 +26,12 @@ button{font-family:inherit;cursor:pointer}
     </div>
     <nav aria-label="Sections" style="display: flex; gap: 4px; background: #1A1E26; padding: 4px; border-radius: 10px">
       <a href="Main.dc.html" style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; color: #9097A3; text-decoration: none; font-weight: 600">Sessions</a>
-      <span style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; background: #222836; color: #FFFFFF; font-weight: 600">Files &amp; photos</span>
+      <span style="height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; background: #222836; color: #FFFFFF; font-weight: 600">Files, photos &amp; links</span>
     </nav>
     <label style="flex: 1 1 280px; display: flex; align-items: center; gap: 8px; background: #1A1E26; border: 1px solid #5B8DEF; border-radius: 8px; padding: 0 12px; height: 38px">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A919E" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
       <input aria-label="Search files and photos" value="invoice" readOnly="{{ ro }}" style="flex: 1; background: transparent; border: 0; outline: none; color: #E6E8EC; font: inherit">
-      <span style="font-size: 12px; color: #A9AFBA">6 files · names, messages and text inside photos</span>
+      <span style="font-size: 12px; color: #A9AFBA">6 files · 2 links · names, messages, links and text inside photos</span>
     </label>
   </header>
 
@@ -66,6 +66,27 @@ button{font-family:inherit;cursor:pointer}
         <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px">{{ heading }}</h1>
         <span style="font-size: 12px; color: #9097A3">Newest first · grouped by session</span>
       </div>
+      <sc-if value="{{ isLinks }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <sc-for list="{{ linkGroups }}" as="g" hint-placeholder-count="3">
+            <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; align-items: center; gap: 8px"><span style="{{ g.badge }}">{{ g.letter }}</span><span style="font-weight: 600">{{ g.site }}</span><span style="color: #9097A3; font-size: 12px">{{ g.count }}</span></div>
+              <sc-for list="{{ g.items }}" as="l" hint-placeholder-count="2">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 12px; border-radius: 8px; background: #161A20; border: 1px solid #23272F">
+                  <span style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+                    <span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ l.title }}</span>
+                    <span class="mono" style="color: #8FB4FF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ l.url }}</span>
+                  </span>
+                  <span style="font-size: 12px; color: #9097A3">{{ l.from }} · {{ l.session }} · {{ l.when }}</span>
+                  <span style="display: flex; gap: 6px"><button class="act" style="height: 32px">Open</button><button class="act" style="height: 32px">Copy</button></span>
+                </div>
+              </sc-for>
+            </section>
+          </sc-for>
+          <div style="font-size: 12px; color: #9097A3; line-height: 1.5">Links are collected from your prompts, Claude's replies and its web lookups. Titles come from the link text in the session; Ezzio never visits a link unless you open it.</div>
+        </div>
+      </sc-if>
+      <sc-if value="{{ notLinks }}" hint-placeholder-val="{{ true }}">
       <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
         <sc-for list="{{ files }}" as="f" hint-placeholder-count="6">
           <button onClick="{{ f.pick }}" style="{{ f.style }}">
@@ -76,6 +97,7 @@ button{font-family:inherit;cursor:pointer}
           </button>
         </sc-for>
       </div>
+      </sc-if>
     </main>
 
     <section style="flex: 1 1 320px; max-width: 400px; min-width: 0; padding: 20px; border-left: 1px solid #23272F; background: #12151A; display: flex; flex-direction: column; gap: 14px">
@@ -124,12 +146,26 @@ class Component extends DCLogic {
     const files = F.filter(keep).map((f) => ({ ...f, kindLabel: label[f.kind], pick: () => this.setState({ sel: f.id }),
       style: `display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;text-align:left;color:inherit;font:inherit;background:#161A20;border:1px solid ${st.sel === f.id ? '#8FB4FF' : '#23272F'}`,
       thumb: `aspect-ratio:4/3;border-radius:8px;display:flex;align-items:flex-end;padding:8px;box-sizing:border-box;font-size:11px;color:#C9CDD4;background:${tint[f.kind]}` }));
+    const LG = [
+      { site: 'GitHub', letter: 'G', tint: '#2A2F39', items: [
+        { title: 'Pull request #12 · Add order export', url: 'github.com/acme/shop-app/pull/12', from: 'Claude', session: 'Next steps', when: 'Dec 12' },
+        { title: 'Issue #40 · Invoice total rounding', url: 'github.com/acme/shop-app/issues/40', from: 'You', session: 'Staging test failures', when: 'Dec 10' },
+        { title: 'Julynard/ezzio', url: 'github.com/Julynard/ezzio', from: 'Claude', session: 'Claude dashboard and sabotage claims', when: 'Dec 13' } ] },
+      { site: 'Claude artifacts', letter: 'C', tint: '#3A2614', items: [
+        { title: 'Ezzio mockup', url: 'claude.ai/artifact/…', from: 'Claude', session: 'Claude dashboard and sabotage claims', when: 'Dec 13' } ] },
+      { site: 'Docs & articles', letter: 'D', tint: '#16233F', items: [
+        { title: 'Laravel · Queues', url: 'laravel.com/docs/queues', from: 'Web lookup', session: 'Staging test failures', when: 'Dec 10' },
+        { title: 'Tauri · System tray', url: 'v2.tauri.app/learn/system-tray', from: 'Web lookup', session: 'Claude dashboard and sabotage claims', when: 'Dec 13' },
+        { title: 'Anthropic denies Claude sabotage claims', url: 'techcrunch.com/2026/11/28/…', from: 'Web lookup', session: 'Claude dashboard and sabotage claims', when: 'Dec 13' } ] }
+    ];
+    const linkGroups = LG.map((g) => ({ ...g, count: g.items.length, badge: `width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#E6E8EC;background:${g.tint}` }));
     const cur = F.find((f) => f.id === st.sel) || F[0];
-    const K = [['all', 'All files', F.length], ['photo', 'Photos', 3], ['doc', 'Documents', 1], ['paste', 'Pastes', 1], ['edited', 'Files Claude edited', 1]];
+    const K = [['all', 'All files', F.length], ['photo', 'Photos', 3], ['doc', 'Documents', 1], ['paste', 'Pastes', 1], ['edited', 'Files Claude edited', 1], ['links', 'Links', 7]];
     const kinds = K.map(([k, l, n]) => ({ label: l, count: n, pick: () => this.setState({ kind: k }),
       style: `display:flex;justify-content:space-between;align-items:center;height:40px;padding:0 10px;border:0;border-radius:8px;font:inherit;color:${st.kind === k ? '#FFFFFF' : '#C9CDD4'};background:${st.kind === k ? '#222836' : 'transparent'}` }));
     return { files, kinds, ro: true, sel: { ...cur, kindLabel: label[cur.kind] },
-      heading: { all: 'Results for "invoice"', photo: 'Photos', doc: 'Documents', paste: 'Pastes', edited: 'Files Claude edited' }[st.kind] };
+      heading: { all: 'Results for "invoice"', photo: 'Photos', doc: 'Documents', paste: 'Pastes', edited: 'Files Claude edited', links: 'Links · grouped by site' }[st.kind],
+      isLinks: st.kind === 'links', notLinks: st.kind !== 'links', linkGroups };
   }
 }
 </script>

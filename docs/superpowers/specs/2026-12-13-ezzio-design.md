@@ -47,8 +47,8 @@ click.
 7. Works for other people, not just the author: nothing hard-coded to one
    setup.
 8. Organise sessions: groups, rename, archive, delete (one or many at once).
-9. A Files & photos library: browse, search and manage every attachment
-   across sessions.
+9. A Files, photos & links library: browse, search and manage every
+   attachment and link across sessions.
 
 **Non-goals**
 - Replacing Claude Code's interface with a chat UI. The terminal runs the real
@@ -98,7 +98,7 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   5-hour window", clean transcript (see 5.4), attachments, continue actions:
   **Open in Ezzio terminal**, **Resume as <account>**, resume command with
   user-set extra flags, Mark read, Pin to tray, Copy command.
-- Header: Sessions | Files & photos tabs, Ctrl+K search, "used today" per
+- Header: Sessions | Files, photos & links tabs, Ctrl+K search, "used today" per
   account as % of week, live indicator.
 - Groups and session management: see 5.9.
 
@@ -121,7 +121,8 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
 - Transcript tab shows the same clean transcript as the hub.
 - Session files sidebar (left, toggled with a Files button): this session's
   photos (thumbnails; click to preview, Insert into prompt, Open), pastes and
-  files the user attached, and files Claude touched as a folder tree with
+  files the user attached, links from the session, and files Claude touched
+  as a folder tree with
   lines added/removed (or "read", "new"). A filter box narrows the list.
   Dragging any file onto the terminal types its path into the prompt;
   clicking an edited file shows its changes. "+ Attach" adds a file to the
@@ -231,9 +232,16 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   attachments too. "Hide from Ezzio only" keeps the file. Running sessions
   cannot be deleted. Works on a multi-selection.
 
-### 5.10 Files & photos
+### 5.10 Files, photos & links
 - A second main view listing every attachment across sessions: photos, pastes,
   documents the user attached, and files Claude edited (as links).
+- **Links**: every URL from prompts, Claude's replies and its web lookups,
+  grouped by site (GitHub, Claude artifacts, docs and articles, …), each with a
+  title, where it came from (You, Claude, Web lookup), session and date; Open
+  and Copy. Titles come from link text in the session; Ezzio never fetches a
+  link unless the user opens it (no network for this feature). Links are also
+  listed in the session detail and the session files sidebar, and are covered
+  by search and groups.
 - Filters: type, account, group; storage used, with "Clean up older than…".
 - Search covers file names, the message a file came with, and text inside
   photos (OCR); each result says why it matched.
