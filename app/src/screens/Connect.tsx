@@ -39,7 +39,7 @@ export function Connect() {
     <div className="screen">
       <h1>Connect to Claude Code</h1>
       <p className="meta">
-        Ezzio adds one hook to each folder's settings.json so it knows when a session finishes.
+        Ezzio adds two things to each folder's settings.json: a hook so it knows when a session finishes, and a wrapper around your status line so it can show model, context and plan usage. Your status line looks exactly the same.
         You'll see the exact change first, and a backup is saved before anything is written.
       </p>
       {message && <p className="notice" role="status">{message}</p>}
@@ -78,7 +78,7 @@ export function Connect() {
 
       {pending && (
         <section className="card" role="dialog" aria-label="Review the change">
-          <h2>{pending.kind === "connect" ? "Add Ezzio's hook?" : "Remove Ezzio's hook?"}</h2>
+          <h2>{pending.kind === "connect" ? "Connect Ezzio?" : "Disconnect Ezzio?"}</h2>
           <div className="diff">
             <div><span className="cap">Now</span><pre>{pending.before || "(empty file)"}</pre></div>
             <div><span className="cap">After</span><pre>{pending.after}</pre></div>

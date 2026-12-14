@@ -18,7 +18,7 @@ use serde::Serialize;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 
-use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
+use ezzio_core::hooks::{apply_approved, plan_connect, plan_uninstall};
 use ezzio_core::session::{background_visible, session_status, BackgroundTask, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
 use ezzio_core::commands::SlashCommand;
@@ -619,7 +619,7 @@ fn connect_preview(app: AppHandle) -> Result<Vec<ConnectItem>, String> {
         let supported = discover::hook_supported(&dir);
         // One unreadable settings.json must not hide the other folders.
         let (installed, install_before, install_after, error) =
-            match plan_install(&settings, &discover::hook_command(&dir)) {
+            match plan_connect(&settings, &discover::hook_command(&dir), &discover::statusline_script(&dir)) {
                 Ok(plan) => (plan.already_installed, plan.before, plan.after, None),
                 Err(e) => (false, String::new(), String::new(), Some(e.to_string())),
             };
@@ -649,7 +649,13 @@ fn connect_apply(app: AppHandle, settings_path: String, approved_before: String)
     let target_dir = dir.path.join("ezzio");
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
     fs::copy(&script, target_dir.join(ezzio_core::hooks::HOOK_MARKER)).map_err(|e| e.to_string())?;
-    let plan = plan_install(&PathBuf::from(&settings_path), &discover::hook_command(&dir)).map_err(|e| e.to_string())?;
+    let wrapper = app
+        .path()
+        .resolve("hook/ezzio-statusline.sh", BaseDirectory::Resource)
+        .map_err(|e| e.to_string())?;
+    fs::copy(&wrapper, target_dir.join(ezzio_core::hooks::STATUSLINE_MARKER)).map_err(|e| e.to_string())?;
+    let plan = plan_connect(&PathBuf::from(&settings_path), &discover::hook_command(&dir), &discover::statusline_script(&dir))
+        .map_err(|e| e.to_string())?;
     if plan.already_installed {
         return Ok(String::new());
     }

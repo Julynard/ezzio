@@ -36,7 +36,8 @@
     ],
     "resources": {
       "../../assets/brand/tray/badges/*.png": "badges/",
-      "../../hook/ezzio-stop-hook.sh": "hook/ezzio-stop-hook.sh"
+      "../../hook/ezzio-stop-hook.sh": "hook/ezzio-stop-hook.sh",
+      "../../hook/ezzio-statusline.sh": "hook/ezzio-statusline.sh"
     }
   }
 }

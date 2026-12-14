@@ -73,6 +73,13 @@ pub fn hook_supported(dir: &ConfigDir) -> bool {
 }
 
 /// The command written into settings.json for this folder.
+/// Linux path of the status line wrapper script in a config dir.
+pub fn statusline_script(dir: &ConfigDir) -> String {
+    let s = dir.path.to_string_lossy();
+    let linux = ezzio_core::sources::wsl_linux_path(&s).unwrap_or_else(|| s.into_owned());
+    format!("{linux}/ezzio/{}", ezzio_core::hooks::STATUSLINE_MARKER)
+}
+
 pub fn hook_command(dir: &ConfigDir) -> String {
     let s = dir.path.to_string_lossy();
     let linux = ezzio_core::sources::wsl_linux_path(&s).unwrap_or_else(|| s.into_owned());
