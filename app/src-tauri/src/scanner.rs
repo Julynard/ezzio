@@ -11,7 +11,7 @@ use chrono::Utc;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use ezzio_core::index::Index;
-use ezzio_core::scan::scan_dir_with;
+use ezzio_core::scan::{scan_dir_with, scan_statuslines};
 
 use crate::state::AppState;
 
@@ -55,6 +55,14 @@ fn scan_once<R: Runtime>(app: &AppHandle<R>, index: &Index, archive_root: &PathB
     }
     if pending {
         let _ = app.emit("index-changed", ());
+    }
+    // Status lines saved by Ezzio's wrapper become usage samples.
+    let mut usage = 0;
+    for dir in &dirs {
+        usage += scan_statuslines(index, dir).unwrap_or(0);
+    }
+    if usage > 0 {
+        let _ = app.emit("usage-changed", ());
     }
     // Tabs started as "new session" learn which session Claude Code created.
     if let Ok(sessions) = index.list() {

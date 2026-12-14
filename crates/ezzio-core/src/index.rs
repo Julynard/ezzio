@@ -201,6 +201,7 @@ impl Index {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(crate::organize::SCHEMA)?;
+        conn.execute_batch(crate::usage::SCHEMA)?;
         let index = Index { conn };
         index.migrate_meta()?;
         index.migrate()?;

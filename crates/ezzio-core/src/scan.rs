@@ -111,3 +111,30 @@ fn scan_history(index: &Index, dir: &ConfigDir, dir_text: &str) -> Result<bool, 
     index.set_file_stamp(&path_text, &st)?;
     Ok(true)
 }
+
+/// Reads status line files (saved by Ezzio's wrapper) that changed since the
+/// last pass into usage samples. A file whose session isn't indexed yet is
+/// tried again next pass. Returns how many were recorded.
+pub fn scan_statuslines(index: &Index, dir: &ConfigDir) -> Result<u32, CoreError> {
+    let folder = dir.path.join("ezzio").join("statusline");
+    let Ok(entries) = fs::read_dir(&folder) else { return Ok(0) };
+    let mut recorded = 0;
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.extension().and_then(|x| x.to_str()) != Some("json") {
+            continue;
+        }
+        let path_text = path.to_string_lossy().into_owned();
+        let Some(st) = stamp(&path) else { continue };
+        if index.file_stamp(&path_text)?.as_ref() == Some(&st) {
+            continue;
+        }
+        let at = chrono::DateTime::from_timestamp_millis(st.mtime_ms).unwrap_or_else(chrono::Utc::now);
+        let Some(snap) = crate::usage::read_snapshot(&path, at) else { continue };
+        let Some(org) = index.get(&snap.session_id)?.and_then(|s| s.org_ids.first().cloned()) else { continue };
+        index.record_sample(&org, &snap)?;
+        index.set_file_stamp(&path_text, &st)?;
+        recorded += 1;
+    }
+    Ok(recorded)
+}
