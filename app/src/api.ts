@@ -52,6 +52,7 @@ export type TabInfo = {
   alive: boolean;
   exit_code: number | null;
   started_at: string;
+  skip_permissions: boolean;
 };
 export type ConfigDirInfo = { path: string; label: string };
 
@@ -101,6 +102,8 @@ export const api = {
   listTabs: () => invoke<TabInfo[]>("list_tabs"),
   recentFolders: () => invoke<[string, string][]>("recent_folders"),
   configDirs: () => invoke<ConfigDirInfo[]>("config_dirs"),
+  getSkipPermissions: () => invoke<boolean>("get_skip_permissions"),
+  setSkipPermissions: (on: boolean) => invoke<void>("set_skip_permissions", { on }),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),

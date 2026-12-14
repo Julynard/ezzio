@@ -33,6 +33,8 @@ pub struct TabInfo {
     pub alive: bool,
     pub exit_code: Option<u32>,
     pub started_at: DateTime<Utc>,
+    /// Started with --dangerously-skip-permissions.
+    pub skip_permissions: bool,
 }
 
 /// A tab. The pseudo-terminal parts are None once its process has ended; the
@@ -261,6 +263,7 @@ mod tests {
             alive: true,
             exit_code: None,
             started_at: Utc::now(),
+            skip_permissions: false,
         }
     }
 

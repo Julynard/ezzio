@@ -364,6 +364,11 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
             (LaunchSpec { config_dir, cwd, resume: None, extra_flags: Vec::new() }, None, title)
         }
     };
+    let skip = with_index(&app, |i| i.skip_permissions())?;
+    let mut spec = spec;
+    if skip {
+        spec.extra_flags.push("--dangerously-skip-permissions".into());
+    }
     let launch = launch_command(&spec).map_err(|e| e.to_string())?;
     // Native Windows Claude Code reads its config dir from the environment.
     let env = if launch.program == "claude" { vec![("CLAUDE_CONFIG_DIR".to_string(), spec.config_dir.clone())] } else { Vec::new() };
@@ -376,6 +381,7 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
         alive: true,
         exit_code: None,
         started_at: Utc::now(),
+        skip_permissions: skip,
     };
     state.ptys.open(&launch, &env, info, cols, rows, Arc::new(WindowSink(app.clone())))
 }
@@ -430,6 +436,16 @@ struct ConfigDirInfo {
 fn config_dirs(app: AppHandle) -> Result<Vec<ConfigDirInfo>, String> {
     let dirs = app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())?.clone();
     Ok(dirs.into_iter().map(|d| ConfigDirInfo { path: d.path.to_string_lossy().into_owned(), label: d.label }).collect())
+}
+
+#[tauri::command(async)]
+fn get_skip_permissions(app: AppHandle) -> Result<bool, String> {
+    with_index(&app, |i| i.skip_permissions())
+}
+
+#[tauri::command(async)]
+fn set_skip_permissions(app: AppHandle, on: bool) -> Result<(), String> {
+    with_index(&app, |i| i.set_skip_permissions(on))
 }
 
 /// Tray Quit: asks the window first while Claude Code runs in any tab.
@@ -661,6 +677,8 @@ pub fn run() {
             recent_folders,
             config_dirs,
             quit_app,
+            get_skip_permissions,
+            set_skip_permissions,
             get_subagent,
             list_unread,
             mark_read,

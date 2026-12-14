@@ -153,3 +153,10 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 20; }
 .modal { width: min(560px, 92vw); max-height: 80vh; overflow-y: auto; background: var(--pane); gap: 10px; }
 .banner-error { display: flex; justify-content: space-between; gap: 12px; padding: 8px 20px; background: #3a1a1a; color: #f5c6c6; }
+.switch { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 600; }
+.switch i { width: 26px; height: 14px; border-radius: 7px; background: #3a4050; position: relative; }
+.switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #c9cdd4; transition: left .15s; }
+.switch.on { color: #f5c08e; border-color: #5a3a1c; }
+.switch.on i { background: var(--orange); }
+.switch.on i::after { left: 14px; background: #fff; }
+.skipmark { font-size: 10px; font-weight: 700; color: #1a1208; background: var(--orange); border-radius: 4px; padding: 0 4px; margin-left: 4px; }

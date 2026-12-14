@@ -39,6 +39,31 @@ function Live() {
   );
 }
 
+// "Skip permissions": new tabs start Claude Code with
+// --dangerously-skip-permissions. Running tabs keep the mode they started with.
+function SkipSwitch() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => { api.getSkipPermissions().then(setOn); }, []);
+  if (on === null) return null;
+  const flip = async () => {
+    await api.setSkipPermissions(!on);
+    setOn(!on);
+  };
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      className={on ? "switch on" : "switch"}
+      onClick={flip}
+      title={on
+        ? "New tabs start Claude Code with --dangerously-skip-permissions: it runs commands and edits files without asking. Click to turn off."
+        : "New tabs ask before Claude runs commands or edits files. Click to skip permission prompts."}
+    >
+      <i aria-hidden="true" />Skip permissions
+    </button>
+  );
+}
+
 export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseTab, onNewSession }: Props) {
   return (
     <header className="header">
@@ -49,6 +74,7 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseT
           <span key={t.id} className={view === t.id ? "tab on termtab" : "tab termtab"}>
             <button className="termtab-name" onClick={() => onView(t.id)} title={t.title}>
               <i className={t.alive ? "dot running" : "dot gone"} />{t.title}
+              {t.skip && <span className="skipmark" title="Started with --dangerously-skip-permissions">skip</span>}
             </button>
             <button className="x" aria-label={`Close ${t.title}`} onClick={() => onCloseTab(t.id)}>×</button>
           </span>
@@ -69,6 +95,7 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseT
         />
         <span className="mono kbd">Ctrl K</span>
       </label>
+      <SkipSwitch />
       <span className="hstatus"><Live /></span>
       <button
         className={view === "settings" ? "icon-btn on" : "icon-btn"}

@@ -1,6 +1,6 @@
 // Terminal tab list logic, kept pure so it can be tested.
 
-export type Tab = { id: number; sessionId: string | null; title: string; alive: boolean; exitCode: number | null };
+export type Tab = { id: number; sessionId: string | null; title: string; alive: boolean; exitCode: number | null; skip?: boolean };
 
 export type TabTarget =
   | { kind: "Resume"; session_id: string }

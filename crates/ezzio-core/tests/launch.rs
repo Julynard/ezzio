@@ -71,3 +71,9 @@ fn wsl_path_from_drive_and_unc() {
 fn shell_quote_escapes_single_quotes() {
     assert_eq!(shell_quote("it's"), r"'it'\''s'");
 }
+
+#[test]
+fn skip_permissions_flag_goes_after_resume() {
+    let l = launch_command(&wsl(DEFAULT, None, Some("abc-1"), &["--dangerously-skip-permissions"])).unwrap();
+    assert_eq!(l.args.last().unwrap(), "exec claude --resume abc-1 '--dangerously-skip-permissions'");
+}

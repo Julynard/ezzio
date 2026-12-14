@@ -128,3 +128,15 @@ fn resume_command_quotes_and_names_config_dir() {
     );
     assert_eq!(resume_command(None, "abc", None), "claude --resume abc");
 }
+
+#[test]
+fn skip_permissions_defaults_on_and_is_remembered() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("ezzio.db");
+    {
+        let index = Index::open(&db).unwrap();
+        assert!(index.skip_permissions().unwrap(), "on by default (author's choice)");
+        index.set_skip_permissions(false).unwrap();
+    }
+    assert!(!Index::open(&db).unwrap().skip_permissions().unwrap());
+}

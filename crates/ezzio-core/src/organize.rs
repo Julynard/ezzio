@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS session_meta (
     hidden INTEGER NOT NULL DEFAULT 0,
     deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS groups (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -230,6 +234,25 @@ impl Index {
             tx.execute("UPDATE session_meta SET deleted = 1, pinned = 0 WHERE session_id = ?1", params![id])?;
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Start Claude Code with `--dangerously-skip-permissions` in new tabs.
+    /// On by default (the author's choice); a switch in the header changes it.
+    pub fn skip_permissions(&self) -> Result<bool, CoreError> {
+        let v: Option<String> = self
+            .conn
+            .query_row("SELECT value FROM settings WHERE key = 'skip_permissions'", [], |r| r.get(0))
+            .optional()?;
+        Ok(v.as_deref() != Some("0"))
+    }
+
+    pub fn set_skip_permissions(&self, on: bool) -> Result<(), CoreError> {
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('skip_permissions', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![if on { "1" } else { "0" }],
+        )?;
         Ok(())
     }
 

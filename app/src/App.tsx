@@ -14,7 +14,7 @@ import { TerminalView } from "./term/TerminalView";
 
 export type View = "sessions" | "settings" | number;
 
-const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code });
+const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions });
 
 export default function App() {
   const [view, setView] = useState<View>("sessions");
