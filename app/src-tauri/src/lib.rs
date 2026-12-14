@@ -20,6 +20,7 @@ use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
 use ezzio_core::session::{session_status, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
 use ezzio_core::index::{Index, IndexedSession};
+use ezzio_core::transcript::{read_subagent, read_transcript, subagent_runs, SubagentRun, Turn};
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
 
 use state::AppState;
@@ -90,6 +91,46 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
     rows.extend(gone.into_iter().map(|s| row(s, true)));
     rows.sort_by(|a, b| b.last_activity.cmp(&a.last_activity));
     Ok(rows)
+}
+
+#[derive(Serialize)]
+struct SessionDetail {
+    turns: Vec<Turn>,
+    subagents: Vec<SubagentRun>,
+    /// Read from Ezzio's archive copy: Claude Code deleted the original.
+    archived: bool,
+}
+
+fn session_file(app: &AppHandle, id: &str) -> Result<(PathBuf, bool), String> {
+    let state = app.state::<AppState>();
+    let s = state
+        .index
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "This session is no longer in Ezzio.".to_string())?;
+    match (s.from_archive, s.archive_path) {
+        (true, Some(a)) => Ok((PathBuf::from(a), true)),
+        _ => Ok((PathBuf::from(s.path), false)),
+    }
+}
+
+/// The clean transcript of one session, from its file or Ezzio's copy.
+#[tauri::command(async)]
+fn get_session(app: AppHandle, id: String) -> Result<SessionDetail, String> {
+    let (path, archived) = session_file(&app, &id)?;
+    let turns = read_transcript(&path).map_err(|e| e.to_string())?;
+    let subagents = if archived { Vec::new() } else { subagent_runs(&path) };
+    Ok(SessionDetail { turns, subagents, archived })
+}
+
+/// The transcript of the n-th sub-agent run of a session (as listed by get_session).
+#[tauri::command(async)]
+fn get_subagent(app: AppHandle, id: String, n: usize) -> Result<Vec<Turn>, String> {
+    let (path, _) = session_file(&app, &id)?;
+    let run = subagent_runs(&path).into_iter().nth(n).ok_or_else(|| "That sub-agent run is gone.".to_string())?;
+    read_subagent(&run.path).map_err(|e| e.to_string())
 }
 
 /// The prompts Claude Code kept in history.jsonl for one session.
@@ -272,6 +313,8 @@ pub fn run() {
             list_sessions,
             is_live,
             session_history,
+            get_session,
+            get_subagent,
             list_unread,
             mark_read,
             mark_all_read,

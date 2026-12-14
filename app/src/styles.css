@@ -104,3 +104,16 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .screen .title { font-weight: 600; }
 .live i.off { background: var(--gone); }
 .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.row-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #1f2633; color: var(--muted); }
+.pill.good { background: #12301f; color: #a7e8c9; }
+.pill.bad { background: #3a1a1a; color: #f5a3a3; }
+.add { color: #7fd6a4; } .del { color: #f08c8c; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply { max-height: 320px; overflow-y: auto; }
+.tools { padding: 0 4px; }
+.card summary { cursor: pointer; color: var(--muted); }
+.as-button { text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.as-button:disabled { cursor: default; }
+.link, .linkish { color: var(--blue); }
+.linkish { background: none; border: 0; padding: 0; font-size: 12px; }

@@ -117,3 +117,9 @@ mod status {
         assert_eq!(session_status(true, None, now), SessionStatus::Done);
     }
 }
+
+#[test]
+fn title_skips_caveat_and_shows_command() {
+    let s = parse_session(&fixture("caveat-first.jsonl")).unwrap();
+    assert_eq!(s.title, "/model opus");
+}

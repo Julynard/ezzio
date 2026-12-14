@@ -67,3 +67,15 @@ fn needs_update_throttled_within_15s() {
     assert!(!index.needs_update("/p/a.jsonl", &grown, now + Duration::seconds(5)).unwrap());
     assert!(index.needs_update("/p/a.jsonl", &grown, now + Duration::seconds(20)).unwrap());
 }
+
+#[test]
+fn get_prefers_the_live_file() {
+    let (_tmp, index) = open();
+    let now = Utc::now();
+    let mut archived = session("a", "/one/a.jsonl", FileStamp { mtime_ms: 1, size: 1 });
+    archived.from_archive = true;
+    index.upsert_session(&archived, now).unwrap();
+    index.upsert_session(&session("a", "/two/a.jsonl", FileStamp { mtime_ms: 1, size: 1 }), now).unwrap();
+    assert_eq!(index.get("a").unwrap().unwrap().path, "/two/a.jsonl");
+    assert!(index.get("missing").unwrap().is_none());
+}

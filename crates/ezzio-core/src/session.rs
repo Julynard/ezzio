@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::error::CoreError;
+use crate::transcript::clean_prompt;
 
 const TITLE_MAX_CHARS: usize = 60;
 const UNTITLED: &str = "Untitled session";
@@ -115,8 +116,8 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                     if !sidechain && !meta && message.is_some_and(awaits_reply) {
                         waiting_on_claude = true;
                     }
-                    if !sidechain {
-                        if let Some(text) = message.and_then(prompt_text) {
+                    if !sidechain && !meta {
+                        if let Some(text) = message.and_then(prompt_text).and_then(|t| clean_prompt(&t)) {
                             prompts += 1;
                             if first_prompt.is_none() {
                                 first_prompt = Some(text);

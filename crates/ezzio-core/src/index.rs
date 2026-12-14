@@ -204,6 +204,18 @@ impl Index {
         Ok(changed)
     }
 
+    /// The row `list` would show for one session id.
+    pub fn get(&self, id: &str) -> Result<Option<IndexedSession>, CoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT * FROM sessions WHERE id = ?1 ORDER BY from_archive ASC, last_activity DESC LIMIT 1",
+                params![id],
+                from_row,
+            )
+            .optional()?)
+    }
+
     /// One row per session id: a live file wins over an archived copy, then
     /// the newest activity. Newest sessions first.
     pub fn list(&self) -> Result<Vec<IndexedSession>, CoreError> {

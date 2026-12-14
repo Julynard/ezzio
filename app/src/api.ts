@@ -17,6 +17,20 @@ export type SessionRow = {
 
 export type HistoryPrompt = { session_id: string; project: string; text: string; at: string };
 
+export type Item =
+  | { kind: "prompt"; text: string; images: number; at: string | null }
+  | { kind: "queued"; text: string; at: string | null }
+  | { kind: "context"; reminders: number; hooks: number; other: number; labels: string[] }
+  | { kind: "command"; command: string; exit: number | null; failed: boolean }
+  | { kind: "edit"; path: string; added: number; removed: number }
+  | { kind: "tools"; counts: [string, number][] }
+  | { kind: "subagents"; types: string[] }
+  | { kind: "reply"; text: string };
+
+export type Turn = { prompt: Item | null; items: Item[] };
+export type SubagentRun = { agent_type: string; description: string; path: string };
+export type SessionDetail = { turns: Turn[]; subagents: SubagentRun[]; archived: boolean };
+
 export type UnreadEntry = {
   session_id: string;
   title: string;
@@ -40,6 +54,8 @@ export type ConnectItem = {
 export const api = {
   listSessions: () => invoke<SessionRow[]>("list_sessions"),
   sessionHistory: (id: string) => invoke<HistoryPrompt[]>("session_history", { id }),
+  getSession: (id: string) => invoke<SessionDetail>("get_session", { id }),
+  getSubagent: (id: string, n: number) => invoke<Turn[]>("get_subagent", { id, n }),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),
