@@ -99,3 +99,37 @@ describe("nextSelection", () => {
     expect(nextSelection({ ids: [], anchor: null }, "c", "range", order)).toEqual({ ids: ["c"], anchor: "c" });
   });
 });
+
+import { deleteOutcome, deleteWhere } from "./model";
+
+describe("deleteWhere", () => {
+  const base = { linux_distros: [], recycle_bin: false, running: [], archive_only: 0 };
+  it("names the Linux trash for WSL files", () => {
+    expect(deleteWhere({ ...base, linux_distros: ["Ubuntu"] })).toBe(
+      "Moves the transcript to the Linux trash in Ubuntu (~/.local/share/Trash). You can restore it from there.",
+    );
+  });
+  it("says when Ezzio's own copy is deleted for good", () => {
+    expect(deleteWhere({ ...base, archive_only: 1 })).toBe(
+      "Claude Code already deleted this transcript; Ezzio's saved copy will be deleted for good.",
+    );
+  });
+  it("names both in a mixed selection", () => {
+    expect(deleteWhere({ ...base, linux_distros: ["Ubuntu"], archive_only: 2 })).toBe(
+      "Moves the transcript to the Linux trash in Ubuntu (~/.local/share/Trash). You can restore it from there. " +
+        "2 sessions exist only as Ezzio's saved copy; those copies will be deleted for good.",
+    );
+  });
+});
+
+describe("deleteOutcome", () => {
+  it("closes on full success", () => {
+    expect(deleteOutcome({ deleted: ["a"], refused_running: [], failed: [] })).toEqual({ close: true, message: "" });
+  });
+  it("stays open and explains a partial failure", () => {
+    expect(deleteOutcome({ deleted: ["a"], refused_running: ["b"], failed: [["c", "No home folder"]] })).toEqual({
+      close: false,
+      message: "Deleted 1. Couldn't delete 1: No home folder. 1 running, not deleted.",
+    });
+  });
+});

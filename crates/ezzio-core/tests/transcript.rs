@@ -155,3 +155,11 @@ fn subagent_transcript_keeps_sidechain_lines() {
     assert_eq!(turns.len(), 1);
     assert!(matches!(&turns[0].prompt, Some(Item::Prompt { text, .. }) if text == "look"));
 }
+
+#[test]
+fn interrupt_marker_is_context_not_a_prompt() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sessions/interrupted.jsonl");
+    let t = read_transcript(&path).unwrap();
+    assert_eq!(t.len(), 1);
+    assert!(matches!(t[0].items.last(), Some(Item::Context { other: 1, .. })));
+}

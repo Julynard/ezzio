@@ -77,7 +77,9 @@ export function Hub({ query }: { query: string }) {
   useEffect(() => {
     refresh();
     const subs = [onUnreadChanged(() => refresh()), onDirsReady(refresh), onIndexChanged(refresh)];
-    return () => { subs.forEach((p) => p.then((off) => off())); };
+    // "Running" ends 10 minutes after the last activity even if no file changes.
+    const tick = setInterval(refresh, 60_000);
+    return () => { clearInterval(tick); subs.forEach((p) => p.then((off) => off())); };
   }, []);
 
   const rows = useMemo(() => sessions.map(toHubRow), [sessions]);

@@ -113,8 +113,16 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                 let message = rec.get("message");
                 if kind == "user" {
                     let meta = rec.get("isMeta").and_then(Value::as_bool).unwrap_or(false);
-                    if !sidechain && !meta && message.is_some_and(awaits_reply) {
-                        waiting_on_claude = true;
+                    if !sidechain && !meta {
+                        if message.is_some_and(awaits_reply) {
+                            waiting_on_claude = true;
+                        } else if message
+                            .and_then(prompt_text)
+                            .is_some_and(|t| t.trim_start().starts_with(crate::events::INTERRUPT_MARKER))
+                        {
+                            // Esc: Claude stopped, nothing more is coming.
+                            waiting_on_claude = false;
+                        }
                     }
                     if !sidechain && !meta {
                         if let Some(text) = message.and_then(prompt_text).and_then(|t| clean_prompt(&t)) {
@@ -201,10 +209,12 @@ fn awaits_reply(message: &Value) -> bool {
             return true;
         }
     }
+    // Slash commands are typed prompts for the transcript, but local ones
+    // (`/login`) get no reply, so only plain text counts as waiting here.
     match prompt_text(message) {
         Some(t) => {
-            let t = t.trim_start();
-            !(t.starts_with("<command-name>") || t.starts_with("<local-command"))
+            let trimmed = t.trim_start();
+            !(trimmed.starts_with("<command-") || trimmed.starts_with("<local-command")) && clean_prompt(&t).is_some()
         }
         None => false,
     }

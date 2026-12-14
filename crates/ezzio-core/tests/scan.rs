@@ -131,3 +131,60 @@ fn scan_makes_prompts_and_replies_searchable() {
     assert_eq!(index.search("order export", 5).unwrap()[0].session_id, "clean");
     assert_eq!(index.search("Fixed the expor", 5).unwrap()[0].session_id, "clean");
 }
+
+#[test]
+fn unreachable_config_dir_is_an_error_not_a_mass_delete() {
+    let tmp = tempfile::tempdir().unwrap();
+    let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+    let dir = config_dir(&tmp.path().join("claude"), &["a"]);
+    let archive = tmp.path().join("archive");
+    scan_dir(&index, &archive, &dir, Utc::now()).unwrap();
+    // WSL restarting: the whole share is briefly unreachable.
+    fs::rename(&dir.path, tmp.path().join("away")).unwrap();
+    assert!(scan_dir(&index, &archive, &dir, Utc::now()).is_err());
+    assert!(!index.list().unwrap()[0].from_archive);
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_project_folder_is_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+    let dir = config_dir(&tmp.path().join("claude"), &["a"]);
+    let archive = tmp.path().join("archive");
+    scan_dir(&index, &archive, &dir, Utc::now()).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let project = dir.path.join("projects/-home-dev-shop-app");
+    fs::set_permissions(&project, fs::Permissions::from_mode(0o000)).unwrap();
+    let result = scan_dir(&index, &archive, &dir, Utc::now());
+    fs::set_permissions(&project, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(result.is_err());
+    assert!(!index.list().unwrap()[0].from_archive);
+}
+
+#[test]
+fn config_dir_without_projects_yet_is_fine() {
+    let tmp = tempfile::tempdir().unwrap();
+    let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+    fs::create_dir_all(tmp.path().join("claude")).unwrap();
+    let dir = ConfigDir { path: tmp.path().join("claude"), label: "t".into() };
+    assert!(scan_dir(&index, &tmp.path().join("archive"), &dir, Utc::now()).is_ok());
+}
+
+#[test]
+fn failed_archive_copy_is_retried() {
+    let tmp = tempfile::tempdir().unwrap();
+    let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+    let dir = config_dir(&tmp.path().join("claude"), &["a"]);
+    let archive = tmp.path().join("archive");
+    fs::write(&archive, "a file where the archive folder should be").unwrap();
+    let now = Utc::now();
+    scan_dir(&index, &archive, &dir, now).unwrap();
+    assert_eq!(index.list().unwrap().len(), 1, "still listed");
+
+    fs::remove_file(&archive).unwrap();
+    let later = now + chrono::Duration::seconds(20);
+    assert_eq!(scan_dir(&index, &archive, &dir, later).unwrap().parsed, 1);
+    let row = index.list().unwrap().remove(0);
+    assert!(Path::new(row.archive_path.as_deref().unwrap()).exists());
+}

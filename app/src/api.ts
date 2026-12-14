@@ -40,7 +40,7 @@ export type SearchHit = { session_id: string; kind: string; snippet: string };
 
 export type Group = { id: number; name: string; color: string; count: number };
 
-export type DeletePreview = { linux_distros: string[]; recycle_bin: boolean; running: string[] };
+export type DeletePreview = { linux_distros: string[]; recycle_bin: boolean; running: string[]; archive_only: number };
 export type DeleteReport = { deleted: string[]; refused_running: string[]; failed: [string, string][] };
 
 export type UnreadEntry = {

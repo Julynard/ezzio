@@ -108,3 +108,30 @@ export function nextSelection(cur: Selection, id: string, mode: "single" | "togg
 }
 
 export const GROUP_COLORS = ["#E8964A", "#5B8DEF", "#4CC38A", "#C084FC", "#F472B6", "#FACC15"];
+
+export type DeletePreviewLike = { linux_distros: string[]; recycle_bin: boolean; running: string[]; archive_only: number };
+export type DeleteReportLike = { deleted: string[]; refused_running: string[]; failed: [string, string][] };
+
+// Where a delete sends things, in words. Ezzio's own copy of a transcript
+// Claude Code already removed can't be restored, so the text says so.
+export function deleteWhere(p: DeletePreviewLike): string {
+  const parts: string[] = [];
+  if (p.linux_distros.length)
+    parts.push(`Moves the transcript to the Linux trash in ${p.linux_distros.join(", ")} (~/.local/share/Trash). You can restore it from there.`);
+  if (p.recycle_bin) parts.push("Moves the transcript to the Recycle Bin. You can restore it from the Recycle Bin.");
+  if (p.archive_only === 1 && parts.length === 0)
+    parts.push("Claude Code already deleted this transcript; Ezzio's saved copy will be deleted for good.");
+  else if (p.archive_only > 0)
+    parts.push(`${p.archive_only} ${p.archive_only === 1 ? "session exists" : "sessions exist"} only as Ezzio's saved copy; ${p.archive_only === 1 ? "that copy" : "those copies"} will be deleted for good.`);
+  return parts.length ? parts.join(" ") : "Removes it from Ezzio.";
+}
+
+// After a delete: close only when everything went; otherwise keep the dialog open with what happened.
+export function deleteOutcome(r: DeleteReportLike): { close: boolean; message: string } {
+  if (!r.failed.length && !r.refused_running.length) return { close: true, message: "" };
+  const parts: string[] = [];
+  if (r.deleted.length) parts.push(`Deleted ${r.deleted.length}.`);
+  if (r.failed.length) parts.push(`Couldn't delete ${r.failed.length}: ${r.failed.map(([, m]) => m).join("; ")}.`);
+  if (r.refused_running.length) parts.push(`${r.refused_running.length} running, not deleted.`);
+  return { close: false, message: parts.join(" ") };
+}

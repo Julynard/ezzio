@@ -14,7 +14,7 @@ use crate::history::read_history;
 use crate::index::{FileStamp, Index, IndexedSession};
 use crate::session::parse_session;
 use crate::transcript::{read_transcript, search_texts, TextKind};
-use crate::sources::{list_session_files, ConfigDir};
+use crate::sources::{try_list_session_files, ConfigDir};
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct ScanReport {
@@ -44,7 +44,7 @@ pub fn scan_dir_with(
     on_parsed: &mut dyn FnMut(),
 ) -> Result<ScanReport, CoreError> {
     let dir_text = dir.path.to_string_lossy().into_owned();
-    let files: Vec<PathBuf> = list_session_files(dir);
+    let files: Vec<PathBuf> = try_list_session_files(dir)?;
     let mut live = HashSet::new();
     let mut report = ScanReport::default();
     for path in files {
@@ -57,6 +57,7 @@ pub fn scan_dir_with(
         // A file that can't be read or has no messages yet is tried again next pass.
         let Ok(summary) = parse_session(&path) else { continue };
         let archive = archive_copy(&path, archive_root, &summary.project_dir, &summary.id).ok();
+        let archive_ok = archive.is_some();
         let mut texts = vec![("title".to_string(), summary.title.clone())];
         if let Ok(turns) = read_transcript(&path) {
             for (kind, text) in search_texts(&turns) {
@@ -82,7 +83,9 @@ pub fn scan_dir_with(
                 last_activity: summary.last_activity,
                 prompts: summary.prompts,
                 waiting_on_claude: summary.waiting_on_claude,
-                stamp: st,
+                // No archive copy: store a stamp that never matches, so the
+                // next pass (after the re-index wait) tries the copy again.
+                stamp: if archive_ok { st } else { FileStamp { mtime_ms: -1, size: st.size } },
             },
             now,
         )?;

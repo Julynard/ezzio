@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::error::CoreError;
 use crate::session::prompt_text;
 
-const INTERRUPT_MARKER: &str = "[Request interrupted by user";
+pub(crate) const INTERRUPT_MARKER: &str = "[Request interrupted by user";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StopEvent {

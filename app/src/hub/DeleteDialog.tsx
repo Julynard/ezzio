@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type DeletePreview } from "../api";
+import { deleteOutcome, deleteWhere } from "./model";
 
 type Props = { ids: string[]; title: string | null; onClose: () => void; onDone: () => void };
 
@@ -13,34 +14,28 @@ export function DeleteDialog({ ids, title, onClose, onDone }: Props) {
     api.deletePreview(ids).then(setPreview, (e) => setMessage(String(e)));
   }, [ids.join(",")]);
 
-  const where = () => {
-    if (!preview) return "";
-    const parts = [];
-    if (preview.linux_distros.length)
-      parts.push(`the Linux trash in ${preview.linux_distros.join(", ")} (~/.local/share/Trash). You can restore it from there`);
-    if (preview.recycle_bin) parts.push("the Recycle Bin. You can restore it from the Recycle Bin");
-    return parts.length ? `Moves the transcript to ${parts.join("; and ")}.` : "Removes it from Ezzio.";
+  // Something changed (some sessions went) even if the dialog stays open.
+  const [changed, setChanged] = useState(false);
+  const close = () => {
+    if (changed) onDone();
+    onClose();
   };
 
   const del = async () => {
     setBusy(true);
     try {
-      const r = await api.deleteSessions(ids);
-      if (r.failed.length || r.refused_running.length) {
-        setMessage([
-          r.failed.length ? `Couldn't delete ${r.failed.length}: ${r.failed.map(([, m]) => m).join("; ")}` : "",
-          r.refused_running.length ? `${r.refused_running.length} running, not deleted.` : "",
-        ].filter(Boolean).join(" "));
-        setBusy(false);
+      const out = deleteOutcome(await api.deleteSessions(ids));
+      if (out.close) {
         onDone();
+        onClose();
         return;
       }
-      onDone();
-      onClose();
+      setChanged(true);
+      setMessage(out.message);
     } catch (e) {
       setMessage(String(e));
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   const hide = async () => {
@@ -52,15 +47,15 @@ export function DeleteDialog({ ids, title, onClose, onDone }: Props) {
   return (
     <div role="alertdialog" aria-label="Delete sessions" className="card confirm">
       <strong>{ids.length === 1 && title ? `Delete “${title}”?` : `Delete ${ids.length} sessions?`}</strong>
-      <span className="meta">{preview ? `${where()} It also leaves Ezzio, with Ezzio's saved copy.` : "Checking…"}</span>
+      <span className="meta">{preview ? `${deleteWhere(preview)} It also leaves Ezzio.` : "Checking…"}</span>
       {preview && preview.running.length > 0 && (
         <span className="error">Running, so it won't be deleted: {preview.running.join(", ")}</span>
       )}
       {message && <span className="error">{message}</span>}
       <div className="actions">
-        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={close}>{changed ? "Close" : "Cancel"}</button>
         <button className="btn" onClick={hide}>Hide from Ezzio only</button>
-        <button className="btn danger-btn" disabled={busy || !preview} onClick={del}>{busy ? "Deleting…" : "Delete"}</button>
+        <button className="btn danger-btn" disabled={busy || !preview || changed} onClick={del}>{busy ? "Deleting…" : "Delete"}</button>
       </div>
       <span className="meta">Running sessions can't be deleted.</span>
     </div>

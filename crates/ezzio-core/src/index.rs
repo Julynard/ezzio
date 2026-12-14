@@ -1,7 +1,7 @@
 //! Ezzio's own session index in `ezzio.db`: one row per session file seen,
 //! plus a full-text `search` table. Claude Code's files are only ever read.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
@@ -74,6 +74,26 @@ pub fn fts_query(q: &str) -> Option<String> {
         return None;
     }
     Some(grams.iter().map(|g| format!("\"{}\"", g.replace('"', "\"\""))).collect::<Vec<_>>().join(" OR "))
+}
+
+/// Share of a word's 3-character pieces a text must contain for the word to
+/// count as found: a typo keeps most pieces; an unrelated word shares one or two.
+const WORD_MATCH: f64 = 0.6;
+
+fn word_grams(q: &str) -> Vec<Vec<String>> {
+    q.to_lowercase()
+        .split_whitespace()
+        .map(|w| {
+            let chars: Vec<char> = w.chars().collect();
+            chars.windows(3).map(|g| g.iter().collect::<String>()).collect::<Vec<_>>()
+        })
+        .filter(|g| !g.is_empty())
+        .collect()
+}
+
+fn word_found(grams: &[String], text_lower: &str) -> bool {
+    let hit = grams.iter().filter(|g| text_lower.contains(g.as_str())).count();
+    hit as f64 >= (grams.len() as f64 * WORD_MATCH).ceil().max(1.0)
 }
 
 fn kind_rank(kind: &str) -> u8 {
@@ -442,15 +462,39 @@ impl Index {
         };
         match fts_query(q) {
             Some(fts) => {
+                // FTS finds rows sharing any piece, best first; a session is a
+                // hit once every word of the query is found in one of its rows.
+                let words = word_grams(q);
                 let mut stmt = self.conn.prepare(
-                    "SELECT session_id, kind, snippet(search, 2, '', '', '…', 12) FROM search
-                     WHERE search MATCH ?1 ORDER BY bm25(search) LIMIT 2000",
+                    "SELECT session_id, kind, snippet(search, 2, '', '', '…', 12), text FROM search
+                     WHERE search MATCH ?1 ORDER BY bm25(search) LIMIT 5000",
                 )?;
                 let rows = stmt.query_map(params![fts], |r| {
-                    Ok(SearchHit { session_id: r.get(0)?, kind: r.get(1)?, snippet: r.get(2)? })
+                    Ok((
+                        SearchHit { session_id: r.get(0)?, kind: r.get(1)?, snippet: r.get(2)? },
+                        r.get::<_, String>(3)?,
+                    ))
                 })?;
-                for h in rows {
-                    push(h?, &mut hits);
+                let mut found: HashMap<String, (Vec<bool>, Option<SearchHit>)> = HashMap::new();
+                for row in rows {
+                    let (hit, text) = row?;
+                    let lower = text.to_lowercase();
+                    let entry = found.entry(hit.session_id.clone()).or_insert_with(|| (vec![false; words.len()], None));
+                    let mut any = false;
+                    for (i, w) in words.iter().enumerate() {
+                        if word_found(w, &lower) {
+                            entry.0[i] = true;
+                            any = true;
+                        }
+                    }
+                    if any && entry.1.is_none() {
+                        entry.1 = Some(hit.clone());
+                    }
+                    if entry.0.iter().all(|f| *f) {
+                        if let Some(h) = entry.1.clone() {
+                            push(h, &mut hits);
+                        }
+                    }
                 }
             }
             None => {

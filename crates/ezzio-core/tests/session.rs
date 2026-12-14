@@ -123,3 +123,10 @@ fn title_skips_caveat_and_shows_command() {
     let s = parse_session(&fixture("caveat-first.jsonl")).unwrap();
     assert_eq!(s.title, "/model opus");
 }
+
+#[test]
+fn interrupted_session_is_not_waiting() {
+    let s = parse_session(&fixture("interrupted.jsonl")).unwrap();
+    assert!(!s.waiting_on_claude);
+    assert_eq!(s.prompts, 1);
+}

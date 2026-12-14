@@ -235,6 +235,8 @@ struct DeletePreview {
     recycle_bin: bool,
     /// Titles of selected sessions that are running and won't be deleted.
     running: Vec<String>,
+    /// Sessions that exist only as Ezzio's archive copy: deleted for good.
+    archive_only: u32,
 }
 
 #[derive(Serialize)]
@@ -250,7 +252,7 @@ fn is_running(s: &IndexedSession) -> bool {
 
 #[tauri::command(async)]
 fn delete_preview(app: AppHandle, ids: Vec<String>) -> Result<DeletePreview, String> {
-    let mut out = DeletePreview { linux_distros: Vec::new(), recycle_bin: false, running: Vec::new() };
+    let mut out = DeletePreview { linux_distros: Vec::new(), recycle_bin: false, running: Vec::new(), archive_only: 0 };
     for id in &ids {
         let Some(s) = with_index(&app, |i| i.get(id))? else { continue };
         if is_running(&s) {
@@ -258,6 +260,7 @@ fn delete_preview(app: AppHandle, ids: Vec<String>) -> Result<DeletePreview, Str
             continue;
         }
         if s.from_archive {
+            out.archive_only += 1;
             continue;
         }
         match wsl_distro(Path::new(&s.path)) {

@@ -1,5 +1,6 @@
 //! Finding Claude Code config folders (in WSL or locally) and their session files.
 
+use crate::error::CoreError;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -112,13 +113,27 @@ fn label_for(path: &Path) -> String {
 
 /// `projects/*/*.jsonl`, newest modified first.
 pub fn list_session_files(dir: &ConfigDir) -> Vec<PathBuf> {
-    let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
-    let Ok(projects) = fs::read_dir(dir.path.join("projects")) else {
-        return Vec::new();
+    try_list_session_files(dir).unwrap_or_default()
+}
+
+/// Session files of a config dir, newest first. An unreachable config dir or
+/// an unreadable project folder is an error, so a WSL restart is never taken
+/// for "every session was deleted". A config dir with no `projects/` yet is empty.
+pub fn try_list_session_files(dir: &ConfigDir) -> Result<Vec<PathBuf>, CoreError> {
+    fs::read_dir(&dir.path)?;
+    let projects = match fs::read_dir(dir.path.join("projects")) {
+        Ok(p) => p,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.into()),
     };
-    for project in projects.flatten() {
-        let Ok(entries) = fs::read_dir(project.path()) else { continue };
-        for entry in entries.flatten() {
+    let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
+    for project in projects {
+        let project = project?;
+        if !project.path().is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(project.path())? {
+            let entry = entry?;
             let path = entry.path();
             if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
                 continue;
@@ -131,7 +146,7 @@ pub fn list_session_files(dir: &ConfigDir) -> Vec<PathBuf> {
         }
     }
     files.sort_by(|a, b| b.0.cmp(&a.0));
-    files.into_iter().map(|(_, p)| p).collect()
+    Ok(files.into_iter().map(|(_, p)| p).collect())
 }
 
 /// The Linux path inside WSL for a Windows `\\wsl.localhost\<distro>\...` or

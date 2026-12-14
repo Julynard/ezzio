@@ -102,3 +102,21 @@ fn search_finds_prompts_only_sessions() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].session_id, "gone-1");
 }
+
+#[test]
+fn shared_piece_alone_is_not_a_match() {
+    let (_tmp, index) = open();
+    index.replace_search("s1", &texts(&[("title", "Employer survey")])).unwrap();
+    index.replace_search("s2", &texts(&[("title", "Ratio of costs")])).unwrap();
+    assert!(index.search("deploy", 10).unwrap().is_empty());
+    assert!(index.search("migration", 10).unwrap().is_empty());
+}
+
+#[test]
+fn words_can_match_different_rows_of_a_session() {
+    let (_tmp, index) = open();
+    index.replace_search("s1", &texts(&[("title", "Cloudflare setup"), ("prompt", "deploy the worker")])).unwrap();
+    index.replace_search("s2", &texts(&[("title", "Cloudflare costs")])).unwrap();
+    let hits = index.search("cloudflre deploy", 10).unwrap();
+    assert_eq!(hits.iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), vec!["s1"]);
+}

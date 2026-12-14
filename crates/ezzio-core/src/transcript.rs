@@ -87,7 +87,12 @@ fn classify(text: &str) -> UserText {
     if t.starts_with("<system-reminder>") {
         return UserText::Reminder;
     }
-    if t.starts_with("<local-command") || t.starts_with("<task-notification>") || t.starts_with("<bash-") {
+    // Esc in Claude Code leaves "[Request interrupted by user…]" as user text.
+    if t.starts_with("<local-command")
+        || t.starts_with("<task-notification>")
+        || t.starts_with("<bash-")
+        || t.starts_with(crate::events::INTERRUPT_MARKER)
+    {
         return UserText::Other;
     }
     UserText::Prompt(text.to_string())
