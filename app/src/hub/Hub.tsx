@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, onDirsReady, onIndexChanged, onUnreadChanged, type Group, type SearchHit, type SessionRow } from "../api";
 import { Detail } from "./Detail";
-import { FILTERS, filterCounts, filterRows, nextSelection, projectCounts, type Filter, type HubRow, type Selection } from "./model";
+import { FILTERS, filterCounts, filterRows, nextSelection, recentProjects, type Filter, type HubRow, type Selection } from "./model";
 import { SelectionBar } from "./SelectionBar";
 import { SessionList } from "./SessionList";
 import { Sidebar } from "./Sidebar";
@@ -128,7 +128,7 @@ export function Hub({ query }: { query: string }) {
         groupId={groupId}
         onGroup={(id) => { setGroupId(id); setProject(null); }}
         onGroupsChanged={refresh}
-        projects={projectCounts(filterRows(rows, "all", null, null))}
+        projects={recentProjects(filterRows(rows, "all", null, null))}
         project={project}
         onProject={(p) => { setProject(p); setGroupId(null); }}
       />

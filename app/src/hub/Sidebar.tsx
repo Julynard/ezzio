@@ -24,6 +24,12 @@ export function Sidebar(p: Props) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [over, setOver] = useState<number | null>(null);
+  const [allProjects, setAllProjects] = useState(false);
+  // The 5 most recent projects, plus the selected one if it is further down.
+  const RECENT = 5;
+  const projectsShown = allProjects
+    ? p.projects
+    : p.projects.filter((x, i) => i < RECENT || x.project === p.project);
 
   const create = async () => {
     try {
@@ -86,8 +92,8 @@ export function Sidebar(p: Props) {
 
       {p.projects.length > 0 && (
         <section className="side-section" aria-label="Projects">
-          <div className="cap">Projects</div>
-          {p.projects.map((x) => (
+          <div className="cap">Recent projects</div>
+          {projectsShown.map((x) => (
             <button
               key={x.project}
               className={p.project === x.project ? "side-item on" : "side-item"}
@@ -97,6 +103,11 @@ export function Sidebar(p: Props) {
               <span className="count">{x.count}</span>
             </button>
           ))}
+          {p.projects.length > RECENT && (
+            <button className="linkish more" onClick={() => setAllProjects(!allProjects)}>
+              {allProjects ? "Show fewer" : `Show all ${p.projects.length} projects`}
+            </button>
+          )}
         </section>
       )}
     </aside>

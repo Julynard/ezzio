@@ -133,3 +133,23 @@ describe("deleteOutcome", () => {
     });
   });
 });
+
+import { recentProjects } from "./model";
+
+describe("recentProjects", () => {
+  it("orders projects by their latest session, with counts", () => {
+    const r = [
+      row("1", { project: "old", lastActivity: "2026-12-01T10:00:00Z" }),
+      row("2", { project: "new", lastActivity: "2026-12-14T10:00:00Z" }),
+      row("3", { project: "old", lastActivity: "2026-12-02T10:00:00Z" }),
+      row("4", { project: "mid", lastActivity: "2026-12-10T10:00:00Z" }),
+      row("5", { project: "none", lastActivity: null }),
+    ];
+    expect(recentProjects(r)).toEqual([
+      { project: "new", count: 1 },
+      { project: "mid", count: 1 },
+      { project: "old", count: 2 },
+      { project: "none", count: 1 },
+    ]);
+  });
+});

@@ -135,3 +135,18 @@ export function deleteOutcome(r: DeleteReportLike): { close: boolean; message: s
   if (r.refused_running.length) parts.push(`${r.refused_running.length} running, not deleted.`);
   return { close: false, message: parts.join(" ") };
 }
+
+// Projects with their session counts, most recently used first (projects
+// with no dated session last, by name).
+export function recentProjects(rows: HubRow[]): { project: string; count: number }[] {
+  const m = new Map<string, { count: number; last: string }>();
+  for (const r of rows) {
+    const cur = m.get(r.project) ?? { count: 0, last: "" };
+    cur.count += 1;
+    if (r.lastActivity && r.lastActivity > cur.last) cur.last = r.lastActivity;
+    m.set(r.project, cur);
+  }
+  return [...m]
+    .sort((a, b) => b[1].last.localeCompare(a[1].last) || a[0].localeCompare(b[0]))
+    .map(([project, v]) => ({ project, count: v.count }));
+}

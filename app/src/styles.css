@@ -168,3 +168,4 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .findbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .findbar .field { width: 240px; }
 mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
+.more { align-self: flex-start; padding: 4px 10px; }
