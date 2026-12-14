@@ -6,9 +6,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::error::CoreError;
+use crate::index::Index;
 use crate::sources::ConfigDir;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -54,4 +57,110 @@ pub fn login_identity(dir: &ConfigDir) -> Option<Identity> {
     let oa = v.get("oauthAccount")?;
     let text = |k: &str| oa.get(k).and_then(Value::as_str).map(str::to_string);
     Some(Identity { org: text("organizationUuid")?, account_uuid: text("accountUuid"), org_name: text("organizationName") })
+}
+
+pub(crate) const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS accounts (
+    org TEXT PRIMARY KEY,
+    name TEXT,
+    color TEXT
+);
+";
+
+/// Account colours, in the order new accounts get them.
+pub const PALETTE: &[&str] = &["#E8964A", "#5B8DEF", "#4CC38A", "#C084FC", "#F472B6", "#FACC15"];
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Account {
+    pub org: String,
+    pub name: String,
+    pub color: String,
+    /// The badge letter: the name's first letter.
+    pub letter: String,
+    /// The config folder signed in as this account, if any (the first found).
+    pub login_dir: Option<String>,
+    /// More folders signed in to the same account.
+    pub extra_dirs: Vec<String>,
+    pub is_default: bool,
+}
+
+impl Index {
+    /// Every account: those with a login (in folder order), then identities
+    /// seen only in sessions. `logins` = (config dir, its signed-in identity).
+    pub fn accounts(&self, logins: &[(String, Identity)]) -> Result<Vec<Account>, CoreError> {
+        let mut orgs: Vec<String> = Vec::new();
+        for (_, i) in logins {
+            if !orgs.contains(&i.org) {
+                orgs.push(i.org.clone());
+            }
+        }
+        let mut seen: Vec<String> = Vec::new();
+        for s in self.list()? {
+            for o in s.org_ids {
+                if !orgs.contains(&o) && !seen.contains(&o) {
+                    seen.push(o);
+                }
+            }
+        }
+        seen.sort();
+        orgs.extend(seen);
+
+        let default = self.default_account_setting()?;
+        let has_login = |org: &str| logins.iter().any(|(_, i)| i.org == org);
+        let default = default.filter(|d| has_login(d)).or_else(|| logins.first().map(|(_, i)| i.org.clone()));
+        let mut out = Vec::new();
+        for (n, org) in orgs.iter().enumerate() {
+            let stored: Option<(Option<String>, Option<String>)> = self
+                .conn
+                .query_row("SELECT name, color FROM accounts WHERE org = ?1", params![org], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()?;
+            let (name, color) = stored.unwrap_or((None, None));
+            let dirs: Vec<String> = logins.iter().filter(|(_, i)| &i.org == org).map(|(d, _)| d.clone()).collect();
+            let org_name = logins.iter().find(|(_, i)| &i.org == org).and_then(|(_, i)| i.org_name.clone());
+            let name = name.or(org_name).unwrap_or_else(|| format!("Account {}", org.chars().take(4).collect::<String>()));
+            out.push(Account {
+                org: org.clone(),
+                letter: name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default(),
+                name,
+                color: color.unwrap_or_else(|| PALETTE[n % PALETTE.len()].to_string()),
+                login_dir: dirs.first().cloned(),
+                extra_dirs: dirs.iter().skip(1).cloned().collect(),
+                is_default: default.as_deref() == Some(org.as_str()),
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn set_account(&self, org: &str, name: &str, color: &str) -> Result<(), CoreError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(CoreError::Invalid("An account needs a name.".into()));
+        }
+        self.conn.execute(
+            "INSERT INTO accounts (org, name, color) VALUES (?1, ?2, ?3)
+             ON CONFLICT(org) DO UPDATE SET name = excluded.name, color = excluded.color",
+            params![org, name, color],
+        )?;
+        Ok(())
+    }
+
+    /// "New sessions use": only an account with a login can be the default.
+    pub fn set_default_account(&self, org: &str, logins: &[(String, Identity)]) -> Result<(), CoreError> {
+        if !logins.iter().any(|(_, i)| i.org == org) {
+            return Err(CoreError::Invalid("That account has no signed-in Claude Code folder yet.".into()));
+        }
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('default_account', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![org],
+        )?;
+        Ok(())
+    }
+
+    fn default_account_setting(&self) -> Result<Option<String>, CoreError> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM settings WHERE key = 'default_account'", [], |r| r.get(0))
+            .optional()?)
+    }
 }

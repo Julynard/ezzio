@@ -79,3 +79,92 @@ fn identity_missing_or_unsigned() {
     fs::write(work.join(".claude.json"), r#"{"oauthAccount": {"organiza"#).unwrap();
     assert!(login_identity(&dir).is_none(), "half-written");
 }
+
+mod store {
+    use chrono::Utc;
+    use ezzio_core::accounts::Identity;
+    use ezzio_core::index::{FileStamp, Index, IndexedSession};
+
+    fn open() -> (tempfile::TempDir, Index) {
+        let tmp = tempfile::tempdir().unwrap();
+        let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+        (tmp, index)
+    }
+
+    fn id(org: &str, name: &str) -> Identity {
+        Identity { org: org.into(), account_uuid: None, org_name: Some(name.into()) }
+    }
+
+    fn session_with_org(index: &Index, sid: &str, org: &str) {
+        index
+            .upsert_session(
+                &IndexedSession {
+                    id: sid.into(),
+                    config_dir: "cfg".into(),
+                    path: format!("/p/{sid}.jsonl"),
+                    archive_path: None,
+                    from_archive: false,
+                    project: "p".into(),
+                    cwd: None,
+                    title: "t".into(),
+                    title_is_ai: false,
+                    org_ids: vec![org.into()],
+                    started_at: None,
+                    last_activity: None,
+                    prompts: 1,
+                    waiting_on_claude: false,
+                    background: vec![],
+                    current_skill: None,
+                    skills_used: vec![],
+                    stamp: FileStamp { mtime_ms: 1, size: 1 },
+                },
+                Utc::now(),
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn two_logins_same_org_make_one_account() {
+        let (_t, index) = open();
+        let logins = vec![("/h/.claude".to_string(), id("org-p", "Personal")), ("/h/.claude-spike".to_string(), id("org-p", "Personal"))];
+        let all = index.accounts(&logins).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].login_dir.as_deref(), Some("/h/.claude"));
+        assert_eq!(all[0].extra_dirs, vec!["/h/.claude-spike".to_string()]);
+    }
+
+    #[test]
+    fn identity_without_login_cannot_be_default() {
+        let (_t, index) = open();
+        session_with_org(&index, "s1", "org-w");
+        let logins = vec![("/h/.claude".to_string(), id("org-p", "Personal"))];
+        assert!(index.set_default_account("org-w", &logins).is_err());
+        let all = index.accounts(&logins).unwrap();
+        let w = all.iter().find(|a| a.org == "org-w").unwrap();
+        assert!(w.login_dir.is_none() && !w.is_default);
+        assert!(all.iter().find(|a| a.org == "org-p").unwrap().is_default, "the first account with a login");
+    }
+
+    #[test]
+    fn names_from_store_then_org_name_then_id() {
+        let (_t, index) = open();
+        session_with_org(&index, "s1", "abcd1234-x");
+        let logins = vec![("/h/.claude".to_string(), id("org-p", "Personal Org"))];
+        let all = index.accounts(&logins).unwrap();
+        assert_eq!(all.iter().find(|a| a.org == "org-p").unwrap().name, "Personal Org");
+        assert_eq!(all.iter().find(|a| a.org == "abcd1234-x").unwrap().name, "Account abcd");
+        index.set_account("org-p", "Home", "#4CC38A").unwrap();
+        let p = index.accounts(&logins).unwrap().into_iter().find(|a| a.org == "org-p").unwrap();
+        assert_eq!((p.name.as_str(), p.color.as_str(), p.letter.as_str()), ("Home", "#4CC38A", "H"));
+    }
+
+    #[test]
+    fn default_falls_back_when_its_login_is_gone() {
+        let (_t, index) = open();
+        let both = vec![("/h/.claude".to_string(), id("org-p", "P")), ("/h/.claude-work".to_string(), id("org-w", "W"))];
+        index.set_default_account("org-w", &both).unwrap();
+        assert!(index.accounts(&both).unwrap().iter().find(|a| a.org == "org-w").unwrap().is_default);
+        let only_p = vec![("/h/.claude".to_string(), id("org-p", "P"))];
+        assert!(index.accounts(&only_p).unwrap().iter().find(|a| a.org == "org-p").unwrap().is_default);
+    }
+}
