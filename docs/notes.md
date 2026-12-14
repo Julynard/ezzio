@@ -107,3 +107,19 @@ For M3: the shared folder is worth offering at Add account. "Resume as
 <other account>" can let Claude Code do the fork itself; Ezzio should link a
 copy to its original through `derived-from` instead of showing two unrelated
 sessions.
+
+## Spike: pseudo-terminal into WSL (2026-12-14, Claude Code 2.1.346)
+
+Windows build, `portable-pty` 0.9 (ConPTY), `wsl.exe -d Ubuntu --cd /tmp -- …`:
+
+- ConPTY first writes `ESC[6n` (cursor position request) and waits for the
+  reply `ESC[<row>;<col>R` before anything else. xterm.js answers it; a raw
+  reader must.
+- The size given to `openpty` reaches the Linux side (`tput cols` = 100,
+  `tput lines` = 30); `TERM=xterm-256color`.
+- `claude` is not on the PATH of a plain `wsl.exe -- …` command (it lives in
+  `~/.local/bin`, added by the login shell). `bash -lic 'exec claude'` finds it
+  and gives Claude the same environment as a normal terminal.
+- Claude Code's interactive screen starts and draws (bracketed paste,
+  synchronized output `?2026`, focus events `?1004`, a kitty keyboard query
+  `>5u` that terminals without it ignore).
