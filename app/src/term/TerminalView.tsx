@@ -5,6 +5,7 @@ import { TranscriptPane } from "../hub/Detail";
 import { CommandPalette } from "./CommandPalette";
 import { FindBar, type Scope } from "./FindBar";
 import { entry } from "./host";
+import { keyAction } from "./keys";
 import { QuickCommands } from "./QuickCommands";
 import type { Tab } from "./tabs";
 
@@ -26,22 +27,25 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
     }
     // Ctrl+/ opens the command list instead of going to the terminal.
     e.term.attachCustomKeyEventHandler((ev) => {
-      if (ev.type === "keydown" && ev.ctrlKey && !ev.shiftKey && ev.key === "/") {
-        setPalette(true);
-        return false;
+      switch (keyAction(ev, e.term.hasSelection())) {
+        case "copy":
+          // Copy the selection instead of sending Ctrl+C (Claude's interrupt).
+          if (e.term.hasSelection()) navigator.clipboard.writeText(e.term.getSelection()).catch(() => {});
+          e.term.clearSelection();
+          return false;
+        case "paste":
+          // The browser pastes (text, or an image Ezzio saves); xterm would also send ^V.
+          return false;
+        case "palette":
+          setPalette(true);
+          return false;
+        case "find":
+          // Ctrl+Shift+F is Ezzio's find bar; Ctrl+F stays with the CLI.
+          setFind(true);
+          return false;
+        default:
+          return true;
       }
-      // Ctrl+V pastes through the browser (text, or an image Ezzio saves);
-      // xterm would otherwise also send ^V, and Claude Code in WSL can't read
-      // the Windows clipboard.
-      if (ev.type === "keydown" && ev.ctrlKey && !ev.shiftKey && ev.key.toLowerCase() === "v") {
-        return false;
-      }
-      // Ctrl+Shift+F opens Ezzio's find bar; Ctrl+F stays with the CLI.
-      if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && ev.key.toLowerCase() === "f") {
-        setFind(true);
-        return false;
-      }
-      return true;
     });
     let timer: number | undefined;
     const refit = () => {

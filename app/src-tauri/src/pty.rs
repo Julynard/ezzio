@@ -50,6 +50,7 @@ struct Tab {
 pub struct PtyManager {
     tabs: Arc<Mutex<HashMap<u32, Tab>>>,
     next: AtomicU32,
+    starting: Mutex<std::collections::HashSet<String>>,
 }
 
 /// For a tab started without a session id: the session Claude Code created
@@ -66,6 +67,31 @@ pub fn match_new_session(tab: &TabInfo, sessions: &[IndexedSession], taken: &[St
 }
 
 impl PtyManager {
+    /// Before resuming a session: the live tab that already has it, if any.
+    /// Otherwise marks it as starting; a second claim before `release` fails,
+    /// so two quick clicks can't start two `claude --resume` on one transcript.
+    pub fn claim(&self, session_id: &str) -> Result<Option<TabInfo>, String> {
+        let mut starting = self.starting.lock().map_err(|e| e.to_string())?;
+        if let Some(open) = self.list().into_iter().find(|t| t.alive && t.session_id.as_deref() == Some(session_id)) {
+            return Ok(Some(open));
+        }
+        if !starting.insert(session_id.to_string()) {
+            return Err("This session is already opening.".into());
+        }
+        Ok(None)
+    }
+
+    pub fn release(&self, session_id: &str) {
+        if let Ok(mut starting) = self.starting.lock() {
+            starting.remove(session_id);
+        }
+    }
+
+    /// Sessions open in a tab whose Claude Code is still running.
+    pub fn alive_sessions(&self) -> std::collections::HashSet<String> {
+        self.list().into_iter().filter(|t| t.alive).filter_map(|t| t.session_id).collect()
+    }
+
     /// Starts a tab. Output and the exit code go to `sink` from background threads.
     pub fn open(
         &self,
@@ -310,6 +336,15 @@ mod tests {
             waiting_on_claude: false,
             stamp: FileStamp { mtime_ms: 0, size: 0 },
         }
+    }
+
+    #[test]
+    fn second_open_of_same_session_is_refused_while_the_first_starts() {
+        let m = PtyManager::default();
+        assert_eq!(m.claim("s1"), Ok(None));
+        assert!(m.claim("s1").is_err(), "a double click must not start a second claude --resume");
+        m.release("s1");
+        assert_eq!(m.claim("s1"), Ok(None));
     }
 
     #[test]

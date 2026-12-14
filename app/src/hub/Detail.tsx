@@ -5,6 +5,7 @@ import { turnsMatching } from "../term/find";
 import { DeleteDialog } from "./DeleteDialog";
 import { GroupPicker } from "./GroupPicker";
 import { useTerm } from "../term/context";
+import { canOpenInTerminal } from "../term/keys";
 import { orgBadge, statusLabel, type HubRow } from "./model";
 
 export function Detail({ row, prompts, groups, onChanged }: { row: HubRow | null; prompts: number | null; groups: Group[]; onChanged: () => void }) {
@@ -96,8 +97,13 @@ function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => vo
   };
   return (
     <div className="actions">
-      {row.status !== "gone" && (
-        <button className="btn primary" onClick={() => term.open({ kind: "Resume", session_id: row.id })}>Open in Ezzio terminal</button>
+      {canOpenInTerminal(row.status, term.openSessions.includes(row.id), !!row.fromArchive) && (
+        <button className="btn primary" onClick={() => term.open({ kind: "Resume", session_id: row.id })}>
+          {term.openSessions.includes(row.id) ? "Go to its terminal tab" : "Open in Ezzio terminal"}
+        </button>
+      )}
+      {row.status === "running" && !term.openSessions.includes(row.id) && (
+        <span className="meta">Running in another terminal. Open it here once it's closed there.</span>
       )}
       {row.status === "unread" && <button className="btn" onClick={() => run(() => api.markRead(row.id))}>Mark read</button>}
       <button className="btn" onClick={() => run(() => api.setPinned(row.id, !row.pinned))}>{row.pinned ? "Unpin" : "Pin"}</button>

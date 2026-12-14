@@ -24,7 +24,7 @@ use ezzio_core::history::HistoryPrompt;
 use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
-use ezzio_core::launch::{is_default_linux_config_dir, launch_command, shell_quote, to_wsl_path, LaunchSpec};
+use ezzio_core::launch::{is_default_linux_config_dir, launch_command, shell_quote, skip_permissions_allowed, to_wsl_path, LaunchSpec};
 use ezzio_core::organize::{resume_command, Group};
 use ezzio_core::sources::wsl_linux_path;
 use ezzio_core::trash::{deletable, move_to_trash, wsl_distro};
@@ -249,16 +249,18 @@ struct DeleteReport {
     failed: Vec<(String, String)>,
 }
 
-fn is_running(s: &IndexedSession) -> bool {
-    !s.from_archive && !deletable(session_status(s.waiting_on_claude, s.last_activity, Utc::now()))
+/// Running: Claude is working on it, or it is open in a live Ezzio tab.
+fn is_running(s: &IndexedSession, in_tabs: &std::collections::HashSet<String>) -> bool {
+    in_tabs.contains(&s.id) || (!s.from_archive && !deletable(session_status(s.waiting_on_claude, s.last_activity, Utc::now())))
 }
 
 #[tauri::command(async)]
 fn delete_preview(app: AppHandle, ids: Vec<String>) -> Result<DeletePreview, String> {
     let mut out = DeletePreview { linux_distros: Vec::new(), recycle_bin: false, running: Vec::new(), archive_only: 0 };
+    let in_tabs = app.state::<AppState>().ptys.alive_sessions();
     for id in &ids {
         let Some(s) = with_index(&app, |i| i.get(id))? else { continue };
-        if is_running(&s) {
+        if is_running(&s, &in_tabs) {
             out.running.push(s.title.clone());
             continue;
         }
@@ -281,9 +283,14 @@ fn delete_preview(app: AppHandle, ids: Vec<String>) -> Result<DeletePreview, Str
 fn delete_sessions(app: AppHandle, ids: Vec<String>) -> Result<DeleteReport, String> {
     let mut report = DeleteReport { deleted: Vec::new(), refused_running: Vec::new(), failed: Vec::new() };
     let mut gone = Vec::new();
+    let in_tabs = app.state::<AppState>().ptys.alive_sessions();
     for id in ids {
+        if in_tabs.contains(&id) {
+            report.refused_running.push(id);
+            continue;
+        }
         match with_index(&app, |i| i.get(&id))? {
-            Some(s) if is_running(&s) => report.refused_running.push(id),
+            Some(s) if is_running(&s, &in_tabs) => report.refused_running.push(id),
             Some(s) if !s.from_archive => match move_to_trash(Path::new(&s.path), Utc::now()) {
                 Ok(_) => gone.push(id),
                 Err(e) => report.failed.push((id, e.to_string())),
@@ -342,17 +349,30 @@ impl<R: Runtime> pty::Sink for WindowSink<R> {
 #[tauri::command(async)]
 fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<TabInfo, String> {
     let state = app.state::<AppState>();
-    let (spec, session_id, title) = match target {
+    let (mut spec, session_id, title, claimed) = match target {
         TabTarget::Resume { session_id } => {
-            if let Some(open) = state.ptys.list().into_iter().find(|t| t.alive && t.session_id.as_deref() == Some(&session_id)) {
+            if let Some(open) = state.ptys.claim(&session_id)? {
                 return Ok(open);
             }
-            let s = with_index(&app, |i| i.get(&session_id))?.ok_or("This session is no longer in Ezzio.")?;
-            if s.from_archive {
-                return Err("Claude Code deleted this transcript, so it can't be resumed.".into());
-            }
+            let found = with_index(&app, |i| i.get(&session_id));
+            let s = match found {
+                Ok(Some(s)) if !s.from_archive => s,
+                Ok(Some(_)) => {
+                    state.ptys.release(&session_id);
+                    return Err("Claude Code deleted this transcript, so it can't be resumed.".into());
+                }
+                Ok(None) => {
+                    state.ptys.release(&session_id);
+                    return Err("This session is no longer in Ezzio.".into());
+                }
+                Err(e) => {
+                    state.ptys.release(&session_id);
+                    return Err(e);
+                }
+            };
             let title = s.title.clone();
-            (LaunchSpec { config_dir: s.config_dir, cwd: s.cwd, resume: Some(s.id), extra_flags: Vec::new() }, Some(session_id), title)
+            let spec = LaunchSpec { config_dir: s.config_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new() };
+            (spec, Some(session_id.clone()), title, Some(session_id))
         }
         TabTarget::New { config_dir, cwd } => {
             // Only folders Ezzio found can start sessions.
@@ -362,11 +382,23 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
             }
             let cwd = cwd.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
             let title = project_name(cwd.as_deref(), "New session");
-            (LaunchSpec { config_dir, cwd, resume: None, extra_flags: Vec::new() }, None, title)
+            // The tab names the session itself, so it knows its id from the start.
+            let id = uuid::Uuid::new_v4().to_string();
+            let spec = LaunchSpec { config_dir, cwd, resume: None, new_session_id: Some(id.clone()), extra_flags: Vec::new() };
+            (spec, Some(id), title, None)
         }
     };
-    let skip = with_index(&app, |i| i.skip_permissions())?;
-    let mut spec = spec;
+    let result = start_tab(&app, &mut spec, session_id, title, cols, rows);
+    if let Some(id) = claimed {
+        state.ptys.release(&id);
+    }
+    result
+}
+
+fn start_tab(app: &AppHandle, spec: &mut LaunchSpec, session_id: Option<String>, title: String, cols: u16, rows: u16) -> Result<TabInfo, String> {
+    let state = app.state::<AppState>();
+    // Claude Code refuses --dangerously-skip-permissions as root.
+    let skip = with_index(app, |i| i.skip_permissions())? && skip_permissions_allowed(&spec.config_dir);
     if skip {
         spec.extra_flags.push("--dangerously-skip-permissions".into());
     }

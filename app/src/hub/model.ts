@@ -16,6 +16,7 @@ export type HubRow = {
   archived: boolean;
   hidden: boolean;
   groupIds: number[];
+  fromArchive?: boolean;
 };
 
 export const FILTERS: { id: Filter; label: string }[] = [

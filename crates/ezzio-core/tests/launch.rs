@@ -5,6 +5,7 @@ fn wsl(dir: &str, cwd: Option<&str>, resume: Option<&str>, flags: &[&str]) -> La
         config_dir: dir.into(),
         cwd: cwd.map(str::to_string),
         resume: resume.map(str::to_string),
+        new_session_id: None,
         extra_flags: flags.iter().map(|s| s.to_string()).collect(),
     }
 }
@@ -15,7 +16,7 @@ const DEFAULT: &str = r"\\wsl.localhost\Ubuntu\home\dev\.claude";
 fn default_wsl_dir_has_no_env() {
     let l = launch_command(&wsl(DEFAULT, Some("/home/dev/shop"), None, &[])).unwrap();
     assert_eq!(l.program, "wsl.exe");
-    assert_eq!(l.args, vec!["-d", "Ubuntu", "--cd", "/home/dev/shop", "--", "bash", "-lic", "exec claude"]);
+    assert_eq!(l.args, vec!["-d", "Ubuntu", "--cd", "/home/dev/shop", "-e", "bash", "-lic", "exec claude"]);
     assert_eq!(l.cwd, None);
 }
 
@@ -76,4 +77,32 @@ fn shell_quote_escapes_single_quotes() {
 fn skip_permissions_flag_goes_after_resume() {
     let l = launch_command(&wsl(DEFAULT, None, Some("abc-1"), &["--dangerously-skip-permissions"])).unwrap();
     assert_eq!(l.args.last().unwrap(), "exec claude --resume abc-1 '--dangerously-skip-permissions'");
+}
+
+#[test]
+fn script_goes_to_bash_with_exec_not_through_the_default_shell() {
+    // After `--`, wsl.exe hands the text to the default shell, which expands
+    // `$(...)` inside the quoted script; `-e` runs bash directly.
+    let l = launch_command(&wsl(DEFAULT, None, None, &[])).unwrap();
+    assert_eq!(l.args[4], "-e");
+    assert!(!l.args.contains(&"--".to_string()));
+}
+
+#[test]
+fn new_session_gets_its_own_id() {
+    let mut spec = wsl(DEFAULT, Some("/home/dev/shop"), None, &[]);
+    spec.new_session_id = Some("123e4567-e89b-12d3-a456-426614174000".into());
+    let l = launch_command(&spec).unwrap();
+    assert_eq!(l.args.last().unwrap(), "exec claude --session-id 123e4567-e89b-12d3-a456-426614174000");
+    spec.new_session_id = Some("x; rm".into());
+    assert!(launch_command(&spec).is_err());
+}
+
+#[test]
+fn skip_permissions_not_for_root() {
+    use ezzio_core::launch::skip_permissions_allowed;
+    assert!(skip_permissions_allowed(DEFAULT));
+    assert!(!skip_permissions_allowed(r"\\wsl.localhost\Ubuntu\root\.claude"));
+    assert!(!skip_permissions_allowed(r"\\wsl$\Debian\root\.claude-work"));
+    assert!(skip_permissions_allowed(r"C:\Users\dev\.claude"));
 }

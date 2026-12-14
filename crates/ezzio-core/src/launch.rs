@@ -1,5 +1,5 @@
 //! How a terminal tab starts Claude Code. For WSL: `wsl.exe -d <distro> --cd
-//! <folder> -- bash -lic 'exec [env CLAUDE_CONFIG_DIR=…] claude …'`. The login
+//! <folder> -e bash -lic 'exec [env CLAUDE_CONFIG_DIR=…] claude …'`. The login
 //! shell puts `claude` on the PATH and gives it the user's usual environment
 //! (see docs/notes.md, "Spike: pseudo-terminal into WSL").
 
@@ -14,6 +14,9 @@ pub struct LaunchSpec {
     /// The session's folder as Claude Code records it (Linux path for WSL).
     pub cwd: Option<String>,
     pub resume: Option<String>,
+    /// For a new session: the id Claude Code should give it (`--session-id`),
+    /// so the tab knows its session from the start.
+    pub new_session_id: Option<String>,
     pub extra_flags: Vec<String>,
 }
 
@@ -36,12 +39,18 @@ pub fn is_default_linux_config_dir(p: &str) -> bool {
     p == "/root/.claude" || (p.starts_with("/home/") && p.ends_with("/.claude") && p.matches('/').count() == 3)
 }
 
+/// Claude Code refuses `--dangerously-skip-permissions` as root, so tabs for a
+/// root config dir (`/root/...` in WSL) never get it.
+pub fn skip_permissions_allowed(config_dir: &str) -> bool {
+    !wsl_linux_path(config_dir).is_some_and(|p| p == "/root" || p.starts_with("/root/"))
+}
+
 fn valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 pub fn launch_command(spec: &LaunchSpec) -> Result<Launch, CoreError> {
-    if let Some(id) = &spec.resume {
+    for id in spec.resume.iter().chain(spec.new_session_id.iter()) {
         if !valid_session_id(id) {
             return Err(CoreError::Invalid(format!("Not a session id: {id}")));
         }
@@ -49,6 +58,9 @@ pub fn launch_command(spec: &LaunchSpec) -> Result<Launch, CoreError> {
     let mut claude_args: Vec<String> = Vec::new();
     if let Some(id) = &spec.resume {
         claude_args.push("--resume".into());
+        claude_args.push(id.clone());
+    } else if let Some(id) = &spec.new_session_id {
+        claude_args.push("--session-id".into());
         claude_args.push(id.clone());
     }
 
@@ -74,7 +86,9 @@ pub fn launch_command(spec: &LaunchSpec) -> Result<Launch, CoreError> {
     let cwd = spec.cwd.clone().unwrap_or_else(|| "~".into());
     Ok(Launch {
         program: "wsl.exe".into(),
-        args: vec!["-d".into(), distro, "--cd".into(), cwd, "--".into(), "bash".into(), "-lic".into(), script],
+        // `-e` runs bash directly. After `--`, wsl.exe would pass the line to
+        // the default shell, which expands `$(…)` inside the quoted script.
+        args: vec!["-d".into(), distro, "--cd".into(), cwd, "-e".into(), "bash".into(), "-lic".into(), script],
         cwd: None,
     })
 }

@@ -20,6 +20,7 @@ function toHubRow(s: SessionRow): HubRow {
     archived: s.archived,
     hidden: s.hidden,
     groupIds: s.group_ids,
+    fromArchive: s.from_archive,
   };
 }
 

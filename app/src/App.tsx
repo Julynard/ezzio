@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, onPtyExit, onQuitRequested, onTabsChanged, type TabInfo } from "./api";
+import { api, onPtyExit, onQuitRequested, onTabsChanged, onUnreadChanged, type TabInfo } from "./api";
 import "./fonts";
 import { Hub } from "./hub/Hub";
 import { Connect } from "./screens/Connect";
@@ -11,6 +11,7 @@ import { NewSession } from "./term/NewSession";
 import { QuitDialog } from "./term/QuitDialog";
 import { closeTab, markExited, openOrFocus, type Tab, type TabTarget } from "./term/tabs";
 import { TerminalView } from "./term/TerminalView";
+import { sessionsToMarkRead } from "./term/keys";
 
 export type View = "sessions" | "settings" | number;
 
@@ -26,6 +27,8 @@ export default function App() {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const tabsRef = useRef<Tab[]>([]);
   tabsRef.current = tabs;
+  const viewRef = useRef<View>("sessions");
+  viewRef.current = view;
 
   useEffect(() => {
     startListening();
@@ -34,6 +37,14 @@ export default function App() {
       onPtyExit((id, code) => setTabs((t) => markExited(t, id, code))),
       onTabsChanged(() => api.listTabs().then((l) => setTabs(l.map(toTab)))),
       onQuitRequested(() => setQuitAsk(true)),
+      // A turn that finishes in the tab you are looking at is read at once.
+      onUnreadChanged((all) => {
+        const v = viewRef.current;
+        const shown = typeof v === "number" ? tabsRef.current.find((t) => t.id === v)?.sessionId ?? null : null;
+        for (const id of sessionsToMarkRead(all.map((u) => u.entry.session_id), shown, document.hasFocus())) {
+          api.markRead(id).catch(() => {});
+        }
+      }),
     ];
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
@@ -47,10 +58,14 @@ export default function App() {
     return () => { window.removeEventListener("keydown", onKey); subs.forEach((p) => p.then((off) => off())); };
   }, []);
 
+  const opening = useRef(new Set<string>());
   const open = async (target: TabTarget) => {
     setNewOpen(false);
+    const key = target.kind === "Resume" ? target.session_id : null;
+    if (key && opening.current.has(key)) return;
     const r = openOrFocus(tabsRef.current, typeof view === "number" ? view : null, target);
     if (!r.toOpen) { setView(r.active ?? "sessions"); return; }
+    if (key) opening.current.add(key);
     try {
       // Start at the size the terminal area will have; the view refits right after.
       const info = await api.openTab(target, 120, 32);
@@ -60,6 +75,8 @@ export default function App() {
       setError("");
     } catch (e) {
       setError(String(e));
+    } finally {
+      if (key) opening.current.delete(key);
     }
   };
 
@@ -83,7 +100,7 @@ export default function App() {
   };
 
   return (
-    <TermContext.Provider value={{ open }}>
+    <TermContext.Provider value={{ open, openSessions: tabs.filter((t) => t.alive && t.sessionId).map((t) => t.sessionId!) }}>
       <div className="app">
         <Header view={view} onView={setView} query={query} onQuery={setQuery} searchRef={searchRef}
           tabs={tabs} onCloseTab={close} onNewSession={() => setNewOpen(true)} />
