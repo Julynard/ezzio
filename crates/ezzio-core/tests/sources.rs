@@ -100,3 +100,16 @@ fn command_timeout_kills_slow_child() {
     let out = output_with_timeout(fast, Duration::from_secs(2)).unwrap();
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "hi");
 }
+
+#[test]
+fn subagent_files_are_not_sessions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let project = tmp.path().join("projects").join("-home-dev-shop");
+    let sub = project.join("abc").join("subagents");
+    fs::create_dir_all(&sub).unwrap();
+    fs::write(project.join("abc.jsonl"), "{}\n").unwrap();
+    fs::write(sub.join("agent-x.jsonl"), "{}\n").unwrap();
+    fs::write(sub.join("agent-x.meta.json"), "{}").unwrap();
+    let dir = ConfigDir { path: tmp.path().to_path_buf(), label: "test".into() };
+    assert_eq!(list_session_files(&dir), vec![project.join("abc.jsonl")]);
+}

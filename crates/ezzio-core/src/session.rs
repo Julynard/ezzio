@@ -53,6 +53,9 @@ pub struct SessionSummary {
     pub last_activity: Option<DateTime<Utc>>,
     pub prompts: u32,
     pub last_stop_reason: Option<String>,
+    /// The last main-chain message is one Claude still has to answer: a
+    /// prompt, a tool result, or a reply cut at a tool call or mid-stream.
+    pub waiting_on_claude: bool,
     pub usage: UsageTotals,
     pub subagent_usage: UsageTotals,
 }
@@ -70,6 +73,7 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
     let mut last_activity: Option<DateTime<Utc>> = None;
     let mut prompts = 0u32;
     let mut last_stop_reason: Option<String> = None;
+    let mut waiting_on_claude = false;
     let mut saw_message = false;
     // message id -> (usage of its last row, is sidechain)
     let mut usage_by_id: HashMap<String, (UsageTotals, bool)> = HashMap::new();
@@ -107,6 +111,10 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                 let sidechain = rec.get("isSidechain").and_then(Value::as_bool).unwrap_or(false);
                 let message = rec.get("message");
                 if kind == "user" {
+                    let meta = rec.get("isMeta").and_then(Value::as_bool).unwrap_or(false);
+                    if !sidechain && !meta && message.is_some_and(awaits_reply) {
+                        waiting_on_claude = true;
+                    }
                     if !sidechain {
                         if let Some(text) = message.and_then(prompt_text) {
                             prompts += 1;
@@ -121,6 +129,8 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                             .get("stop_reason")
                             .and_then(Value::as_str)
                             .map(str::to_string);
+                        waiting_on_claude =
+                            matches!(last_stop_reason.as_deref(), None | Some("tool_use"));
                     }
                     if let (Some(id), Some(usage)) =
                         (msg.get("id").and_then(Value::as_str), msg.get("usage"))
@@ -168,6 +178,7 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
         last_activity,
         prompts,
         last_stop_reason,
+        waiting_on_claude,
         usage,
         subagent_usage,
     })
@@ -181,6 +192,41 @@ fn timestamp(rec: &Value) -> Option<DateTime<Utc>> {
 }
 
 /// The text of a user prompt, or None for tool results and other non-prompt content.
+/// A user line Claude will answer: a tool result or a typed prompt. Local
+/// slash commands (`/login`, `/usage`) and their output get no reply.
+fn awaits_reply(message: &Value) -> bool {
+    if let Some(Value::Array(blocks)) = message.get("content") {
+        if blocks.iter().any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result")) {
+            return true;
+        }
+    }
+    match prompt_text(message) {
+        Some(t) => {
+            let t = t.trim_start();
+            !(t.starts_with("<command-name>") || t.starts_with("<local-command"))
+        }
+        None => false,
+    }
+}
+
+/// Running: Claude still owes a reply and the file changed recently. A session
+/// killed mid-turn stops counting as running after this window.
+pub const RUNNING_WINDOW_MINUTES: i64 = 10;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionStatus {
+    Running,
+    Done,
+}
+
+pub fn session_status(waiting: bool, last_activity: Option<DateTime<Utc>>, now: DateTime<Utc>) -> SessionStatus {
+    match last_activity {
+        Some(t) if waiting && now - t < chrono::Duration::minutes(RUNNING_WINDOW_MINUTES) => SessionStatus::Running,
+        _ => SessionStatus::Done,
+    }
+}
+
 pub(crate) fn prompt_text(message: &Value) -> Option<String> {
     match message.get("content")? {
         Value::String(s) => Some(s.clone()),

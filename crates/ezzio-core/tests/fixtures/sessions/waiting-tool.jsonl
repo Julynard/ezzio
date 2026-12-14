@@ -1,0 +1,2 @@
+{"type": "user", "isSidechain": false, "sessionId": "s", "cwd": "/home/dev/shop-app", "timestamp": "2026-12-01T10:00:01Z", "message": {"role": "user", "content": "run the tests"}}
+{"type": "assistant", "isSidechain": false, "sessionId": "s", "cwd": "/home/dev/shop-app", "timestamp": "2026-12-01T10:00:02Z", "message": {"id": "m1", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "npm test"}}]}}

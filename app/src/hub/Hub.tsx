@@ -13,7 +13,7 @@ function toHubRow(s: SessionRow): HubRow {
     project: s.project,
     lastActivity: s.last_activity,
     orgIds: s.org_ids,
-    status: s.unread_n ? "unread" : "done",
+    status: s.running ? "running" : s.unread_n ? "unread" : "done",
     unreadN: s.unread_n,
     pinned: false,
     archived: false,

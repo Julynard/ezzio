@@ -77,3 +77,43 @@ fn multibyte_cut_last_line_is_skipped() {
     assert_eq!(s.prompts, 1);
     assert_eq!(s.title, "première question");
 }
+
+#[test]
+fn waiting_after_tool_use() {
+    assert!(parse_session(&fixture("waiting-tool.jsonl")).unwrap().waiting_on_claude);
+}
+
+#[test]
+fn waiting_after_new_prompt() {
+    assert!(parse_session(&fixture("waiting-prompt.jsonl")).unwrap().waiting_on_claude);
+}
+
+#[test]
+fn not_waiting_after_end_turn() {
+    assert!(!parse_session(&fixture("tool-results.jsonl")).unwrap().waiting_on_claude);
+}
+
+#[test]
+fn sidechain_lines_do_not_change_waiting() {
+    assert!(!parse_session(&fixture("waiting-sidechain.jsonl")).unwrap().waiting_on_claude);
+}
+
+mod status {
+    use chrono::{Duration, TimeZone, Utc};
+    use ezzio_core::session::{session_status, SessionStatus};
+
+    #[test]
+    fn status_running_when_recent_and_waiting() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+        let last = Some(now - Duration::minutes(3));
+        assert_eq!(session_status(true, last, now), SessionStatus::Running);
+        assert_eq!(session_status(false, last, now), SessionStatus::Done);
+    }
+
+    #[test]
+    fn status_done_when_stale() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+        assert_eq!(session_status(true, Some(now - Duration::minutes(30)), now), SessionStatus::Done);
+        assert_eq!(session_status(true, None, now), SessionStatus::Done);
+    }
+}

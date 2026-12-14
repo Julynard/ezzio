@@ -16,7 +16,7 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 
 use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
-use ezzio_core::session::parse_session;
+use ezzio_core::session::{parse_session, session_status, SessionStatus};
 use ezzio_core::sources::list_session_files;
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
 
@@ -33,6 +33,7 @@ struct SessionRow {
     last_activity: Option<DateTime<Utc>>,
     org_ids: Vec<String>,
     prompts: u32,
+    running: bool,
     unread_n: Option<u32>,
 }
 
@@ -94,6 +95,8 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
                 last_activity: summary.last_activity,
                 org_ids: summary.org_ids,
                 prompts: summary.prompts,
+                running: session_status(summary.waiting_on_claude, summary.last_activity, Utc::now())
+                    == SessionStatus::Running,
             });
         }
     }
