@@ -10,6 +10,7 @@ use chrono::{DateTime, Utc};
 
 use crate::archive::archive_copy;
 use crate::error::CoreError;
+use crate::history::read_history;
 use crate::index::{FileStamp, Index, IndexedSession};
 use crate::session::parse_session;
 use crate::sources::{list_session_files, ConfigDir};
@@ -18,6 +19,8 @@ use crate::sources::{list_session_files, ConfigDir};
 pub struct ScanReport {
     pub parsed: u32,
     pub missing: u32,
+    /// `history.jsonl` changed and was read again.
+    pub history_read: bool,
 }
 
 pub fn stamp(path: &Path) -> Option<FileStamp> {
@@ -77,5 +80,18 @@ pub fn scan_dir_with(
         on_parsed();
     }
     report.missing = index.mark_missing(&live, &dir_text)?;
+    report.history_read = scan_history(index, dir, &dir_text)?;
     Ok(report)
+}
+
+fn scan_history(index: &Index, dir: &ConfigDir, dir_text: &str) -> Result<bool, CoreError> {
+    let path = dir.path.join("history.jsonl");
+    let path_text = path.to_string_lossy().into_owned();
+    let Some(st) = stamp(&path) else { return Ok(false) };
+    if index.file_stamp(&path_text)?.as_ref() == Some(&st) {
+        return Ok(false);
+    }
+    index.replace_history(dir_text, &read_history(&path)?)?;
+    index.set_file_stamp(&path_text, &st)?;
+    Ok(true)
 }

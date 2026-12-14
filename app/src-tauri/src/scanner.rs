@@ -48,7 +48,7 @@ fn scan_once<R: Runtime>(app: &AppHandle<R>, index: &Index, archive_root: &PathB
             }
         };
         match scan_dir_with(index, archive_root, dir, Utc::now(), &mut on_parsed) {
-            Ok(report) if report.missing > 0 => pending = true,
+            Ok(report) if report.missing > 0 || report.history_read => pending = true,
             Ok(_) => {}
             Err(_) => ok = false,
         }

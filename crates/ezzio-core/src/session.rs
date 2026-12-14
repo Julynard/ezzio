@@ -159,7 +159,7 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
 
     let (title, title_is_ai) = match (ai_title, first_prompt) {
         (Some(t), _) => (t, true),
-        (None, Some(p)) => (truncate(&p), false),
+        (None, Some(p)) => (short_title(&p), false),
         (None, None) => (UNTITLED.to_string(), false),
     };
 
@@ -239,7 +239,8 @@ pub(crate) fn prompt_text(message: &Value) -> Option<String> {
     }
 }
 
-fn truncate(text: &str) -> String {
+/// A title made from a prompt: whitespace collapsed, cut to 60 characters.
+pub fn short_title(text: &str) -> String {
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.chars().count() <= TITLE_MAX_CHARS {
         return collapsed;

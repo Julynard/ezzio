@@ -9,6 +9,8 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::Serialize;
 
 use crate::error::CoreError;
+use crate::history::HistoryPrompt;
+use crate::session::short_title;
 
 /// A file is re-indexed at most this often, so a busy running session isn't
 /// re-parsed on every poll.
@@ -66,6 +68,19 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_id ON sessions(id);
 CREATE INDEX IF NOT EXISTS sessions_dir ON sessions(config_dir);
+CREATE TABLE IF NOT EXISTS history_prompts (
+    config_dir TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    project TEXT NOT NULL,
+    text TEXT NOT NULL,
+    at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS history_session ON history_prompts(session_id);
+CREATE TABLE IF NOT EXISTS file_stamps (
+    path TEXT PRIMARY KEY,
+    mtime_ms INTEGER NOT NULL,
+    size INTEGER NOT NULL
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
     session_id UNINDEXED, kind UNINDEXED, text, tokenize = 'trigram'
 );
@@ -200,5 +215,93 @@ impl Index {
         let mut out: Vec<IndexedSession> = all.into_iter().filter(|s| seen.insert(s.id.clone())).collect();
         out.sort_by(|a, b| b.last_activity.cmp(&a.last_activity));
         Ok(out)
+    }
+
+    /// Replaces every history prompt read from one config dir.
+    pub fn replace_history(&self, config_dir: &str, prompts: &[HistoryPrompt]) -> Result<(), CoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM history_prompts WHERE config_dir = ?1", params![config_dir])?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO history_prompts (config_dir, session_id, project, text, at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?;
+            for p in prompts {
+                stmt.execute(params![config_dir, p.session_id, p.project, p.text, time_text(&Some(p.at))])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Sessions known only from history: their transcript is gone and Ezzio
+    /// has no copy. The title is the first prompt, cut like a session title.
+    pub fn prompts_only(&self) -> Result<Vec<IndexedSession>, CoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT session_id, min(config_dir), min(project), count(DISTINCT at || text), min(at), max(at),
+                    (SELECT text FROM history_prompts h2 WHERE h2.session_id = h.session_id ORDER BY at LIMIT 1)
+             FROM history_prompts h
+             WHERE session_id NOT IN (SELECT id FROM sessions)
+             GROUP BY session_id
+             ORDER BY max(at) DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let cwd: String = r.get(2)?;
+            let first: String = r.get(6)?;
+            Ok(IndexedSession {
+                id: r.get(0)?,
+                config_dir: r.get(1)?,
+                path: String::new(),
+                archive_path: None,
+                from_archive: false,
+                project: cwd.clone(),
+                cwd: Some(cwd).filter(|c| !c.is_empty()),
+                title: short_title(&first),
+                title_is_ai: false,
+                org_ids: Vec::new(),
+                started_at: parse_time(r.get(4)?),
+                last_activity: parse_time(r.get(5)?),
+                prompts: r.get(3)?,
+                waiting_on_claude: false,
+                stamp: FileStamp { mtime_ms: 0, size: 0 },
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The history prompts of one session, oldest first.
+    pub fn history_prompts(&self, session_id: &str) -> Result<Vec<HistoryPrompt>, CoreError> {
+        let mut stmt = self.conn.prepare(
+            // A shared projects/ folder means two config dirs can log the same prompt.
+            "SELECT session_id, min(project), text, at FROM history_prompts WHERE session_id = ?1
+             GROUP BY at, text ORDER BY at",
+        )?;
+        let rows = stmt.query_map(params![session_id], |r| {
+            Ok(HistoryPrompt {
+                session_id: r.get(0)?,
+                project: r.get(1)?,
+                text: r.get(2)?,
+                at: parse_time(r.get(3)?).unwrap_or_default(),
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Stamp of a non-session file (such as `history.jsonl`) when last read.
+    pub fn file_stamp(&self, path: &str) -> Result<Option<FileStamp>, CoreError> {
+        Ok(self
+            .conn
+            .query_row("SELECT mtime_ms, size FROM file_stamps WHERE path = ?1", params![path], |r| {
+                Ok(FileStamp { mtime_ms: r.get(0)?, size: r.get::<_, i64>(1)? as u64 })
+            })
+            .optional()?)
+    }
+
+    pub fn set_file_stamp(&self, path: &str, stamp: &FileStamp) -> Result<(), CoreError> {
+        self.conn.execute(
+            "INSERT INTO file_stamps (path, mtime_ms, size) VALUES (?1, ?2, ?3)
+             ON CONFLICT(path) DO UPDATE SET mtime_ms = excluded.mtime_ms, size = excluded.size",
+            params![path, stamp.mtime_ms, stamp.size as i64],
+        )?;
+        Ok(())
     }
 }

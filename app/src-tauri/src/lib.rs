@@ -18,7 +18,8 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 
 use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
 use ezzio_core::session::{session_status, SessionStatus};
-use ezzio_core::index::Index;
+use ezzio_core::history::HistoryPrompt;
+use ezzio_core::index::{Index, IndexedSession};
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
 
 use state::AppState;
@@ -34,6 +35,8 @@ struct SessionRow {
     prompts: u32,
     running: bool,
     from_archive: bool,
+    /// Known only from history.jsonl: Claude Code deleted the transcript.
+    gone: bool,
     unread_n: Option<u32>,
 }
 
@@ -63,24 +66,38 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
         .into_iter()
         .map(|n| (n.entry.session_id, n.n))
         .collect();
-    let sessions = state.index.lock().map_err(|e| e.to_string())?.list().map_err(|e| e.to_string())?;
+    let index = state.index.lock().map_err(|e| e.to_string())?;
+    let sessions = index.list().map_err(|e| e.to_string())?;
+    let gone = index.prompts_only().map_err(|e| e.to_string())?;
+    drop(index);
     let now = Utc::now();
-    Ok(sessions
-        .into_iter()
-        .map(|s| SessionRow {
-            unread_n: unread.get(&s.id).copied(),
-            project: project_name(s.cwd.as_deref(), &s.project),
-            running: !s.from_archive
-                && session_status(s.waiting_on_claude, s.last_activity, now) == SessionStatus::Running,
-            from_archive: s.from_archive,
-            prompts: s.prompts,
-            id: s.id,
-            title: s.title,
-            cwd: s.cwd,
-            last_activity: s.last_activity,
-            org_ids: s.org_ids,
-        })
-        .collect())
+    let row = |s: IndexedSession, gone: bool| SessionRow {
+        unread_n: unread.get(&s.id).copied(),
+        project: project_name(s.cwd.as_deref(), &s.project),
+        running: !s.from_archive
+            && !gone
+            && session_status(s.waiting_on_claude, s.last_activity, now) == SessionStatus::Running,
+        from_archive: s.from_archive,
+        gone,
+        prompts: s.prompts,
+        id: s.id,
+        title: s.title,
+        cwd: s.cwd,
+        last_activity: s.last_activity,
+        org_ids: s.org_ids,
+    };
+    let mut rows: Vec<SessionRow> = sessions.into_iter().map(|s| row(s, false)).collect();
+    rows.extend(gone.into_iter().map(|s| row(s, true)));
+    rows.sort_by(|a, b| b.last_activity.cmp(&a.last_activity));
+    Ok(rows)
+}
+
+/// The prompts Claude Code kept in history.jsonl for one session.
+#[tauri::command(async)]
+fn session_history(app: AppHandle, id: String) -> Result<Vec<HistoryPrompt>, String> {
+    let state = app.state::<AppState>();
+    let index = state.index.lock().map_err(|e| e.to_string())?;
+    index.history_prompts(&id).map_err(|e| e.to_string())
 }
 
 /// The last folder of the session's working directory, else Claude Code's
@@ -254,6 +271,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_sessions,
             is_live,
+            session_history,
             list_unread,
             mark_read,
             mark_all_read,

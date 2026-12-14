@@ -11,8 +11,11 @@ export type SessionRow = {
   prompts: number;
   running: boolean;
   from_archive: boolean;
+  gone: boolean;
   unread_n: number | null;
 };
+
+export type HistoryPrompt = { session_id: string; project: string; text: string; at: string };
 
 export type UnreadEntry = {
   session_id: string;
@@ -36,6 +39,7 @@ export type ConnectItem = {
 
 export const api = {
   listSessions: () => invoke<SessionRow[]>("list_sessions"),
+  sessionHistory: (id: string) => invoke<HistoryPrompt[]>("session_history", { id }),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),

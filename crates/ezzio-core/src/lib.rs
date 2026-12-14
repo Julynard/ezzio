@@ -4,6 +4,7 @@ pub mod alerts;
 pub mod archive;
 pub mod error;
 pub mod events;
+pub mod history;
 pub mod hooks;
 pub mod index;
 pub mod scan;

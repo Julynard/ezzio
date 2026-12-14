@@ -97,3 +97,19 @@ fn same_session_in_two_dirs_is_one_row() {
     let copies = fs::read_dir(archive.join("-home-dev-shop-app")).unwrap().count();
     assert_eq!(copies, 1, "one archive copy for a session seen through two dirs");
 }
+
+#[test]
+fn history_read_only_when_changed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+    let dir = config_dir(&tmp.path().join("claude"), &[]);
+    fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/history/history.jsonl"),
+        dir.path.join("history.jsonl"),
+    )
+    .unwrap();
+    let archive = tmp.path().join("archive");
+    assert!(scan_dir(&index, &archive, &dir, Utc::now()).unwrap().history_read);
+    assert_eq!(index.prompts_only().unwrap().len(), 2);
+    assert!(!scan_dir(&index, &archive, &dir, Utc::now()).unwrap().history_read);
+}
