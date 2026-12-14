@@ -126,6 +126,7 @@ fn scan_history(index: &Index, dir: &ConfigDir, dir_text: &str) -> Result<bool, 
 pub fn scan_statuslines(index: &Index, dir: &ConfigDir) -> Result<u32, CoreError> {
     let folder = dir.path.join("ezzio").join("statusline");
     let Ok(entries) = fs::read_dir(&folder) else { return Ok(0) };
+    let folder_org = crate::accounts::login_identity(dir).map(|i| i.org);
     let mut recorded = 0;
     for e in entries.flatten() {
         let path = e.path();
@@ -139,7 +140,13 @@ pub fn scan_statuslines(index: &Index, dir: &ConfigDir) -> Result<u32, CoreError
         }
         let at = chrono::DateTime::from_timestamp_millis(st.mtime_ms).unwrap_or_else(chrono::Utc::now);
         let Some(snap) = crate::usage::read_snapshot(&path, at) else { continue };
-        let Some(org) = index.get(&snap.session_id)?.and_then(|s| s.org_ids.first().cloned()) else { continue };
+        // Wait until the session is indexed, as before.
+        let Some(session) = index.get(&snap.session_id)? else { continue };
+        // The plan numbers in a status line belong to the folder's current
+        // login, not to the org the session started under (a folder can sign
+        // in to another account mid-session). The session's org is only the
+        // fallback for a folder that isn't signed in.
+        let Some(org) = folder_org.clone().or_else(|| session.org_ids.first().cloned()) else { continue };
         index.record_sample(&org, &snap)?;
         index.set_file_stamp(&path_text, &st)?;
         recorded += 1;

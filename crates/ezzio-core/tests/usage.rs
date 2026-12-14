@@ -219,6 +219,50 @@ fn scan_reads_changed_status_lines_once() {
 }
 
 #[test]
+fn status_lines_go_to_the_folder_login_not_the_session_owner() {
+    use ezzio_core::index::{FileStamp, IndexedSession};
+    use ezzio_core::scan::scan_statuslines;
+    use ezzio_core::sources::ConfigDir;
+    let tmp = tempfile::tempdir().unwrap();
+    let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+    let dir = ConfigDir { path: tmp.path().join("claude"), label: "t".into() };
+    let sl = dir.path.join("ezzio/statusline");
+    std::fs::create_dir_all(&sl).unwrap();
+    std::fs::copy(fixture("full.json"), sl.join("s-full.json")).unwrap();
+    // The session began under org-old; the folder has since signed in to
+    // org-now. The status line's plan numbers are the folder's login.
+    std::fs::write(dir.path.join(".claude.json"), r#"{"oauthAccount":{"organizationUuid":"org-now"}}"#).unwrap();
+    index
+        .upsert_session(
+            &IndexedSession {
+                id: "s-full".into(),
+                config_dir: dir.path.to_string_lossy().into_owned(),
+                path: "/p/s-full.jsonl".into(),
+                archive_path: None,
+                from_archive: false,
+                project: "p".into(),
+                cwd: None,
+                title: "t".into(),
+                title_is_ai: false,
+                org_ids: vec!["org-old".into()],
+                started_at: None,
+                last_activity: None,
+                prompts: 1,
+                waiting_on_claude: false,
+                background: vec![],
+                current_skill: None,
+                skills_used: vec![],
+                stamp: FileStamp { mtime_ms: 1, size: 1 },
+            },
+            Utc::now(),
+        )
+        .unwrap();
+    assert_eq!(scan_statuslines(&index, &dir).unwrap(), 1);
+    let orgs: Vec<String> = index.account_usage(Utc::now()).unwrap().into_iter().map(|u| u.org).collect();
+    assert_eq!(orgs, vec!["org-now".to_string()]);
+}
+
+#[test]
 fn week_points_gained_since_a_time() {
     let (_tmp, index) = open();
     let r = t0() + Duration::hours(5);
