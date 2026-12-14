@@ -82,16 +82,52 @@ fn minutes_left_from_recent_pace() {
     let far = t0() + Duration::hours(4);
     index.record_sample("org-a", &snap("s1", "/p", t0(), 40, far)).unwrap();
     index.record_sample("org-a", &snap("s1", "/p", t0() + Duration::minutes(30), 50, far)).unwrap();
-    // 10 points per 30 min, 50 left → 150 min.
+    // 10 points per 30 min, 50 left → 150 min, before the reset in 210 min.
     let u = index.account_usage(t0() + Duration::minutes(30)).unwrap();
     assert_eq!(u[0].minutes_left, Some(150));
+    assert!(!u[0].resets_first);
+}
 
-    let (_tmp2, index) = open();
+#[test]
+fn pace_that_resets_first_says_so_instead_of_a_number() {
+    let (_tmp, index) = open();
     let soon = t0() + Duration::minutes(30) + Duration::hours(2);
     index.record_sample("org-a", &snap("s1", "/p", t0(), 40, soon)).unwrap();
     index.record_sample("org-a", &snap("s1", "/p", t0() + Duration::minutes(30), 50, soon)).unwrap();
-    // The window resets in 120 min, before the limit would be reached.
-    assert_eq!(index.account_usage(t0() + Duration::minutes(30)).unwrap()[0].minutes_left, Some(120));
+    // 150 min to the limit, but the window resets in 120: no countdown.
+    let u = index.account_usage(t0() + Duration::minutes(30)).unwrap();
+    assert_eq!(u[0].minutes_left, None);
+    assert!(u[0].resets_first);
+}
+
+#[test]
+fn pace_needs_ten_minutes_and_two_points() {
+    let (_tmp, index) = open();
+    let far = t0() + Duration::hours(4);
+    index.record_sample("org-a", &snap("s1", "/p", t0(), 40, far)).unwrap();
+    index.record_sample("org-a", &snap("s1", "/p", t0() + Duration::seconds(10), 41, far)).unwrap();
+    assert_eq!(index.account_usage(t0() + Duration::seconds(10)).unwrap()[0].minutes_left, None);
+}
+
+#[test]
+fn stale_pace_is_not_shown() {
+    let (_tmp, index) = open();
+    let far = t0() + Duration::hours(4);
+    index.record_sample("org-a", &snap("s1", "/p", t0(), 40, far)).unwrap();
+    index.record_sample("org-a", &snap("s1", "/p", t0() + Duration::minutes(30), 50, far)).unwrap();
+    // Nothing new for 2 hours: the old pace says nothing about now.
+    assert_eq!(index.account_usage(t0() + Duration::minutes(150)).unwrap()[0].minutes_left, None);
+}
+
+#[test]
+fn window_past_its_reset_shows_as_reset() {
+    let (_tmp, index) = open();
+    let reset = t0() + Duration::hours(1);
+    index.record_sample("org-a", &snap("s1", "/p", t0(), 40, reset)).unwrap();
+    index.record_sample("org-a", &snap("s1", "/p", t0() + Duration::minutes(30), 60, reset)).unwrap();
+    let u = index.account_usage(t0() + Duration::hours(4)).unwrap();
+    assert_eq!(u[0].five_hour.as_ref().map(|w| w.pct), Some(0));
+    assert_eq!(u[0].minutes_left, None);
 }
 
 #[test]
@@ -111,13 +147,32 @@ fn share_ignores_samples_from_an_earlier_window() {
 fn project_range_needs_three_sessions() {
     let (_tmp, index) = open();
     let r = t0() + Duration::hours(5);
+    // One session after another in the same window.
+    let mut level = 10u8;
     for (i, used) in [2u8, 6, 10, 20].iter().enumerate() {
         let s = format!("s{i}");
-        index.record_sample("org-a", &snap(&s, "/home/dev/shop", t0(), 10, r)).unwrap();
-        index.record_sample("org-a", &snap(&s, "/home/dev/shop", t0() + Duration::minutes(20), 10 + used, r)).unwrap();
+        let start = t0() + Duration::minutes(30 * i as i64);
+        index.record_sample("org-a", &snap(&s, "/home/dev/shop", start, level, r)).unwrap();
+        level += used;
+        index.record_sample("org-a", &snap(&s, "/home/dev/shop", start + Duration::minutes(20), level, r)).unwrap();
     }
     assert_eq!(index.project_range("/home/dev/shop").unwrap(), Some((6, 10)));
     assert_eq!(index.project_range("/home/dev/other").unwrap(), None);
+}
+
+#[test]
+fn context_changes_update_the_status_bar_without_new_usage_rows() {
+    let (tmp, index) = open();
+    let r = t0() + Duration::hours(3);
+    let mut s = snap("s1", "/p", t0(), 40, r);
+    index.record_sample("org-a", &s).unwrap();
+    s.context_pct = Some(55);
+    s.at = t0() + Duration::minutes(1);
+    index.record_sample("org-a", &s).unwrap();
+    let conn = rusqlite::Connection::open(tmp.path().join("ezzio.db")).unwrap();
+    let n: i64 = conn.query_row("SELECT count(*) FROM usage_samples", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1);
+    assert_eq!(index.latest_snapshot("s1").unwrap().unwrap().context_pct, Some(55));
 }
 
 #[test]
@@ -177,4 +232,17 @@ fn week_points_gained_since_a_time() {
     // Since t0: from the last value before it (30) to now (34).
     assert_eq!(index.week_gain_since("org-a", t0()).unwrap(), Some(4));
     assert_eq!(index.week_gain_since("org-b", t0()).unwrap(), None);
+}
+
+#[test]
+fn parallel_sessions_get_only_their_own_rise() {
+    let (_tmp, index) = open();
+    let r = t0() + Duration::hours(5);
+    // B samples at the start and the end, idle; A does the work in between.
+    index.record_sample("org-a", &snap("B", "/p", t0(), 10, r)).unwrap();
+    index.record_sample("org-a", &snap("A", "/p", t0() + Duration::minutes(10), 20, r)).unwrap();
+    index.record_sample("org-a", &snap("A", "/p", t0() + Duration::minutes(20), 40, r)).unwrap();
+    index.record_sample("org-a", &snap("B", "/p", t0() + Duration::minutes(30), 40, r)).unwrap();
+    assert_eq!(index.session_share("A").unwrap(), Some(30));
+    assert_eq!(index.session_share("B").unwrap(), Some(0));
 }

@@ -71,6 +71,15 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
 }
 
 pub const POPOVER: &str = "tray";
+
+/// When the popover last hid itself (ms since the epoch). Clicking the tray
+/// icon first takes focus from the popover (which hides it), then delivers the
+/// click; a click right after that hide must not open it again.
+static LAST_HIDE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
 const POPOVER_W: f64 = 360.0;
 const POPOVER_H: f64 = 480.0;
 
@@ -89,6 +98,7 @@ pub fn create_popover<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let handle = w.clone();
     w.on_window_event(move |e| {
         if let tauri::WindowEvent::Focused(false) = e {
+            LAST_HIDE_MS.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
             let _ = handle.hide();
         }
     });
@@ -100,6 +110,9 @@ fn toggle_popover<R: Runtime>(app: &AppHandle<R>, rect: tauri::Rect) {
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
         return;
+    }
+    if now_ms().saturating_sub(LAST_HIDE_MS.load(std::sync::atomic::Ordering::SeqCst)) < 300 {
+        return; // this click is what just closed it
     }
     // Above the icon (taskbar at the bottom), centred on it, kept on screen.
     let scale = w.scale_factor().unwrap_or(1.0);

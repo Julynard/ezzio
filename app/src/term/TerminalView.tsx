@@ -23,7 +23,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
   const [scope, setScope] = useState<Scope>("terminal");
   const [q, setQ] = useState("");
   const [usage, setUsage] = useState(false);
-  const status = useLive(() => api.tabStatus(tab.id), [tab.id, tab.sessionId]);
+  const status = useLive(() => api.tabStatus(tab.id), [tab.id, tab.sessionId], visible);
   const banner = skillBanner(status?.skill ?? null);
 
   useEffect(() => {
@@ -131,7 +131,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
       )}
       <div className="termrow">
         <div className="termbox" ref={box} style={{ display: view === "terminal" ? "block" : "none" }} />
-        {usage && view === "terminal" && <UsagePanel status={status} onClose={() => setUsage(false)} />}
+        {usage && view === "terminal" && <UsagePanel status={status} visible={visible} onClose={() => setUsage(false)} />}
       </div>
       {view === "terminal" && <QuickCommands tabId={tab.id} alive={tab.alive} onAll={() => setPalette(true)} onTyped={(c) => { if (c === "/usage") setUsage(true); }} />}
       {palette && (

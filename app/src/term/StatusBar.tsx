@@ -12,6 +12,7 @@ export function StatusBar({ s }: { s: TabStatus | null }) {
   if (s.five_hour || s.seven_day) {
     let limits = `5h ${s.five_hour ? `${s.five_hour.pct}%` : "?"} · 7d ${s.seven_day ? `${s.seven_day.pct}%` : "?"}`;
     if (s.minutes_left !== null) limits += ` · ~${minutesText(s.minutes_left)} left at this pace`;
+    else if (s.resets_first) limits += " · resets before the limit at this pace";
     parts.push(limits);
   }
   if (s.skill) parts.push(`skill: ${s.skill[0]}`);

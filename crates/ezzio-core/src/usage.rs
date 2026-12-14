@@ -27,11 +27,28 @@ CREATE TABLE IF NOT EXISTS usage_samples (
     week_reset TEXT
 );
 CREATE INDEX IF NOT EXISTS usage_by_org ON usage_samples(org, at);
+CREATE INDEX IF NOT EXISTS usage_by_window ON usage_samples(org, five_reset, at);
+CREATE TABLE IF NOT EXISTS session_status (
+    session_id TEXT PRIMARY KEY,
+    org TEXT NOT NULL,
+    cwd TEXT,
+    model TEXT,
+    at TEXT NOT NULL,
+    context_pct INTEGER,
+    five_pct INTEGER,
+    five_reset TEXT,
+    week_pct INTEGER,
+    week_reset TEXT
+);
 CREATE INDEX IF NOT EXISTS usage_by_session ON usage_samples(session_id, at);
 ";
 
-/// The slope of the last hour of the 5-hour window gives "time left at this pace".
+/// The slope of the last hour of the 5-hour window gives "time left at this
+/// pace", once it spans at least PACE_MIN_MINUTES and PACE_MIN_RISE points
+/// (whole-number percentages make short spans meaningless).
 const PACE_MINUTES: i64 = 60;
+const PACE_MIN_MINUTES: f64 = 10.0;
+const PACE_MIN_RISE: f64 = 2.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Window {
@@ -57,8 +74,11 @@ pub struct AccountUsage {
     pub five_hour: Option<Window>,
     pub seven_day: Option<Window>,
     pub as_of: DateTime<Utc>,
-    /// Minutes until the 5-hour limit at the recent pace, capped by the reset.
+    /// Minutes until the 5-hour limit at the recent pace, when that comes
+    /// before the window resets.
     pub minutes_left: Option<u32>,
+    /// At the recent pace the window resets before the limit is reached.
+    pub resets_first: bool,
 }
 
 fn pct(v: Option<&Value>) -> Option<u8> {
@@ -97,50 +117,68 @@ fn parse(s: Option<String>) -> Option<DateTime<Utc>> {
 }
 
 struct Row {
+    session_id: String,
     at: DateTime<Utc>,
     five: Option<Window>,
     week: Option<Window>,
 }
 
+const COLS: &str = "session_id, at, five_pct, five_reset, week_pct, week_reset";
+
 fn rows(stmt: &mut rusqlite::Statement, p: &[&dyn rusqlite::ToSql]) -> Result<Vec<Row>, CoreError> {
     let out = stmt.query_map(p, |r| {
         let w = |pc: Option<u8>, reset: Option<String>| pc.map(|pct| Window { pct, resets_at: parse(reset) });
         Ok(Row {
-            at: parse(r.get(0)?).unwrap_or_default(),
-            five: w(r.get(1)?, r.get(2)?),
-            week: w(r.get(3)?, r.get(4)?),
+            session_id: r.get(0)?,
+            at: parse(r.get(1)?).unwrap_or_default(),
+            five: w(r.get(2)?, r.get(3)?),
+            week: w(r.get(4)?, r.get(5)?),
         })
     })?;
     Ok(out.collect::<Result<_, _>>()?)
 }
 
-/// Points of the 5-hour window used across samples of one window (the one of
-/// the latest sample).
-fn share_of(samples: &[Row]) -> Option<u8> {
-    let current = samples.iter().filter_map(|r| r.five.as_ref()).last()?.resets_at;
-    let pcts: Vec<u8> = samples.iter().filter_map(|r| r.five.as_ref()).filter(|w| w.resets_at == current).map(|w| w.pct).collect();
-    Some(pcts.iter().max()? - pcts.iter().min()?)
+/// A window whose reset time has passed is empty again.
+fn current(w: Option<Window>, now: DateTime<Utc>) -> Option<Window> {
+    w.map(|w| match w.resets_at {
+        Some(r) if r <= now => Window { pct: 0, resets_at: None },
+        _ => w,
+    })
 }
 
 impl Index {
-    /// Stores a status line sample for an account, unless nothing changed
-    /// since that session's previous sample.
+    /// Stores a status line: its model and context always (for the status
+    /// bar), and a usage sample only when the limits moved.
     pub fn record_sample(&self, org: &str, s: &Snapshot) -> Result<(), CoreError> {
-        let key = |w: &Option<Window>| w.as_ref().map(|w| (w.pct, ts(&w.resets_at)));
-        let prev: Option<(Option<u8>, Option<u8>, Option<String>, Option<u8>, Option<String>)> = self
+        let five = s.five_hour.as_ref();
+        let week = s.seven_day.as_ref();
+        self.conn.execute(
+            "INSERT INTO session_status (session_id, org, cwd, model, at, context_pct, five_pct, five_reset, week_pct, week_reset)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(session_id) DO UPDATE SET org = excluded.org, cwd = excluded.cwd, model = excluded.model,
+                at = excluded.at, context_pct = excluded.context_pct, five_pct = excluded.five_pct,
+                five_reset = excluded.five_reset, week_pct = excluded.week_pct, week_reset = excluded.week_reset",
+            params![
+                s.session_id, org, s.cwd, s.model, ts(&Some(s.at)), s.context_pct,
+                five.map(|w| w.pct), five.and_then(|w| ts(&w.resets_at)),
+                week.map(|w| w.pct), week.and_then(|w| ts(&w.resets_at)),
+            ],
+        )?;
+        if five.is_none() && week.is_none() {
+            return Ok(());
+        }
+        let key = |w: Option<&Window>| w.map(|w| (w.pct, ts(&w.resets_at)));
+        let prev: Option<(Option<u8>, Option<String>, Option<u8>, Option<String>)> = self
             .conn
             .query_row(
-                "SELECT context_pct, five_pct, five_reset, week_pct, week_reset FROM usage_samples
+                "SELECT five_pct, five_reset, week_pct, week_reset FROM usage_samples
                  WHERE session_id = ?1 ORDER BY at DESC LIMIT 1",
                 params![s.session_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
-        if let Some((ctx, fp, fr, wp, wr)) = prev {
-            let same = ctx == s.context_pct
-                && key(&s.five_hour) == fp.map(|p| (p, fr.clone()))
-                && key(&s.seven_day) == wp.map(|p| (p, wr.clone()));
-            if same {
+        if let Some((fp, fr, wp, wr)) = prev {
+            if key(five) == fp.map(|p| (p, fr)) && key(week) == wp.map(|p| (p, wr)) {
                 return Ok(());
             }
         }
@@ -148,16 +186,9 @@ impl Index {
             "INSERT INTO usage_samples (org, session_id, cwd, model, at, context_pct, five_pct, five_reset, week_pct, week_reset)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
-                org,
-                s.session_id,
-                s.cwd,
-                s.model,
-                ts(&Some(s.at)),
-                s.context_pct,
-                s.five_hour.as_ref().map(|w| w.pct),
-                s.five_hour.as_ref().and_then(|w| ts(&w.resets_at)),
-                s.seven_day.as_ref().map(|w| w.pct),
-                s.seven_day.as_ref().and_then(|w| ts(&w.resets_at)),
+                org, s.session_id, s.cwd, s.model, ts(&Some(s.at)), s.context_pct,
+                five.map(|w| w.pct), five.and_then(|w| ts(&w.resets_at)),
+                week.map(|w| w.pct), week.and_then(|w| ts(&w.resets_at)),
             ],
         )?;
         Ok(())
@@ -169,36 +200,76 @@ impl Index {
         let orgs: Vec<String> = orgs_stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
         let mut out = Vec::new();
         for org in orgs {
-            let mut stmt = self.conn.prepare(
-                "SELECT at, five_pct, five_reset, week_pct, week_reset FROM usage_samples WHERE org = ?1 ORDER BY at",
-            )?;
-            let all = rows(&mut stmt, &[&org])?;
-            let Some(last) = all.last() else { continue };
-            let minutes_left = last.five.as_ref().and_then(|w| {
-                let since = last.at - chrono::Duration::minutes(PACE_MINUTES);
-                let first = all.iter().filter(|r| r.at >= since).filter_map(|r| r.five.as_ref().map(|f| (r.at, f))).find(|(_, f)| f.resets_at == w.resets_at)?;
-                let mins = (last.at - first.0).num_seconds() as f64 / 60.0;
-                let rise = w.pct as f64 - first.1.pct as f64;
-                if mins <= 0.0 || rise <= 0.0 {
-                    return None;
+            let mut last_stmt = self.conn.prepare(&format!("SELECT {COLS} FROM usage_samples WHERE org = ?1 ORDER BY at DESC LIMIT 1"))?;
+            let Some(last) = rows(&mut last_stmt, &[&org])?.pop() else { continue };
+            let since = ts(&Some(last.at - chrono::Duration::minutes(PACE_MINUTES)));
+            let mut recent_stmt = self.conn.prepare(&format!("SELECT {COLS} FROM usage_samples WHERE org = ?1 AND at >= ?2 ORDER BY at"))?;
+            let recent = rows(&mut recent_stmt, &[&org, &since])?;
+
+            let mut minutes_left = None;
+            let mut resets_first = false;
+            let fresh = now - last.at <= chrono::Duration::minutes(PACE_MINUTES);
+            if let Some(w) = last.five.as_ref().filter(|w| fresh && w.resets_at.is_none_or(|r| r > now)) {
+                let first = recent.iter().filter_map(|r| r.five.as_ref().map(|f| (r.at, f))).find(|(_, f)| f.resets_at == w.resets_at);
+                if let Some((t, f)) = first {
+                    let mins = (last.at - t).num_seconds() as f64 / 60.0;
+                    let rise = w.pct as f64 - f.pct as f64;
+                    if mins >= PACE_MIN_MINUTES && rise >= PACE_MIN_RISE {
+                        let to_limit = (100.0 - w.pct as f64) / (rise / mins) - (now - last.at).num_seconds() as f64 / 60.0;
+                        let to_reset = w.resets_at.map(|r| (r - now).num_seconds() as f64 / 60.0);
+                        if to_reset.is_some_and(|r| r < to_limit) {
+                            resets_first = true;
+                        } else {
+                            minutes_left = Some(to_limit.max(0.0).round() as u32);
+                        }
+                    }
                 }
-                let mut left = (100.0 - w.pct as f64) / (rise / mins);
-                if let Some(reset) = w.resets_at {
-                    left = left.min(((reset - now).num_seconds() as f64 / 60.0).max(0.0));
-                }
-                Some(left.round() as u32)
+            }
+            out.push(AccountUsage {
+                org,
+                five_hour: current(last.five.clone(), now),
+                seven_day: current(last.week.clone(), now),
+                as_of: last.at,
+                minutes_left,
+                resets_first,
             });
-            out.push(AccountUsage { org, five_hour: last.five.clone(), seven_day: last.week.clone(), as_of: last.at, minutes_left });
         }
         Ok(out)
     }
 
-    /// 5-hour points this session used (current window only), if known.
+    /// 5-hour points this session used in its latest window: the account's
+    /// samples in time order, each rise credited to the session that showed it
+    /// (parallel sessions don't count each other's work). None with fewer than
+    /// two samples.
     pub fn session_share(&self, session_id: &str) -> Result<Option<u8>, CoreError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT at, five_pct, five_reset, week_pct, week_reset FROM usage_samples WHERE session_id = ?1 ORDER BY at",
-        )?;
-        Ok(share_of(&rows(&mut stmt, &[&session_id])?))
+        let latest: Option<(String, Option<String>)> = self
+            .conn
+            .query_row(
+                "SELECT org, five_reset FROM usage_samples WHERE session_id = ?1 AND five_pct IS NOT NULL ORDER BY at DESC LIMIT 1",
+                params![session_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((org, reset)) = latest else { return Ok(None) };
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {COLS} FROM usage_samples WHERE org = ?1 AND five_reset IS ?2 AND five_pct IS NOT NULL ORDER BY at"
+        ))?;
+        let window = rows(&mut stmt, &[&org, &reset])?;
+        if window.iter().filter(|r| r.session_id == session_id).count() < 2 {
+            return Ok(None);
+        }
+        let mut prev: Option<u8> = None;
+        let mut mine: u32 = 0;
+        for r in &window {
+            let p = r.five.as_ref().map(|w| w.pct).unwrap_or(0);
+            if let Some(before) = prev {
+                if r.session_id == session_id && p > before {
+                    mine += (p - before) as u32;
+                }
+            }
+            prev = Some(p);
+        }
+        Ok(Some(mine.min(100) as u8))
     }
 
     /// "Sessions here usually use A–B%": the middle half of past session
@@ -226,7 +297,7 @@ impl Index {
             .conn
             .query_row(
                 "SELECT session_id, cwd, model, at, context_pct, five_pct, five_reset, week_pct, week_reset
-                 FROM usage_samples WHERE session_id = ?1 ORDER BY at DESC LIMIT 1",
+                 FROM session_status WHERE session_id = ?1",
                 params![session_id],
                 |r| {
                     let w = |pc: Option<u8>, reset: Option<String>| pc.map(|pct| Window { pct, resets_at: parse(reset) });
@@ -244,16 +315,29 @@ impl Index {
             .optional()?)
     }
 
-    /// Weekly-limit points gained since `since` (for "used today"): the
-    /// latest value minus the last value before `since` (or the first after).
+    /// Weekly-limit points gained since `since` (for "used today"): the latest
+    /// value minus the last value before `since`; 0 as the base when the week
+    /// reset in between.
     pub fn week_gain_since(&self, org: &str, since: DateTime<Utc>) -> Result<Option<u8>, CoreError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT at, five_pct, five_reset, week_pct, week_reset FROM usage_samples WHERE org = ?1 ORDER BY at",
-        )?;
-        let all = rows(&mut stmt, &[&org])?;
-        let weeks: Vec<(DateTime<Utc>, u8)> = all.iter().filter_map(|r| r.week.as_ref().map(|w| (r.at, w.pct))).collect();
-        let Some(&(_, last)) = weeks.last() else { return Ok(None) };
-        let base = weeks.iter().rev().find(|(t, _)| *t < since).or_else(|| weeks.iter().find(|(t, _)| *t >= since));
-        Ok(base.map(|&(_, b)| last.saturating_sub(b)))
+        let mut last_stmt = self.conn.prepare(&format!(
+            "SELECT {COLS} FROM usage_samples WHERE org = ?1 AND week_pct IS NOT NULL ORDER BY at DESC LIMIT 1"
+        ))?;
+        let Some(last) = rows(&mut last_stmt, &[&org])?.pop() else { return Ok(None) };
+        let Some(lw) = last.week else { return Ok(None) };
+        let since_text = ts(&Some(since));
+        let mut base_stmt = self.conn.prepare(&format!(
+            "SELECT {COLS} FROM usage_samples WHERE org = ?1 AND week_pct IS NOT NULL AND at < ?2 ORDER BY at DESC LIMIT 1"
+        ))?;
+        let base = match rows(&mut base_stmt, &[&org, &since_text])?.pop().and_then(|r| r.week) {
+            Some(b) if b.resets_at == lw.resets_at => b.pct,
+            Some(_) => 0,
+            None => {
+                let mut first_stmt = self.conn.prepare(&format!(
+                    "SELECT {COLS} FROM usage_samples WHERE org = ?1 AND week_pct IS NOT NULL AND at >= ?2 ORDER BY at LIMIT 1"
+                ))?;
+                rows(&mut first_stmt, &[&org, &since_text])?.pop().and_then(|r| r.week).map_or(lw.pct, |w| w.pct)
+            }
+        };
+        Ok(Some(lw.pct.saturating_sub(base)))
     }
 }

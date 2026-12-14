@@ -4,8 +4,8 @@ import { asOfText, minutesText } from "../usage/format";
 import { Bar } from "../usage/Bar";
 import { useLive } from "../usage/useLive";
 
-export function UsagePanel({ status, onClose }: { status: TabStatus | null; onClose: () => void }) {
-  const accounts = useLive(() => api.accountUsage(), []) ?? [];
+export function UsagePanel({ status, visible, onClose }: { status: TabStatus | null; visible: boolean; onClose: () => void }) {
+  const accounts = useLive(() => api.accountUsage(), [], visible) ?? [];
   const near = accounts.filter((a) => (a.five_hour?.pct ?? 0) >= 80);
   return (
     <aside className="usage" aria-label="Plan usage">
@@ -27,8 +27,9 @@ export function UsagePanel({ status, onClose }: { status: TabStatus | null; onCl
           <Bar label="Context used" pct={status.context_pct} />
           {status.share !== null && <div className="row-line"><span>This session so far</span><span className="mono">~{status.share}% of 5h</span></div>}
           {status.minutes_left !== null && (
-            <span className="meta">At this pace, the 5-hour window runs out in about {minutesText(status.minutes_left)}.</span>
+            <span className="meta">At this pace, the 5-hour limit is reached in about {minutesText(status.minutes_left)}.</span>
           )}
+          {status.resets_first && <span className="meta">At this pace, the 5-hour window resets before you reach the limit.</span>}
         </div>
       )}
       <span className="meta">Numbers come from each account's latest status line, so an account shows its last known value until one of its sessions runs again.</span>

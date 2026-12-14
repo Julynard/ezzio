@@ -13,8 +13,15 @@ import "../styles.css";
 // pinned ones, 5-hour bars per account, Open Ezzio, Mark all read.
 export function Popover() {
   const [unread, setUnread] = useState<NumberedUnread[]>([]);
-  const rows = useLive(() => api.listSessions(), []) ?? ([] as SessionRow[]);
-  const accounts = useLive(() => api.accountUsage(), []) ?? [];
+  // Only poll while the popover is showing.
+  const [shown, setShown] = useState(document.visibilityState === "visible");
+  useEffect(() => {
+    const on = () => setShown(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+  const rows = useLive(() => api.listSessions(), [], shown) ?? ([] as SessionRow[]);
+  const accounts = useLive(() => api.accountUsage(), [], shown) ?? [];
   useEffect(() => {
     api.listUnread().then(setUnread);
     const sub = onUnreadChanged(setUnread);

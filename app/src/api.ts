@@ -61,12 +61,12 @@ export type SlashCommand = { name: string; description: string; source: string }
 export type UsageWindow = { pct: number; resets_at: string | null };
 export type TabStatus = {
   folder: string | null; branch: string | null; model: string | null; context_pct: number | null;
-  five_hour: UsageWindow | null; seven_day: UsageWindow | null; minutes_left: number | null;
+  five_hour: UsageWindow | null; seven_day: UsageWindow | null; minutes_left: number | null; resets_first: boolean;
   skill: [string, string] | null; background: number; as_of: string | null; org: string | null; share: number | null;
 };
 export type AccountUsage = {
   org: string; five_hour: UsageWindow | null; seven_day: UsageWindow | null; as_of: string;
-  minutes_left: number | null; used_today: number | null;
+  minutes_left: number | null; resets_first: boolean; used_today: number | null;
 };
 export type SessionUsage = { share: number | null; range: [number, number] | null; skills_used: string[] };
 export type ConfigDirInfo = { path: string; label: string };
