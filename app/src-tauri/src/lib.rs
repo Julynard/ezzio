@@ -655,6 +655,15 @@ fn recent_commands(app: AppHandle) -> Result<Vec<String>, String> {
     with_index(&app, |i| i.recent_commands(6))
 }
 
+/// Looks for Claude Code folders again (after an account was added).
+#[tauri::command(async)]
+fn rediscover(app: AppHandle) -> Result<(), String> {
+    let dirs = discover::config_dirs();
+    *app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())? = dirs;
+    let _ = app.emit("dirs-ready", ());
+    Ok(())
+}
+
 /// From the tray popover: brings the main window forward and hides the popover.
 #[tauri::command]
 fn show_main_window(app: AppHandle) {
@@ -909,6 +918,7 @@ pub fn run() {
             session_usage,
             show_main_window,
             recent_commands,
+            rediscover,
             set_skip_permissions,
             get_subagent,
             list_unread,

@@ -1,5 +1,6 @@
 //! Core logic for Ezzio. Pure Rust, no Tauri, so it can be tested on any OS.
 
+pub mod accounts;
 pub mod alerts;
 pub mod archive;
 pub mod commands;

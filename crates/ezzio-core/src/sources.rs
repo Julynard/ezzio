@@ -79,7 +79,8 @@ pub fn find_config_dirs(roots: &[PathBuf], timeout: Duration) -> Vec<ConfigDir> 
         let tx = tx.clone();
         let root = root.clone();
         thread::spawn(move || {
-            let ok = root.join("projects").is_dir();
+            // A folder with sessions, or a fresh one Claude Code has signed in to.
+            let ok = root.join("projects").is_dir() || root.join(".claude.json").is_file();
             let _ = tx.send((i, root, ok));
         });
     }

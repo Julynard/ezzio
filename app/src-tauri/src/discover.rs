@@ -25,11 +25,13 @@ fn candidate_roots() -> Vec<PathBuf> {
         for distro in wsl_distros() {
             if let Some(home) = wsl_home(&distro) {
                 let home = home.trim().trim_start_matches('/').replace('/', "\\");
-                roots.push(PathBuf::from(format!(r"\\wsl.localhost\{distro}\{home}\.claude")));
+                // ~/.claude and every ~/.claude-* (accounts added in Ezzio or by hand).
+                let unc_home = PathBuf::from(format!(r"\\wsl.localhost\{distro}\{home}"));
+                roots.extend(ezzio_core::accounts::sibling_roots(&unc_home));
             }
         }
         if let Ok(profile) = std::env::var("USERPROFILE") {
-            roots.push(PathBuf::from(profile).join(".claude"));
+            roots.extend(ezzio_core::accounts::sibling_roots(&PathBuf::from(profile)));
         }
     }
     #[cfg(not(windows))]
