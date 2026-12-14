@@ -1,0 +1,56 @@
+import type { RefObject } from "react";
+
+export function Bell({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 256 256" aria-hidden="true">
+      <path d="M38 182a90 90 0 0 1 180 0z" fill="#E6E8EC" />
+      <rect x="116" y="74" width="24" height="26" fill="#E6E8EC" />
+      <circle cx="128" cy="58" r="28" fill="#E8964A" />
+      <rect x="18" y="194" width="220" height="30" rx="15" fill="#E6E8EC" />
+    </svg>
+  );
+}
+
+type Props = {
+  view: "sessions" | "settings";
+  onView: (v: "sessions" | "settings") => void;
+  query: string;
+  onQuery: (q: string) => void;
+  searchRef: RefObject<HTMLInputElement | null>;
+};
+
+export function Header({ view, onView, query, onQuery, searchRef }: Props) {
+  return (
+    <header className="header">
+      <span className="brand"><Bell /> Ezzio</span>
+      <nav className="tabs" aria-label="Sections">
+        <button className={view === "sessions" ? "tab on" : "tab"} onClick={() => onView("sessions")}>Sessions</button>
+      </nav>
+      <label className="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A919E" strokeWidth="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          ref={searchRef}
+          aria-label="Search sessions"
+          placeholder="Search sessions, prompts and replies"
+          value={query}
+          onChange={(e) => { onQuery(e.target.value); onView("sessions"); }}
+          onKeyDown={(e) => { if (e.key === "Escape") onQuery(""); }}
+        />
+        <span className="mono kbd">Ctrl K</span>
+      </label>
+      <button
+        className={view === "settings" ? "icon-btn on" : "icon-btn"}
+        aria-label="Settings"
+        title="Settings"
+        onClick={() => onView(view === "settings" ? "sessions" : "settings")}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9CDD4" strokeWidth="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </svg>
+      </button>
+    </header>
+  );
+}

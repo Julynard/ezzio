@@ -32,6 +32,7 @@ struct SessionRow {
     cwd: Option<String>,
     last_activity: Option<DateTime<Utc>>,
     org_ids: Vec<String>,
+    prompts: u32,
     unread_n: Option<u32>,
 }
 
@@ -92,6 +93,7 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
                 cwd: summary.cwd,
                 last_activity: summary.last_activity,
                 org_ids: summary.org_ids,
+                prompts: summary.prompts,
             });
         }
     }

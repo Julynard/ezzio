@@ -8,6 +8,7 @@ export type SessionRow = {
   cwd: string | null;
   last_activity: string | null;
   org_ids: string[];
+  prompts: number;
   unread_n: number | null;
 };
 

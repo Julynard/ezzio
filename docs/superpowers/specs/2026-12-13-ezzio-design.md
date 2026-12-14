@@ -404,8 +404,9 @@ Uninstalling or "Disconnect" in Settings restores the backed-up settings.
 7. Work in the tab as normal; paste screenshots; use quick commands.
 8. A session finishes: tray badge, notification, tab dot. Clicking opens it and
    marks it read.
-9. Closing the window hides to tray; sessions keep running. Quit asks first if
-   sessions are running.
+9. Closing the window minimizes to the taskbar (author's choice, 2026-12-14),
+   so the taskbar button keeps its unread count; sessions keep running. Quit is
+   in the tray menu and asks first if sessions are running.
 10. Near a limit: the usage panel warns; Resume as <other account> continues
     the session there.
 11. Next day: Ctrl+K finds any session or screenshot; Resume reopens it in a
