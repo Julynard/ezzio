@@ -56,6 +56,12 @@ fn scan_once<R: Runtime>(app: &AppHandle<R>, index: &Index, archive_root: &PathB
     if pending {
         let _ = app.emit("index-changed", ());
     }
+    // Tabs started as "new session" learn which session Claude Code created.
+    if let Ok(sessions) = index.list() {
+        if app.state::<AppState>().ptys.adopt(&sessions) {
+            let _ = app.emit("tabs-changed", ());
+        }
+    }
     ok
 }
 

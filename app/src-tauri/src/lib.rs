@@ -1,6 +1,8 @@
 //! Ezzio desktop app (M1): tray, done alerts, session list, Connect screen.
 
+mod batch;
 mod discover;
+mod pty;
 mod scanner;
 mod state;
 mod tray;
@@ -9,7 +11,7 @@ mod watch;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -21,13 +23,14 @@ use ezzio_core::session::{session_status, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
-use ezzio_core::launch::is_default_linux_config_dir;
+use ezzio_core::launch::{is_default_linux_config_dir, launch_command, LaunchSpec};
 use ezzio_core::organize::{resume_command, Group};
 use ezzio_core::sources::wsl_linux_path;
 use ezzio_core::trash::{deletable, move_to_trash, wsl_distro};
 use ezzio_core::transcript::{read_subagent, read_transcript, subagent_runs, SubagentRun, Turn};
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
 
+use pty::TabInfo;
 use state::AppState;
 
 #[derive(Serialize)]
@@ -304,6 +307,148 @@ fn delete_sessions(app: AppHandle, ids: Vec<String>) -> Result<DeleteReport, Str
     Ok(report)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind")]
+enum TabTarget {
+    Resume { session_id: String },
+    New { config_dir: String, cwd: Option<String> },
+}
+
+struct WindowSink<R: Runtime>(AppHandle<R>);
+
+#[derive(Clone, Serialize)]
+struct PtyOutput {
+    id: u32,
+    data: String,
+}
+
+#[derive(Clone, Serialize)]
+struct PtyExit {
+    id: u32,
+    code: Option<u32>,
+}
+
+impl<R: Runtime> pty::Sink for WindowSink<R> {
+    fn output(&self, id: u32, data: String) {
+        let _ = self.0.emit("pty-output", PtyOutput { id, data });
+    }
+    fn exit(&self, id: u32, code: Option<u32>) {
+        let _ = self.0.emit("pty-exit", PtyExit { id, code });
+    }
+}
+
+/// Opens a terminal tab running Claude Code: resuming a session, or new in a folder.
+#[tauri::command(async)]
+fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<TabInfo, String> {
+    let state = app.state::<AppState>();
+    let (spec, session_id, title) = match target {
+        TabTarget::Resume { session_id } => {
+            if let Some(open) = state.ptys.list().into_iter().find(|t| t.alive && t.session_id.as_deref() == Some(&session_id)) {
+                return Ok(open);
+            }
+            let s = with_index(&app, |i| i.get(&session_id))?.ok_or("This session is no longer in Ezzio.")?;
+            if s.from_archive {
+                return Err("Claude Code deleted this transcript, so it can't be resumed.".into());
+            }
+            let title = s.title.clone();
+            (LaunchSpec { config_dir: s.config_dir, cwd: s.cwd, resume: Some(s.id), extra_flags: Vec::new() }, Some(session_id), title)
+        }
+        TabTarget::New { config_dir, cwd } => {
+            // Only folders Ezzio found can start sessions.
+            let known = state.dirs.lock().map_err(|e| e.to_string())?.iter().any(|d| d.path.to_string_lossy() == config_dir);
+            if !known {
+                return Err("Ezzio doesn't know that Claude Code folder.".into());
+            }
+            let cwd = cwd.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+            let title = project_name(cwd.as_deref(), "New session");
+            (LaunchSpec { config_dir, cwd, resume: None, extra_flags: Vec::new() }, None, title)
+        }
+    };
+    let launch = launch_command(&spec).map_err(|e| e.to_string())?;
+    // Native Windows Claude Code reads its config dir from the environment.
+    let env = if launch.program == "claude" { vec![("CLAUDE_CONFIG_DIR".to_string(), spec.config_dir.clone())] } else { Vec::new() };
+    let info = TabInfo {
+        id: 0,
+        session_id,
+        title,
+        cwd: spec.cwd.clone(),
+        config_dir: spec.config_dir.clone(),
+        alive: true,
+        exit_code: None,
+        started_at: Utc::now(),
+    };
+    state.ptys.open(&launch, &env, info, cols, rows, Arc::new(WindowSink(app.clone())))
+}
+
+#[tauri::command(async)]
+fn write_tab(app: AppHandle, id: u32, data: String) -> Result<(), String> {
+    app.state::<AppState>().ptys.write(id, &data)
+}
+
+#[tauri::command(async)]
+fn resize_tab(app: AppHandle, id: u32, cols: u16, rows: u16) -> Result<(), String> {
+    app.state::<AppState>().ptys.resize(id, cols, rows)
+}
+
+#[tauri::command(async)]
+fn close_tab(app: AppHandle, id: u32) {
+    app.state::<AppState>().ptys.close(id);
+}
+
+#[tauri::command(async)]
+fn list_tabs(app: AppHandle) -> Vec<TabInfo> {
+    app.state::<AppState>().ptys.list()
+}
+
+/// Folders Claude Code can start in: the most recent session folders per config dir.
+#[tauri::command(async)]
+fn recent_folders(app: AppHandle) -> Result<Vec<(String, String)>, String> {
+    let sessions = with_index(&app, |i| i.list())?;
+    let mut out: Vec<(String, String)> = Vec::new();
+    for s in sessions {
+        if s.from_archive {
+            continue;
+        }
+        let Some(cwd) = s.cwd else { continue };
+        if !out.iter().any(|(d, c)| *d == s.config_dir && *c == cwd) {
+            out.push((s.config_dir, cwd));
+        }
+        if out.len() >= 10 {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Serialize)]
+struct ConfigDirInfo {
+    path: String,
+    label: String,
+}
+
+#[tauri::command(async)]
+fn config_dirs(app: AppHandle) -> Result<Vec<ConfigDirInfo>, String> {
+    let dirs = app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())?.clone();
+    Ok(dirs.into_iter().map(|d| ConfigDirInfo { path: d.path.to_string_lossy().into_owned(), label: d.label }).collect())
+}
+
+/// Tray Quit: asks the window first while Claude Code runs in any tab.
+pub(crate) fn request_quit<R: Runtime>(app: &AppHandle<R>) {
+    if app.state::<AppState>().ptys.running() > 0 {
+        tray::show_main(app);
+        let _ = app.emit("quit-requested", ());
+    } else {
+        app.exit(0);
+    }
+}
+
+/// Stops every tab and quits (after the user confirmed).
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.state::<AppState>().ptys.close_all();
+    app.exit(0);
+}
+
 /// Sessions matching a search, best first.
 #[tauri::command(async)]
 fn search(app: AppHandle, q: String) -> Result<Vec<SearchHit>, String> {
@@ -457,6 +602,7 @@ pub fn run() {
                 index: Mutex::new(index),
                 dirs: Mutex::new(Vec::new()),
                 live: std::sync::atomic::AtomicBool::new(false),
+                ptys: pty::PtyManager::default(),
             });
 
             tray::create(app.handle())?;
@@ -507,6 +653,14 @@ pub fn run() {
             resume_command_for,
             delete_preview,
             delete_sessions,
+            open_tab,
+            write_tab,
+            resize_tab,
+            close_tab,
+            list_tabs,
+            recent_folders,
+            config_dirs,
+            quit_app,
             get_subagent,
             list_unread,
             mark_read,
@@ -516,6 +670,12 @@ pub fn run() {
             disconnect_preview,
             disconnect_apply
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Ezzio");
+        .build(tauri::generate_context!())
+        .expect("error while building Ezzio")
+        .run(|app, event| {
+            // However Ezzio ends, no Claude Code process is left behind.
+            if let tauri::RunEvent::Exit = event {
+                app.state::<AppState>().ptys.close_all();
+            }
+        });
 }
