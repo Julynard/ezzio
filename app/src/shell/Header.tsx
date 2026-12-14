@@ -1,4 +1,5 @@
-import type { RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
+import { api, onLiveChanged } from "../api";
 
 export function Bell({ size = 22 }: { size?: number }) {
   return (
@@ -18,6 +19,20 @@ type Props = {
   onQuery: (q: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
 };
+
+function Live() {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    api.isLive().then(setLive);
+    const sub = onLiveChanged(setLive);
+    return () => { sub.then((off) => off()); };
+  }, []);
+  return (
+    <span className="live" title={live ? "Watching your Claude Code folders" : "Can't read a Claude Code folder right now"}>
+      <i className={live ? "" : "off"} />{live ? "Live" : "Paused"}
+    </span>
+  );
+}
 
 export function Header({ view, onView, query, onQuery, searchRef }: Props) {
   return (
@@ -40,6 +55,7 @@ export function Header({ view, onView, query, onQuery, searchRef }: Props) {
         />
         <span className="mono kbd">Ctrl K</span>
       </label>
+      <span className="hstatus"><Live /></span>
       <button
         className={view === "settings" ? "icon-btn on" : "icon-btn"}
         aria-label="Settings"

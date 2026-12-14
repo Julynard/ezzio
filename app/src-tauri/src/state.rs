@@ -1,17 +1,18 @@
-//! Shared app state: the unread store, found folders and a parse cache.
+//! Shared app state: the unread store, the session index (read side) and the
+//! found folders.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
-use std::time::SystemTime;
 
-use ezzio_core::session::SessionSummary;
+use ezzio_core::index::Index;
 use ezzio_core::sources::ConfigDir;
 use ezzio_core::unread::UnreadStore;
 
 pub struct AppState {
     pub store: Mutex<UnreadStore>,
+    /// Read connection for the window; the scanner writes through its own.
+    pub index: Mutex<Index>,
     pub dirs: Mutex<Vec<ConfigDir>>,
-    /// Session file -> (modified time when parsed, summary).
-    pub cache: Mutex<HashMap<PathBuf, (SystemTime, SessionSummary)>>,
+    /// The last scan pass finished without errors.
+    pub live: AtomicBool,
 }

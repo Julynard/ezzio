@@ -1,6 +1,7 @@
 //! Ezzio desktop app (M1): tray, done alerts, session list, Connect screen.
 
 mod discover;
+mod scanner;
 mod state;
 mod tray;
 mod watch;
@@ -16,13 +17,11 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 
 use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
-use ezzio_core::session::{parse_session, session_status, SessionStatus};
-use ezzio_core::sources::list_session_files;
+use ezzio_core::session::{session_status, SessionStatus};
+use ezzio_core::index::Index;
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
 
 use state::AppState;
-
-const MAX_SESSIONS: usize = 200;
 
 #[derive(Serialize)]
 struct SessionRow {
@@ -34,6 +33,7 @@ struct SessionRow {
     org_ids: Vec<String>,
     prompts: u32,
     running: bool,
+    from_archive: bool,
     unread_n: Option<u32>,
 }
 
@@ -54,7 +54,6 @@ struct ConnectItem {
 #[tauri::command(async)]
 fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
     let state = app.state::<AppState>();
-    let dirs = state.dirs.lock().map_err(|e| e.to_string())?.clone();
     let unread: HashMap<String, u32> = state
         .store
         .lock()
@@ -64,45 +63,37 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
         .into_iter()
         .map(|n| (n.entry.session_id, n.n))
         .collect();
-    let mut cache = state.cache.lock().map_err(|e| e.to_string())?;
-    let mut rows = Vec::new();
-    for dir in &dirs {
-        for path in list_session_files(dir).into_iter().take(MAX_SESSIONS) {
-            let modified = fs::metadata(&path).and_then(|m| m.modified()).ok();
-            let summary = match (cache.get(&path), modified) {
-                (Some((t, s)), Some(m)) if *t == m => s.clone(),
-                _ => match parse_session(&path) {
-                    Ok(s) => {
-                        if let Some(m) = modified {
-                            cache.insert(path.clone(), (m, s.clone()));
-                        }
-                        s
-                    }
-                    Err(_) => continue,
-                },
-            };
-            rows.push(SessionRow {
-                unread_n: unread.get(&summary.id).copied(),
-                project: summary
-                    .cwd
-                    .as_deref()
-                    .and_then(|c| c.rsplit(['/', '\\']).find(|s| !s.is_empty()))
-                    .unwrap_or(&summary.project_dir)
-                    .to_string(),
-                id: summary.id,
-                title: summary.title,
-                cwd: summary.cwd,
-                last_activity: summary.last_activity,
-                org_ids: summary.org_ids,
-                prompts: summary.prompts,
-                running: session_status(summary.waiting_on_claude, summary.last_activity, Utc::now())
-                    == SessionStatus::Running,
-            });
-        }
-    }
-    rows.sort_by(|a, b| b.last_activity.cmp(&a.last_activity));
-    rows.truncate(MAX_SESSIONS);
-    Ok(rows)
+    let sessions = state.index.lock().map_err(|e| e.to_string())?.list().map_err(|e| e.to_string())?;
+    let now = Utc::now();
+    Ok(sessions
+        .into_iter()
+        .map(|s| SessionRow {
+            unread_n: unread.get(&s.id).copied(),
+            project: project_name(s.cwd.as_deref(), &s.project),
+            running: !s.from_archive
+                && session_status(s.waiting_on_claude, s.last_activity, now) == SessionStatus::Running,
+            from_archive: s.from_archive,
+            prompts: s.prompts,
+            id: s.id,
+            title: s.title,
+            cwd: s.cwd,
+            last_activity: s.last_activity,
+            org_ids: s.org_ids,
+        })
+        .collect())
+}
+
+/// The last folder of the session's working directory, else Claude Code's
+/// encoded project folder name.
+fn project_name(cwd: Option<&str>, project_dir: &str) -> String {
+    cwd.and_then(|c| c.rsplit(['/', '\\']).find(|s| !s.is_empty()))
+        .unwrap_or(project_dir)
+        .to_string()
+}
+
+#[tauri::command(async)]
+fn is_live(app: AppHandle) -> bool {
+    app.state::<AppState>().live.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 #[tauri::command(async)]
@@ -220,13 +211,15 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             fs::create_dir_all(&data_dir)?;
-            let store = UnreadStore::open(&data_dir.join("ezzio.db"))
-                .map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
+            let db = data_dir.join("ezzio.db");
+            let store = UnreadStore::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
+            let index = Index::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let count = store.list().map(|l| l.len() as u32).unwrap_or(0);
             app.manage(AppState {
                 store: Mutex::new(store),
+                index: Mutex::new(index),
                 dirs: Mutex::new(Vec::new()),
-                cache: Mutex::new(HashMap::new()),
+                live: std::sync::atomic::AtomicBool::new(false),
             });
 
             tray::create(app.handle())?;
@@ -246,18 +239,21 @@ pub fn run() {
 
             // Discovery can wait on WSL, so it runs off the main thread.
             let handle = app.handle().clone();
+            let archive_root = data_dir.join("archive");
             std::thread::spawn(move || {
                 let dirs = discover::config_dirs();
                 if let Ok(mut d) = handle.state::<AppState>().dirs.lock() {
                     *d = dirs;
                 }
                 let _ = handle.emit("dirs-ready", ());
+                scanner::start(handle.clone(), db, archive_root);
                 watch::start(handle);
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             list_sessions,
+            is_live,
             list_unread,
             mark_read,
             mark_all_read,

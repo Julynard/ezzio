@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, onDirsReady, onUnreadChanged, type SessionRow } from "../api";
+import { api, onDirsReady, onIndexChanged, onUnreadChanged, type SessionRow } from "../api";
 import { Detail } from "./Detail";
 import { FILTERS, filterCounts, filterRows, projectCounts, type Filter, type HubRow } from "./model";
 import { SessionList } from "./SessionList";
@@ -39,7 +39,7 @@ export function Hub({ query }: { query: string }) {
 
   useEffect(() => {
     refresh();
-    const subs = [onUnreadChanged(() => refresh()), onDirsReady(refresh)];
+    const subs = [onUnreadChanged(() => refresh()), onDirsReady(refresh), onIndexChanged(refresh)];
     return () => { subs.forEach((p) => p.then((off) => off())); };
   }, []);
 
