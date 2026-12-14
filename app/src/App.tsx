@@ -7,6 +7,7 @@ import { Hub } from "./hub/Hub";
 import { AccountsProvider } from "./accounts/context";
 import { AddAccountDialog } from "./accounts/AddAccountDialog";
 import { Connect } from "./screens/Connect";
+import { Setup } from "./screens/Setup";
 import { Header } from "./shell/Header";
 import "./styles.css";
 import { TermContext } from "./term/context";
@@ -23,6 +24,10 @@ const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: 
 
 export default function App() {
   const [view, setView] = useState<View>("sessions");
+  // First-run setup stands in for the Sessions view until finished.
+  const [setupDone, setSetupDone] = useState<boolean | null>(null);
+  const [setupStep, setSetupStep] = useState(0);
+  useEffect(() => { api.setupState().then((s) => setSetupDone(s.setup_done), () => setSetupDone(true)); }, []);
   const [query, setQuery] = useState("");
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [newOpen, setNewOpen] = useState(false);
@@ -141,7 +146,8 @@ export default function App() {
         <Header view={view} onView={setView} query={query} onQuery={setQuery} searchRef={searchRef}
           tabs={tabs} onCloseTab={close} onNewSession={() => setNewOpen(true)} />
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
-        {view === "sessions" && <Hub query={query} focus={focusId} />}
+        {view === "sessions" && setupDone === true && <Hub query={query} focus={focusId} />}
+        {view === "sessions" && setupDone === false && <Setup step={setupStep} onStep={setSetupStep} onDone={() => setSetupDone(true)} />}
         {view === "settings" && <Connect />}
         {tabs.map((t) => (
           <TerminalView key={t.id} tab={t} visible={view === t.id} onClose={() => close(t.id)} onResume={() => resume(t)}

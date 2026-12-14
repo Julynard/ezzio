@@ -133,6 +133,11 @@ export const api = {
   setAccount: (org: string, name: string, color: string) => invoke<void>("set_account", { org, name, color }),
   setDefaultAccount: (org: string) => invoke<void>("set_default_account", { org }),
   listFolderRules: () => invoke<FolderRule[]>("list_folder_rules"),
+  setupState: () => invoke<SetupState>("setup_state"),
+  chooseDataDir: (path: string) => invoke<{ path: string; has_data: boolean }>("choose_data_dir", { path }),
+  addSourceFolder: (path: string) => invoke<void>("add_source_folder", { path }),
+  removeSourceFolder: (path: string) => invoke<void>("remove_source_folder", { path }),
+  finishSetup: () => invoke<void>("finish_setup"),
   setFolderRule: (folder: string, org: string) => invoke<void>("set_folder_rule", { folder, org }),
   removeFolderRule: (folder: string) => invoke<void>("remove_folder_rule", { folder }),
   accountForFolder: (cwd: string) => invoke<string | null>("account_for_folder", { cwd }),
@@ -185,6 +190,15 @@ export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("ta
 export const onQuitRequested = (cb: () => void): Promise<UnlistenFn> => listen("quit-requested", () => cb());
 
 export const onUsageChanged = (cb: () => void): Promise<UnlistenFn> => listen("usage-changed", () => cb());
+
+// First-run setup (see setup_cmds.rs).
+export type SetupState = {
+  setup_done: boolean;
+  data_dir: string | null;
+  suggested: string;
+  drives: { root: string; free: number }[];
+  extra_folders: string[];
+};
 
 // New sessions in `folder` or below it use `org` (see accounts.rs).
 export type FolderRule = { folder: string; org: string };

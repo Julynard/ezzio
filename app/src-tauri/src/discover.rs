@@ -14,8 +14,15 @@ const ROOT_TIMEOUT: Duration = Duration::from_secs(3);
 #[cfg(windows)]
 const WSL_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub fn config_dirs() -> Vec<ConfigDir> {
-    find_config_dirs(&candidate_roots(), ROOT_TIMEOUT)
+/// Claude Code folders: the ones found on this PC, then `extra` (added by hand).
+pub fn config_dirs(extra: &[PathBuf]) -> Vec<ConfigDir> {
+    let mut roots = candidate_roots();
+    for e in extra {
+        if !roots.contains(e) {
+            roots.push(e.clone());
+        }
+    }
+    find_config_dirs(&roots, ROOT_TIMEOUT)
 }
 
 fn candidate_roots() -> Vec<PathBuf> {

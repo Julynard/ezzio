@@ -4,6 +4,7 @@ mod batch;
 mod discover;
 mod pty;
 mod scanner;
+mod setup_cmds;
 mod state;
 mod tray;
 mod watch;
@@ -536,7 +537,7 @@ fn save_pasted_image(app: AppHandle, tab_id: u32, bytes: Vec<u8>, mime: String) 
     };
     let state = app.state::<AppState>();
     let tab = state.ptys.list().into_iter().find(|t| t.id == tab_id).ok_or("That tab is closed.")?;
-    let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let root = setup_cmds::data_dir(&app).ok_or("Finish setup first: Ezzio has no data folder yet.")?;
     let saved = ezzio_core::paste::save_image(&root, tab.session_id.as_deref(), &bytes, ext).map_err(|e| e.to_string())?;
     let windows = saved.to_string_lossy().into_owned();
     let wsl = wsl_distro(Path::new(&tab.config_dir)).is_some();
@@ -861,12 +862,7 @@ fn resume_as_account(app: AppHandle, session_id: String, org: String, cols: u16,
 /// Looks for Claude Code folders again (after an account was added).
 #[tauri::command(async)]
 fn rediscover(app: AppHandle) -> Result<(), String> {
-    let dirs = discover::config_dirs();
-    *app.state::<AppState>().linked.lock().map_err(|e| e.to_string())? = discover::linked_projects(&dirs);
-    *app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())? = dirs;
-    let _ = app.emit("dirs-ready", ());
-    let _ = app.emit("accounts-changed", ());
-    Ok(())
+    setup_cmds::refresh_dirs(&app)
 }
 
 /// From the tray popover: brings the main window forward and hides the popover.
@@ -1043,9 +1039,19 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
-            fs::create_dir_all(&data_dir)?;
-            let db = data_dir.join("ezzio.db");
+            // config.json first: it says where the data folder is. Before
+            // setup picks one, the window reads from in-memory stores.
+            let root = setup_cmds::root(app.handle())?;
+            fs::create_dir_all(&root)?;
+            let config = ezzio_core::setup::load(&root, &root).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
+            let db = match &config.data_dir {
+                Some(d) => {
+                    fs::create_dir_all(d)?;
+                    PathBuf::from(d).join("ezzio.db")
+                }
+                None => PathBuf::from(":memory:"),
+            };
+            app.manage(setup_cmds::Setup::new(root, config));
             let store = UnreadStore::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let index = Index::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let count = store.list().map(|l| l.len() as u32).unwrap_or(0);
@@ -1076,9 +1082,8 @@ pub fn run() {
 
             // Discovery can wait on WSL, so it runs off the main thread.
             let handle = app.handle().clone();
-            let archive_root = data_dir.join("archive");
             std::thread::spawn(move || {
-                let dirs = discover::config_dirs();
+                let dirs = discover::config_dirs(&setup_cmds::extra_folders(&handle));
                 let linked = discover::linked_projects(&dirs);
                 if let Ok(mut l) = handle.state::<AppState>().linked.lock() {
                     *l = linked;
@@ -1087,8 +1092,7 @@ pub fn run() {
                     *d = dirs;
                 }
                 let _ = handle.emit("dirs-ready", ());
-                scanner::start(handle.clone(), db, archive_root);
-                watch::start(handle);
+                setup_cmds::start_background(&handle);
             });
             Ok(())
         })
@@ -1133,6 +1137,11 @@ pub fn run() {
             set_account,
             set_default_account,
             list_folder_rules,
+            setup_cmds::setup_state,
+            setup_cmds::choose_data_dir,
+            setup_cmds::add_source_folder,
+            setup_cmds::remove_source_folder,
+            setup_cmds::finish_setup,
             set_folder_rule,
             remove_folder_rule,
             account_for_folder,

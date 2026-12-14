@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { api, type ConnectItem } from "../api";
+import { api, onDirsReady, type ConnectItem } from "../api";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 
 type Pending = { path: string; kind: "connect" | "disconnect"; before: string; after: string };
 
-export function Connect() {
+// Each Claude Code folder with Connect… / Disconnect… and the exact change
+// shown before anything is saved. Used by Settings and by first-run setup.
+export function ConnectList() {
   const [items, setItems] = useState<ConnectItem[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
   const [message, setMessage] = useState("");
@@ -16,7 +18,12 @@ export function Connect() {
       setMessage(`Couldn't read your Claude Code folders: ${String(e)}`);
     }
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    // Folders can turn up after the window opens (discovery waits on WSL).
+    const sub = onDirsReady(load);
+    return () => { sub.then((off) => off()); };
+  }, []);
 
   const confirm = async () => {
     if (!pending) return;
@@ -37,13 +44,7 @@ export function Connect() {
   };
 
   return (
-    <div className="screen">
-      <AccountsSettings />
-      <h1>Connect to Claude Code</h1>
-      <p className="meta">
-        Ezzio adds two things to each folder's settings.json: a hook so it knows when a session finishes, and a wrapper around your status line so it can show model, context and plan usage. Your status line looks exactly the same.
-        You'll see the exact change first, and a backup is saved before anything is written.
-      </p>
+    <>
       {message && <p className="notice" role="status">{message}</p>}
       {items.length === 0 && <p className="meta">No Claude Code folders found yet.</p>}
       {items.map((it) => (
@@ -91,6 +92,26 @@ export function Connect() {
           </div>
         </section>
       )}
+    </>
+  );
+}
+
+export function ConnectIntro() {
+  return (
+    <p className="meta">
+      Ezzio adds two things to each folder's settings.json: a hook so it knows when a session finishes, and a wrapper around your status line so it can show model, context and plan usage. Your status line looks exactly the same.
+      You'll see the exact change first, and a backup is saved before anything is written.
+    </p>
+  );
+}
+
+export function Connect() {
+  return (
+    <div className="screen">
+      <AccountsSettings />
+      <h1>Connect to Claude Code</h1>
+      <ConnectIntro />
+      <ConnectList />
     </div>
   );
 }
