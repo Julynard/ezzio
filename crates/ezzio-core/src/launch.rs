@@ -104,3 +104,26 @@ pub fn to_wsl_path(windows_path: &str) -> Option<String> {
     let rest = windows_path.get(1..)?.strip_prefix(":\\")?;
     Some(format!("/mnt/{}/{}", drive.to_ascii_lowercase(), rest.replace('\\', "/")))
 }
+
+/// Text to type for files dropped onto a tab: each path as that side sees it
+/// (`/mnt/c/...` for WSL), quoted when it holds spaces or shell characters,
+/// separated and followed by a space. None when nothing can be typed.
+pub fn typed_paths(windows_paths: &[String], wsl: bool) -> Option<String> {
+    let plain = |p: &str| p.chars().all(|c| c.is_alphanumeric() || "/\\:._-+@%,=~".contains(c));
+    let parts: Vec<String> = windows_paths
+        .iter()
+        .filter_map(|p| {
+            if wsl {
+                let l = to_wsl_path(p)?;
+                Some(if plain(&l) { l } else { shell_quote(&l) })
+            } else {
+                Some(if plain(p) { p.clone() } else { format!("\"{p}\"") })
+            }
+        })
+        .collect();
+    if parts.is_empty() {
+        None
+    } else {
+        Some(format!("{} ", parts.join(" ")))
+    }
+}

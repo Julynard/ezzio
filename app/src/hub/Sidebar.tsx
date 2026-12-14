@@ -11,11 +11,11 @@ type Props = {
   onGroup: (id: number | null) => void;
   onGroupsChanged: () => void;
   projects: { project: string; count: number }[];
+  // The group a dragged row is over.
+  dropGroup: number | null;
   project: string | null;
   onProject: (p: string | null) => void;
 };
-
-export const DRAG_TYPE = "application/x-ezzio-sessions";
 
 export function Sidebar(p: Props) {
   // Hidden appears only when something is hidden, so it never shows as an empty filter.
@@ -23,7 +23,6 @@ export function Sidebar(p: Props) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const [over, setOver] = useState<number | null>(null);
   const [allProjects, setAllProjects] = useState(false);
   // The 5 most recent projects, plus the selected one if it is further down.
   const RECENT = 5;
@@ -73,15 +72,9 @@ export function Sidebar(p: Props) {
         {p.groups.map((g) => (
           <button
             key={g.id}
-            className={`side-item${p.groupId === g.id ? " on" : ""}${over === g.id ? " drop" : ""}`}
+            data-group-id={g.id}
+            className={`side-item${p.groupId === g.id ? " on" : ""}${p.dropGroup === g.id ? " drop" : ""}`}
             onClick={() => p.onGroup(p.groupId === g.id ? null : g.id)}
-            onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(g.id); } }}
-            onDragLeave={() => setOver(null)}
-            onDrop={async (e) => {
-              setOver(null);
-              const ids: string[] = JSON.parse(e.dataTransfer.getData(DRAG_TYPE) || "[]");
-              if (ids.length) { await api.addToGroup(g.id, ids); p.onGroupsChanged(); }
-            }}
           >
             <span><i className="swatch" style={{ background: g.color }} />{g.name}</span>
             <span className="count">{g.count}</span>

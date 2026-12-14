@@ -172,3 +172,6 @@ mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
 .bgmark { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: #8fb4ff; border: 1px solid #2c3a55; background: #16233f; border-radius: 6px; padding: 1px 6px; }
 .spin { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #8fb4ff; border-right-color: transparent; animation: spin 1s linear infinite; vertical-align: middle; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.drag-ghost { position: fixed; z-index: 30; pointer-events: none; background: #1c2230; border: 1px solid var(--blue); color: var(--text); border-radius: 8px; padding: 4px 10px; font-size: 12px; }
+.panes.dragging { cursor: grabbing; user-select: none; }
+.drop-hint { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 30; background: var(--orange); color: #1a1208; font-weight: 600; border-radius: 8px; padding: 8px 14px; pointer-events: none; }

@@ -5,6 +5,8 @@ import { FILTERS, filterCounts, filterRows, nextSelection, recentProjects, type 
 import { SelectionBar } from "./SelectionBar";
 import { SessionList } from "./SessionList";
 import { Sidebar } from "./Sidebar";
+import { useRowDrag } from "./drag";
+import { useCallback } from "react";
 
 function toHubRow(s: SessionRow): HubRow {
   return {
@@ -114,14 +116,25 @@ export function Hub({ query }: { query: string }) {
     ? `Results for “${q}”`
     : group?.name ?? project ?? FILTERS.find((f) => f.id === filter)?.label ?? "All";
 
+  const onDrop = useCallback((group: number, ids: string[]) => {
+    api.addToGroup(group, ids).then(refresh);
+  }, []);
+  const rowDrag = useRowDrag(onDrop);
+
   const onClick = (id: string, mode: "single" | "toggle" | "range") => {
+    if (rowDrag.justDragged()) return;
     setSel((cur) => nextSelection(cur, id, mode, visible.map((r) => r.id)));
     const row = rows.find((r) => r.id === id);
     if (mode === "single" && row?.status === "unread") api.markRead(id).then(refresh);
   };
 
   return (
-    <div className="panes">
+    <div className={rowDrag.drag ? "panes dragging" : "panes"}>
+      {rowDrag.drag && (
+        <div className="drag-ghost" style={{ left: rowDrag.drag.at.x + 12, top: rowDrag.drag.at.y + 8 }}>
+          {rowDrag.drag.ids.length === 1 ? "1 session" : `${rowDrag.drag.ids.length} sessions`} · drop on a group
+        </div>
+      )}
       <Sidebar
         filter={filter}
         counts={filterCounts(rows)}
@@ -133,6 +146,7 @@ export function Hub({ query }: { query: string }) {
         projects={recentProjects(filterRows(rows, "all", null, null))}
         project={project}
         onProject={(p) => { setProject(p); setGroupId(null); }}
+        dropGroup={rowDrag.overGroup}
       />
       <SessionList
         title={title}
@@ -141,6 +155,7 @@ export function Hub({ query }: { query: string }) {
         snippets={q ? snippets : undefined}
         selected={selectedIds.length ? selectedIds : primary ? [primary.id] : []}
         onClick={onClick}
+        onDragStart={rowDrag.start}
         loading={loading || (!!q && hits === null)}
         bar={selectedIds.length > 1 ? (
           <SelectionBar ids={selectedIds} groups={groups} onDone={() => { setSel({ ids: [], anchor: null }); refresh(); }} onClear={() => setSel({ ids: [], anchor: null })} />

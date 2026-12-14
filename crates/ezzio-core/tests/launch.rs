@@ -106,3 +106,13 @@ fn skip_permissions_not_for_root() {
     assert!(!skip_permissions_allowed(r"\\wsl$\Debian\root\.claude-work"));
     assert!(skip_permissions_allowed(r"C:\Users\dev\.claude"));
 }
+
+#[test]
+fn dropped_paths_typed_for_the_tab() {
+    use ezzio_core::launch::typed_paths;
+    let paths = vec![r"C:\Users\x\shot 1.png".to_string(), r"C:\work\notes.md".to_string()];
+    assert_eq!(typed_paths(&paths, true).as_deref(), Some("'/mnt/c/Users/x/shot 1.png' /mnt/c/work/notes.md "));
+    assert_eq!(typed_paths(&paths, false).as_deref(), Some(r#""C:\Users\x\shot 1.png" C:\work\notes.md "#));
+    assert_eq!(typed_paths(&[r"\\wsl.localhost\Ubuntu\home\dev\it's.txt".to_string()], true).as_deref(), Some(r"'/home/dev/it'\''s.txt' "));
+    assert_eq!(typed_paths(&[], true), None);
+}

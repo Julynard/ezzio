@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { relativeTime } from "../api";
 import { Badges } from "./Badges";
 import { statusLabel, type HubRow } from "./model";
-import { DRAG_TYPE } from "./Sidebar";
 
 type Props = {
   title: string;
@@ -12,11 +11,12 @@ type Props = {
   snippets?: Map<string, string>;
   selected: string[];
   onClick: (id: string, mode: "single" | "toggle" | "range") => void;
+  onDragStart: (e: React.PointerEvent, ids: string[]) => void;
   loading: boolean;
   bar?: ReactNode;
 };
 
-export function SessionList({ title, actions, rows, snippets, selected, onClick, loading, bar }: Props) {
+export function SessionList({ title, actions, rows, snippets, selected, onClick, onDragStart, loading, bar }: Props) {
   return (
     <main className="listpane">
       <div className="listhead">
@@ -34,12 +34,7 @@ export function SessionList({ title, actions, rows, snippets, selected, onClick,
           <button
             key={s.id}
             className={selected.includes(s.id) ? "row sel" : "row"}
-            draggable
-            onDragStart={(e) => {
-              const ids = selected.includes(s.id) ? selected : [s.id];
-              e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids));
-              e.dataTransfer.effectAllowed = "copy";
-            }}
+            onPointerDown={(e) => onDragStart(e, selected.includes(s.id) ? selected : [s.id])}
             onClick={(e) => onClick(s.id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "single")}
           >
             <span className={`dot ${s.status}`} aria-hidden="true" />

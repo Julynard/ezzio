@@ -24,7 +24,7 @@ use ezzio_core::history::HistoryPrompt;
 use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
-use ezzio_core::launch::{is_default_linux_config_dir, launch_command, shell_quote, skip_permissions_allowed, to_wsl_path, LaunchSpec};
+use ezzio_core::launch::{is_default_linux_config_dir, launch_command, shell_quote, skip_permissions_allowed, to_wsl_path, typed_paths, LaunchSpec};
 use ezzio_core::organize::{resume_command, Group};
 use ezzio_core::sources::wsl_linux_path;
 use ezzio_core::trash::{deletable, move_to_trash, wsl_distro};
@@ -509,6 +509,16 @@ fn save_pasted_image(app: AppHandle, tab_id: u32, bytes: Vec<u8>, mime: String) 
     Ok(format!("{typed} "))
 }
 
+/// Files dropped on a tab: types their paths (as the tab's side sees them).
+#[tauri::command(async)]
+fn type_dropped_paths(app: AppHandle, tab_id: u32, paths: Vec<String>) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let tab = state.ptys.list().into_iter().find(|t| t.id == tab_id).ok_or("That tab is closed.")?;
+    let wsl = wsl_distro(Path::new(&tab.config_dir)).is_some();
+    let text = typed_paths(&paths, wsl).ok_or("Those files can't be named for this tab.")?;
+    state.ptys.write(tab_id, &text)
+}
+
 #[tauri::command(async)]
 fn get_skip_permissions(app: AppHandle) -> Result<bool, String> {
     with_index(&app, |i| i.skip_permissions())
@@ -751,6 +761,7 @@ pub fn run() {
             get_skip_permissions,
             list_commands,
             save_pasted_image,
+            type_dropped_paths,
             set_skip_permissions,
             get_subagent,
             list_unread,

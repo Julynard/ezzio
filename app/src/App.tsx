@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, onPtyExit, onQuitRequested, onTabsChanged, onUnreadChanged, type TabInfo } from "./api";
 import "./fonts";
 import { Hub } from "./hub/Hub";
@@ -24,6 +25,7 @@ export default function App() {
   const [newOpen, setNewOpen] = useState(false);
   const [quitAsk, setQuitAsk] = useState(false);
   const [error, setError] = useState("");
+  const [dropOver, setDropOver] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const tabsRef = useRef<Tab[]>([]);
   tabsRef.current = tabs;
@@ -46,6 +48,18 @@ export default function App() {
         }
       }),
     ];
+    // Files dropped from Explorer onto a terminal tab: their paths are typed into the prompt.
+    const dropSub = getCurrentWebview().onDragDropEvent((e) => {
+      const v = viewRef.current;
+      const onTab = typeof v === "number" && tabsRef.current.some((t) => t.id === v && t.alive);
+      if (e.payload.type === "over" || e.payload.type === "enter") setDropOver(onTab);
+      else if (e.payload.type === "leave") setDropOver(false);
+      else if (e.payload.type === "drop") {
+        setDropOver(false);
+        if (onTab && e.payload.paths.length) api.typeDroppedPaths(v as number, e.payload.paths).catch((err) => setError(String(err)));
+      }
+    });
+    subs.push(dropSub);
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -112,6 +126,7 @@ export default function App() {
             onViewed={() => { if (t.sessionId) api.markRead(t.sessionId).catch(() => {}); }}
             onSearchAll={(text) => { setQuery(text); setView("sessions"); }} />
         ))}
+        {dropOver && <div className="drop-hint">Drop to type the file's path into the prompt</div>}
         {newOpen && <NewSession onStart={open} onCancel={() => setNewOpen(false)} />}
         {quitAsk && <QuitDialog running={tabs.filter((t) => t.alive).length} onCancel={() => setQuitAsk(false)} />}
       </div>
