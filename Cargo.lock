@@ -982,6 +982,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",
+ "uuid",
  "winreg 0.55.0",
 ]
 
