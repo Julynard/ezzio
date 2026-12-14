@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
 use ezzio_core::session::{session_status, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
+use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
 use ezzio_core::launch::{is_default_linux_config_dir, launch_command, LaunchSpec};
@@ -438,6 +439,16 @@ fn config_dirs(app: AppHandle) -> Result<Vec<ConfigDirInfo>, String> {
     Ok(dirs.into_iter().map(|d| ConfigDirInfo { path: d.path.to_string_lossy().into_owned(), label: d.label }).collect())
 }
 
+/// Slash commands for a tab's config dir (built-ins, then the user's own).
+#[tauri::command(async)]
+fn list_commands(app: AppHandle, config_dir: String) -> Result<Vec<SlashCommand>, String> {
+    let known = app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())?.iter().any(|d| d.path.to_string_lossy() == config_dir);
+    if !known {
+        return Err("Ezzio doesn't know that Claude Code folder.".into());
+    }
+    Ok(ezzio_core::commands::list_commands(Path::new(&config_dir)))
+}
+
 #[tauri::command(async)]
 fn get_skip_permissions(app: AppHandle) -> Result<bool, String> {
     with_index(&app, |i| i.skip_permissions())
@@ -678,6 +689,7 @@ pub fn run() {
             config_dirs,
             quit_app,
             get_skip_permissions,
+            list_commands,
             set_skip_permissions,
             get_subagent,
             list_unread,

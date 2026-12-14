@@ -160,3 +160,8 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .switch.on i { background: var(--orange); }
 .switch.on i::after { left: 14px; background: #fff; }
 .skipmark { font-size: 10px; font-weight: 700; color: #1a1208; background: var(--orange); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+.quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--pane); }
+.qc { height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line2); background: var(--panel); color: var(--text); font-size: 12px; }
+.qc:disabled { opacity: .45; cursor: default; }
+.palette { width: min(640px, 92vw); }
+.palette-list { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow-y: auto; }

@@ -54,6 +54,7 @@ export type TabInfo = {
   started_at: string;
   skip_permissions: boolean;
 };
+export type SlashCommand = { name: string; description: string; source: string };
 export type ConfigDirInfo = { path: string; label: string };
 
 export type UnreadEntry = {
@@ -104,6 +105,7 @@ export const api = {
   configDirs: () => invoke<ConfigDirInfo[]>("config_dirs"),
   getSkipPermissions: () => invoke<boolean>("get_skip_permissions"),
   setSkipPermissions: (on: boolean) => invoke<void>("set_skip_permissions", { on }),
+  listCommands: (configDir: string) => invoke<SlashCommand[]>("list_commands", { configDir }),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),

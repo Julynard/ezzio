@@ -2,7 +2,9 @@ import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { TranscriptPane } from "../hub/Detail";
+import { CommandPalette } from "./CommandPalette";
 import { entry } from "./host";
+import { QuickCommands } from "./QuickCommands";
 import type { Tab } from "./tabs";
 
 type Props = { tab: Tab; visible: boolean; onResume: () => void; onClose: () => void; onViewed: () => void };
@@ -10,6 +12,7 @@ type Props = { tab: Tab; visible: boolean; onResume: () => void; onClose: () => 
 export function TerminalView({ tab, visible, onResume, onClose, onViewed }: Props) {
   const box = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<"terminal" | "transcript">("terminal");
+  const [palette, setPalette] = useState(false);
 
   useEffect(() => {
     const e = entry(tab.id);
@@ -17,6 +20,14 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed }: Prop
       e.term.open(box.current);
       e.opened = true;
     }
+    // Ctrl+/ opens the command list instead of going to the terminal.
+    e.term.attachCustomKeyEventHandler((ev) => {
+      if (ev.type === "keydown" && ev.ctrlKey && !ev.shiftKey && ev.key === "/") {
+        setPalette(true);
+        return false;
+      }
+      return true;
+    });
     let timer: number | undefined;
     const refit = () => {
       clearTimeout(timer);
@@ -60,6 +71,10 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed }: Prop
         </div>
       )}
       <div className="termbox" ref={box} style={{ display: view === "terminal" ? "block" : "none" }} />
+      {view === "terminal" && <QuickCommands tabId={tab.id} alive={tab.alive} onAll={() => setPalette(true)} />}
+      {palette && (
+        <CommandPalette tabId={tab.id} configDir={tab.configDir} onClose={() => { setPalette(false); entry(tab.id).term.focus(); }} />
+      )}
       {view === "transcript" && tab.sessionId && (
         <div className="termtranscript"><TranscriptPane id={tab.sessionId} version={null} /></div>
       )}
