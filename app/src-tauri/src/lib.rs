@@ -19,7 +19,10 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
 use ezzio_core::session::{session_status, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
+use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
+use ezzio_core::organize::{resume_command, Group};
+use ezzio_core::sources::wsl_linux_path;
 use ezzio_core::transcript::{read_subagent, read_transcript, subagent_runs, SubagentRun, Turn};
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
 
@@ -38,6 +41,12 @@ struct SessionRow {
     from_archive: bool,
     /// Known only from history.jsonl: Claude Code deleted the transcript.
     gone: bool,
+    /// The AI title when the user renamed the session (shown as a second line).
+    ai_title: Option<String>,
+    archived: bool,
+    pinned: bool,
+    hidden: bool,
+    group_ids: Vec<i64>,
     unread_n: Option<u32>,
 }
 
@@ -70,10 +79,22 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
     let index = state.index.lock().map_err(|e| e.to_string())?;
     let sessions = index.list().map_err(|e| e.to_string())?;
     let gone = index.prompts_only().map_err(|e| e.to_string())?;
+    let meta = index.meta().map_err(|e| e.to_string())?;
     drop(index);
     let now = Utc::now();
-    let row = |s: IndexedSession, gone: bool| SessionRow {
+    let row = |s: IndexedSession, gone: bool| {
+        let m = meta.get(&s.id).cloned().unwrap_or_default();
+        let (title, ai_title) = match m.name {
+            Some(n) => (n, Some(s.title)),
+            None => (s.title, None),
+        };
+        SessionRow {
         unread_n: unread.get(&s.id).copied(),
+        ai_title,
+        archived: m.archived,
+        pinned: m.pinned,
+        hidden: m.hidden,
+        group_ids: m.group_ids,
         project: project_name(s.cwd.as_deref(), &s.project),
         running: !s.from_archive
             && !gone
@@ -82,10 +103,11 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
         gone,
         prompts: s.prompts,
         id: s.id,
-        title: s.title,
+        title,
         cwd: s.cwd,
         last_activity: s.last_activity,
         org_ids: s.org_ids,
+    }
     };
     let mut rows: Vec<SessionRow> = sessions.into_iter().map(|s| row(s, false)).collect();
     rows.extend(gone.into_iter().map(|s| row(s, true)));
@@ -131,6 +153,78 @@ fn get_subagent(app: AppHandle, id: String, n: usize) -> Result<Vec<Turn>, Strin
     let (path, _) = session_file(&app, &id)?;
     let run = subagent_runs(&path).into_iter().nth(n).ok_or_else(|| "That sub-agent run is gone.".to_string())?;
     read_subagent(&run.path).map_err(|e| e.to_string())
+}
+
+fn with_index<T>(app: &AppHandle, f: impl FnOnce(&Index) -> Result<T, CoreError>) -> Result<T, String> {
+    let state = app.state::<AppState>();
+    let index = state.index.lock().map_err(|e| e.to_string())?;
+    f(&index).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn rename_session(app: AppHandle, id: String, name: Option<String>) -> Result<(), String> {
+    with_index(&app, |i| i.rename(&id, name.as_deref()))
+}
+
+#[tauri::command(async)]
+fn set_archived(app: AppHandle, ids: Vec<String>, on: bool) -> Result<(), String> {
+    with_index(&app, |i| i.set_archived(&ids, on))
+}
+
+#[tauri::command(async)]
+fn set_pinned(app: AppHandle, id: String, on: bool) -> Result<(), String> {
+    with_index(&app, |i| i.set_pinned(&id, on))
+}
+
+#[tauri::command(async)]
+fn set_hidden(app: AppHandle, ids: Vec<String>, on: bool) -> Result<(), String> {
+    with_index(&app, |i| i.set_hidden(&ids, on))
+}
+
+#[tauri::command(async)]
+fn list_groups(app: AppHandle) -> Result<Vec<Group>, String> {
+    with_index(&app, |i| i.groups())
+}
+
+#[tauri::command(async)]
+fn create_group(app: AppHandle, name: String, color: String) -> Result<i64, String> {
+    with_index(&app, |i| i.create_group(&name, &color))
+}
+
+#[tauri::command(async)]
+fn rename_group(app: AppHandle, id: i64, name: String) -> Result<(), String> {
+    with_index(&app, |i| i.rename_group(id, &name))
+}
+
+#[tauri::command(async)]
+fn delete_group(app: AppHandle, id: i64) -> Result<(), String> {
+    with_index(&app, |i| i.delete_group(id))
+}
+
+#[tauri::command(async)]
+fn add_to_group(app: AppHandle, group: i64, ids: Vec<String>) -> Result<(), String> {
+    with_index(&app, |i| i.add_to_group(group, &ids))
+}
+
+#[tauri::command(async)]
+fn remove_from_group(app: AppHandle, group: i64, ids: Vec<String>) -> Result<(), String> {
+    with_index(&app, |i| i.remove_from_group(group, &ids))
+}
+
+/// `cd '<folder>' && claude --resume <id>`, naming the config dir when it isn't
+/// the default one (Claude Code lists sessions per folder and config dir).
+#[tauri::command(async)]
+fn resume_command_for(app: AppHandle, id: String) -> Result<String, String> {
+    let s = with_index(&app, |i| i.get(&id))?.ok_or_else(|| "This session is no longer in Ezzio.".to_string())?;
+    if s.from_archive {
+        return Err("Claude Code deleted this transcript, so it can't be resumed.".into());
+    }
+    let linux = wsl_linux_path(&s.config_dir);
+    let default_dir = linux.as_deref().is_some_and(|p| {
+        p == "/root/.claude" || (p.starts_with("/home/") && p.ends_with("/.claude") && p.matches('/').count() == 3)
+    });
+    let config = if default_dir { None } else { linux };
+    Ok(resume_command(s.cwd.as_deref(), &s.id, config.as_deref()))
 }
 
 /// Sessions matching a search, best first.
@@ -323,6 +417,17 @@ pub fn run() {
             session_history,
             get_session,
             search,
+            rename_session,
+            set_archived,
+            set_pinned,
+            set_hidden,
+            list_groups,
+            create_group,
+            rename_group,
+            delete_group,
+            add_to_group,
+            remove_from_group,
+            resume_command_for,
             get_subagent,
             list_unread,
             mark_read,

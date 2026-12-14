@@ -176,6 +176,7 @@ impl Index {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA)?;
+        conn.execute_batch(crate::organize::SCHEMA)?;
         let index = Index { conn };
         index.migrate()?;
         Ok(index)
@@ -403,7 +404,11 @@ impl Index {
         let mut sorted: Vec<&(String, String)> = texts.iter().collect();
         sorted.sort_by_key(|(k, _)| kind_rank(k));
         let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM search WHERE session_id = ?1 AND kind != 'history'", params![session_id])?;
+        // The user's name and history rows are kept; they don't come from the transcript.
+        tx.execute(
+            "DELETE FROM search WHERE session_id = ?1 AND kind NOT IN ('history', 'name')",
+            params![session_id],
+        )?;
         {
             let mut stmt = tx.prepare("INSERT INTO search (session_id, kind, text) VALUES (?1, ?2, ?3)")?;
             let mut left = SEARCH_CAP_BYTES;
@@ -426,7 +431,8 @@ impl Index {
     /// Sessions matching `q`, best first, one hit per session.
     pub fn search(&self, q: &str, limit: usize) -> Result<Vec<SearchHit>, CoreError> {
         let mut hits = Vec::new();
-        let mut seen = HashSet::new();
+        // Hidden sessions never show in search.
+        let mut seen = self.hidden_ids()?;
         let mut push = |h: SearchHit, hits: &mut Vec<SearchHit>| {
             if hits.len() < limit && seen.insert(h.session_id.clone()) {
                 hits.push(h);

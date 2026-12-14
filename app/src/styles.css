@@ -118,3 +118,22 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .link, .linkish { color: var(--blue); }
 .linkish { background: none; border: 0; padding: 0; font-size: 12px; }
 .snippet { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field { height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); color: var(--text); font: inherit; min-width: 0; }
+.field:focus { outline: none; border-color: #3a4252; }
+.grow-field { flex: 1; }
+.rename { display: flex; flex-direction: column; gap: 6px; }
+.subtitle-line { color: var(--dim); font-size: 13px; margin-top: 4px; }
+.swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 8px; vertical-align: middle; }
+.swatches { display: flex; gap: 6px; }
+.swatch-btn { width: 20px; height: 20px; border-radius: 5px; border: 2px solid transparent; }
+.swatch-btn.on { border-color: #fff; }
+.icon-mini { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line2); background: var(--panel); line-height: 1; }
+.side-item.drop { outline: 2px dashed var(--blue); outline-offset: -2px; }
+.hint { padding: 0 10px; }
+.group-chip { display: inline-flex; align-items: center; gap: 2px; color: var(--soft); background: transparent; }
+.group-chip .x { border: 0; background: none; color: var(--dim); padding: 0 0 0 6px; }
+.picker { gap: 6px; }
+.error { color: #f5a3a3; font-size: 12px; }
+.danger { color: #f5a3a3; }
+.selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--rowsel); }
+.pin { color: var(--orange); font-size: 10px; }

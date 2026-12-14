@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
-import { api, relativeTime, type HistoryPrompt, type SessionDetail, type Turn } from "../api";
+import { api, relativeTime, type Group, type HistoryPrompt, type SessionDetail, type Turn } from "../api";
 import { TurnView } from "./Transcript";
+import { GroupPicker } from "./GroupPicker";
 import { orgBadge, statusLabel, type HubRow } from "./model";
 
-export function Detail({ row, prompts }: { row: HubRow | null; prompts: number | null }) {
+export function Detail({ row, prompts, groups, onChanged }: { row: HubRow | null; prompts: number | null; groups: Group[]; onChanged: () => void }) {
+  const [renaming, setRenaming] = useState(false);
+  useEffect(() => setRenaming(false), [row?.id]);
   if (!row) return <section className="detail"><p className="meta">Pick a session to see it here.</p></section>;
   return (
     <section className="detail" aria-label="Session detail">
@@ -13,19 +16,88 @@ export function Detail({ row, prompts }: { row: HubRow | null; prompts: number |
           return <span key={o} className="chip" style={{ color: b.fg, background: b.bg, borderColor: b.border }}>Account {b.label}</span>;
         })}
         <span className={`status ${row.status}`}>{statusLabel(row.status)}</span>
+        {row.archived && <span className="pill">Archived</span>}
+        {row.hidden && <span className="pill">Hidden</span>}
       </div>
-      <h2>{row.title}</h2>
+      <Title row={row} editing={renaming} setEditing={setRenaming} onChanged={onChanged} />
       <div className="meta">
         {row.project} · {relativeTime(row.lastActivity)}
         {prompts !== null && ` · ${prompts} ${prompts === 1 ? "turn" : "turns"}`}
       </div>
+      <div className="chips">
+        {row.groupIds.map((gid) => {
+          const g = groups.find((x) => x.id === gid);
+          if (!g) return null;
+          return (
+            <span key={gid} className="chip group-chip" style={{ borderColor: g.color }}>
+              <i className="swatch" style={{ background: g.color }} />{g.name}
+              <button className="x" aria-label={`Remove from ${g.name}`} onClick={() => api.removeFromGroup(gid, [row.id]).then(onChanged)}>×</button>
+            </span>
+          );
+        })}
+        <GroupPicker groups={groups} ids={[row.id]} onDone={onChanged} />
+      </div>
+      <Actions row={row} onRename={() => setRenaming(true)} onChanged={onChanged} />
       {row.status === "gone" ? <GoneCard id={row.id} /> : <TranscriptPane id={row.id} version={row.lastActivity} />}
-      {row.status === "unread" && (
-        <div className="actions">
-          <button className="btn" onClick={() => api.markRead(row.id)}>Mark read</button>
-        </div>
-      )}
     </section>
+  );
+}
+
+type TitleProps = { row: HubRow; editing: boolean; setEditing: (on: boolean) => void; onChanged: () => void };
+
+function Title({ row, editing, setEditing, onChanged }: TitleProps) {
+  const [name, setName] = useState(row.title);
+  useEffect(() => setName(row.title), [row.id, row.title, editing]);
+  const save = async (value: string | null) => {
+    await api.renameSession(row.id, value);
+    setEditing(false);
+    onChanged();
+  };
+  if (editing) {
+    return (
+      <div className="rename">
+        <div className="row-line">
+          <input className="field grow-field" aria-label="Session name" autoFocus value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") save(name); if (e.key === "Escape") setEditing(false); }} />
+          <button className="btn primary" onClick={() => save(name)}>Save</button>
+          <button className="btn" onClick={() => setEditing(false)}>Cancel</button>
+        </div>
+        <span className="meta">Saved in Ezzio and searchable. The AI title stays as a second line.</span>
+        {row.aiTitle && <button className="linkish" onClick={() => save(null)}>Use the AI title again</button>}
+      </div>
+    );
+  }
+  return (
+    <div>
+      <h2>{row.title}</h2>
+      {row.aiTitle && <div className="subtitle-line">{row.aiTitle}</div>}
+    </div>
+  );
+}
+
+function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => void; onChanged: () => void }) {
+  const [copied, setCopied] = useState("");
+  const run = (f: () => Promise<unknown>) => f().then(onChanged);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(await api.resumeCommand(row.id));
+      setCopied("Copied");
+    } catch (e) {
+      setCopied(String(e));
+    }
+    setTimeout(() => setCopied(""), 2500);
+  };
+  return (
+    <div className="actions">
+      {row.status === "unread" && <button className="btn" onClick={() => run(() => api.markRead(row.id))}>Mark read</button>}
+      <button className="btn" onClick={() => run(() => api.setPinned(row.id, !row.pinned))}>{row.pinned ? "Unpin" : "Pin"}</button>
+      <button className="btn" onClick={() => run(() => api.setArchived([row.id], !row.archived))}>{row.archived ? "Unarchive" : "Archive"}</button>
+      <button className="btn" onClick={() => run(() => api.setHidden([row.id], !row.hidden))}>{row.hidden ? "Unhide" : "Hide"}</button>
+      <button className="btn" onClick={onRename}>Rename</button>
+      {row.status !== "gone" && <button className="btn" onClick={copy}>Copy command</button>}
+      {copied && <span className="meta">{copied}</span>}
+    </div>
   );
 }
 

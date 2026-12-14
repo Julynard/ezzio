@@ -79,3 +79,23 @@ describe("statusLabel", () => {
     expect(statusLabel("gone")).toBe("Transcript deleted");
   });
 });
+
+import { nextSelection } from "./model";
+
+describe("nextSelection", () => {
+  const order = ["a", "b", "c", "d", "e"];
+  it("a plain click selects only that row and sets the anchor", () => {
+    expect(nextSelection({ ids: ["a", "b"], anchor: "a" }, "c", "single", order)).toEqual({ ids: ["c"], anchor: "c" });
+  });
+  it("ctrl-click toggles a row", () => {
+    expect(nextSelection({ ids: ["a"], anchor: "a" }, "c", "toggle", order)).toEqual({ ids: ["a", "c"], anchor: "c" });
+    expect(nextSelection({ ids: ["a", "c"], anchor: "c" }, "a", "toggle", order)).toEqual({ ids: ["c"], anchor: "a" });
+  });
+  it("shift-click selects the range from the anchor, in list order", () => {
+    expect(nextSelection({ ids: ["b"], anchor: "b" }, "d", "range", order)).toEqual({ ids: ["b", "c", "d"], anchor: "b" });
+    expect(nextSelection({ ids: ["d"], anchor: "d" }, "b", "range", order)).toEqual({ ids: ["b", "c", "d"], anchor: "d" });
+  });
+  it("shift-click with no anchor acts like a plain click", () => {
+    expect(nextSelection({ ids: [], anchor: null }, "c", "range", order)).toEqual({ ids: ["c"], anchor: "c" });
+  });
+});

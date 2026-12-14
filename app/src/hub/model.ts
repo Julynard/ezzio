@@ -91,3 +91,20 @@ const LABELS: Record<Status, string> = {
 export function statusLabel(s: Status): string {
   return LABELS[s];
 }
+
+export type Selection = { ids: string[]; anchor: string | null };
+
+// Selection after a click: plain, Ctrl/Cmd (toggle) or Shift (range from the anchor).
+export function nextSelection(cur: Selection, id: string, mode: "single" | "toggle" | "range", order: string[]): Selection {
+  if (mode === "toggle") {
+    const ids = cur.ids.includes(id) ? cur.ids.filter((x) => x !== id) : [...cur.ids, id];
+    return { ids, anchor: id };
+  }
+  if (mode === "range" && cur.anchor !== null && order.includes(cur.anchor)) {
+    const [a, b] = [order.indexOf(cur.anchor), order.indexOf(id)].sort((x, y) => x - y);
+    return { ids: order.slice(a, b + 1), anchor: cur.anchor };
+  }
+  return { ids: [id], anchor: id };
+}
+
+export const GROUP_COLORS = ["#E8964A", "#5B8DEF", "#4CC38A", "#C084FC", "#F472B6", "#FACC15"];

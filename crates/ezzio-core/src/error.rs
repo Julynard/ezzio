@@ -14,4 +14,7 @@ pub enum CoreError {
     InvalidSettings(String),
     #[error("settings.json changed since the plan was made")]
     Changed,
+    /// A request that can't be done, with a message for the person.
+    #[error("{0}")]
+    Invalid(String),
 }

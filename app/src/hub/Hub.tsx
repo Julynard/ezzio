@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, onDirsReady, onIndexChanged, onUnreadChanged, type SearchHit, type SessionRow } from "../api";
+import { api, onDirsReady, onIndexChanged, onUnreadChanged, type Group, type SearchHit, type SessionRow } from "../api";
 import { Detail } from "./Detail";
-import { FILTERS, filterCounts, filterRows, projectCounts, type Filter, type HubRow } from "./model";
+import { FILTERS, filterCounts, filterRows, nextSelection, projectCounts, type Filter, type HubRow, type Selection } from "./model";
+import { SelectionBar } from "./SelectionBar";
 import { SessionList } from "./SessionList";
 import { Sidebar } from "./Sidebar";
 
@@ -9,29 +10,65 @@ function toHubRow(s: SessionRow): HubRow {
   return {
     id: s.id,
     title: s.title,
-    aiTitle: null,
+    aiTitle: s.ai_title,
     project: s.project,
     lastActivity: s.last_activity,
     orgIds: s.org_ids,
     status: s.gone ? "gone" : s.running ? "running" : s.unread_n ? "unread" : "done",
     unreadN: s.unread_n,
-    pinned: false,
-    archived: false,
-    hidden: false,
-    groupIds: [],
+    pinned: s.pinned,
+    archived: s.archived,
+    hidden: s.hidden,
+    groupIds: s.group_ids,
   };
+}
+
+function GroupActions({ group, onChanged, onDeleted }: { group: Group; onChanged: () => void; onDeleted: () => void }) {
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(group.name);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setRenaming(false); setConfirm(false); setName(group.name); setError(""); }, [group.id, group.name]);
+  if (renaming) {
+    return (
+      <span className="row-line">
+        <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)}
+          onKeyDown={async (e) => {
+            if (e.key === "Escape") setRenaming(false);
+            if (e.key === "Enter") {
+              try { await api.renameGroup(group.id, name); setRenaming(false); onChanged(); } catch (err) { setError(String(err)); }
+            }
+          }} />
+        {error && <span className="error">{error}</span>}
+      </span>
+    );
+  }
+  return (
+    <span className="row-line">
+      <button className="linkish" onClick={() => setRenaming(true)}>Rename group</button>
+      <button className="linkish danger" onClick={async () => {
+        if (!confirm) { setConfirm(true); return; }
+        await api.deleteGroup(group.id);
+        onDeleted();
+      }}>{confirm ? "Click again to delete (sessions stay)" : "Delete group"}</button>
+    </span>
+  );
 }
 
 export function Hub({ query }: { query: string }) {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>("all");
+  const [groupId, setGroupId] = useState<number | null>(null);
   const [project, setProject] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [sel, setSel] = useState<Selection>({ ids: [], anchor: null });
 
   const refresh = async () => {
     try {
-      setSessions(await api.listSessions());
+      const [s, g] = await Promise.all([api.listSessions(), api.listGroups()]);
+      setSessions(s);
+      setGroups(g);
     } finally {
       setLoading(false);
     }
@@ -56,41 +93,58 @@ export function Hub({ query }: { query: string }) {
   }, [q, sessions]);
 
   const visible = useMemo(() => {
-    if (!q) return filterRows(rows, filter, null, project);
+    if (!q) return filterRows(rows, groupId !== null || project !== null ? "all" : filter, groupId, project);
     if (!hits) return [];
     // Search covers archived and deleted sessions too; hidden ones never show.
     const byId = new Map(rows.map((r) => [r.id, r]));
     return hits
       .map((h) => byId.get(h.session_id))
-      .filter((r): r is HubRow => !!r && !r.hidden && (project === null || r.project === project));
-  }, [rows, filter, project, q, hits]);
+      .filter((r): r is HubRow => !!r && !r.hidden && (groupId === null || r.groupIds.includes(groupId)) && (project === null || r.project === project));
+  }, [rows, filter, groupId, project, q, hits]);
   const snippets = useMemo(() => new Map((hits ?? []).map((h) => [h.session_id, h.snippet])), [hits]);
 
-  const sel = visible.find((r) => r.id === selected) ?? visible[0] ?? null;
-  const prompts = sel ? sessions.find((s) => s.id === sel.id)?.prompts ?? null : null;
+  const selectedIds = sel.ids.filter((id) => visible.some((r) => r.id === id));
+  const primary = visible.find((r) => r.id === (selectedIds.length === 1 ? selectedIds[0] : sel.anchor)) ?? (selectedIds.length === 0 ? visible[0] : undefined) ?? null;
+  const group = groups.find((g) => g.id === groupId) ?? null;
   const title = q
-    ? `Results for “${query.trim()}”`
-    : project ?? FILTERS.find((f) => f.id === filter)?.label ?? "All";
+    ? `Results for “${q}”`
+    : group?.name ?? project ?? FILTERS.find((f) => f.id === filter)?.label ?? "All";
+
+  const onClick = (id: string, mode: "single" | "toggle" | "range") => {
+    setSel((cur) => nextSelection(cur, id, mode, visible.map((r) => r.id)));
+    const row = rows.find((r) => r.id === id);
+    if (mode === "single" && row?.status === "unread") api.markRead(id).then(refresh);
+  };
 
   return (
     <div className="panes">
       <Sidebar
         filter={filter}
         counts={filterCounts(rows)}
-        onFilter={(f) => { setFilter(f); setProject(null); }}
+        onFilter={(f) => { setFilter(f); setProject(null); setGroupId(null); }}
+        groups={groups}
+        groupId={groupId}
+        onGroup={(id) => { setGroupId(id); setProject(null); }}
+        onGroupsChanged={refresh}
         projects={projectCounts(filterRows(rows, "all", null, null))}
         project={project}
-        onProject={setProject}
+        onProject={(p) => { setProject(p); setGroupId(null); }}
       />
       <SessionList
         title={title}
+        actions={group && !q ? <GroupActions group={group} onChanged={refresh} onDeleted={() => { setGroupId(null); refresh(); }} /> : undefined}
         rows={visible}
         snippets={q ? snippets : undefined}
-        selected={sel?.id ?? null}
-        onSelect={setSelected}
+        selected={selectedIds.length ? selectedIds : primary ? [primary.id] : []}
+        onClick={onClick}
         loading={loading || (!!q && hits === null)}
+        bar={selectedIds.length > 1 ? (
+          <SelectionBar ids={selectedIds} groups={groups} onDone={() => { setSel({ ids: [], anchor: null }); refresh(); }} onClear={() => setSel({ ids: [], anchor: null })} />
+        ) : undefined}
       />
-      <Detail row={sel} prompts={prompts} />
+      {selectedIds.length > 1
+        ? <section className="detail"><p className="meta">{selectedIds.length} sessions selected. Use the bar above the list to group, archive or hide them.</p></section>
+        : <Detail row={primary} prompts={primary ? sessions.find((s) => s.id === primary.id)?.prompts ?? null : null} groups={groups} onChanged={refresh} />}
     </div>
   );
 }

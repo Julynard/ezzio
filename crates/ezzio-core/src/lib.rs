@@ -7,6 +7,7 @@ pub mod events;
 pub mod history;
 pub mod hooks;
 pub mod index;
+pub mod organize;
 pub mod scan;
 pub mod session;
 pub mod sources;

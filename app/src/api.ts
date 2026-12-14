@@ -12,6 +12,11 @@ export type SessionRow = {
   running: boolean;
   from_archive: boolean;
   gone: boolean;
+  ai_title: string | null;
+  archived: boolean;
+  pinned: boolean;
+  hidden: boolean;
+  group_ids: number[];
   unread_n: number | null;
 };
 
@@ -32,6 +37,8 @@ export type SubagentRun = { agent_type: string; description: string; path: strin
 export type SessionDetail = { turns: Turn[]; subagents: SubagentRun[]; archived: boolean };
 
 export type SearchHit = { session_id: string; kind: string; snippet: string };
+
+export type Group = { id: number; name: string; color: string; count: number };
 
 export type UnreadEntry = {
   session_id: string;
@@ -59,6 +66,17 @@ export const api = {
   getSession: (id: string) => invoke<SessionDetail>("get_session", { id }),
   getSubagent: (id: string, n: number) => invoke<Turn[]>("get_subagent", { id, n }),
   search: (q: string) => invoke<SearchHit[]>("search", { q }),
+  renameSession: (id: string, name: string | null) => invoke<void>("rename_session", { id, name }),
+  setArchived: (ids: string[], on: boolean) => invoke<void>("set_archived", { ids, on }),
+  setPinned: (id: string, on: boolean) => invoke<void>("set_pinned", { id, on }),
+  setHidden: (ids: string[], on: boolean) => invoke<void>("set_hidden", { ids, on }),
+  listGroups: () => invoke<Group[]>("list_groups"),
+  createGroup: (name: string, color: string) => invoke<number>("create_group", { name, color }),
+  renameGroup: (id: number, name: string) => invoke<void>("rename_group", { id, name }),
+  deleteGroup: (id: number) => invoke<void>("delete_group", { id }),
+  addToGroup: (group: number, ids: string[]) => invoke<void>("add_to_group", { group, ids }),
+  removeFromGroup: (group: number, ids: string[]) => invoke<void>("remove_from_group", { group, ids }),
+  resumeCommand: (id: string) => invoke<string>("resume_command_for", { id }),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),
