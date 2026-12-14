@@ -164,3 +164,99 @@ impl Index {
             .optional()?)
     }
 }
+
+/// What can be shared from the first account's folder when adding one.
+pub const SHAREABLE: &[&str] = &["skills", "commands", "agents", "CLAUDE.md", "settings.json"];
+
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize)]
+pub struct AddAccount {
+    pub name: String,
+    /// Link the first account's skills, commands, agents, CLAUDE.md, settings.
+    pub share_setup: bool,
+    /// Link the first account's sessions folder (one shared projects/).
+    pub share_sessions: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Step {
+    pub label: String,
+    /// Run as-is inside WSL (`wsl.exe -e …`): an argument list, never a shell line.
+    pub argv: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AddPlan {
+    pub dir: String,
+    pub steps: Vec<Step>,
+}
+
+fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_string()
+}
+
+/// The steps that add an account folder `~/.claude-<name>` next to
+/// `first_dir` (the first account's folder). `present` = which of SHAREABLE
+/// exist in `first_dir`.
+pub fn add_account_plan(home: &str, first_dir: &str, existing: &[String], a: &AddAccount, present: &[&str]) -> Result<AddPlan, CoreError> {
+    let base = slug(&a.name);
+    if base.is_empty() {
+        return Err(CoreError::Invalid("Give the account a name with letters or digits.".into()));
+    }
+    let mut dir = format!("{home}/.claude-{base}");
+    let mut n = 2;
+    while existing.iter().any(|e| *e == dir) {
+        dir = format!("{home}/.claude-{base}-{n}");
+        n += 1;
+    }
+    let mut steps = vec![Step { label: format!("Create {dir}"), argv: vec!["mkdir".into(), "-p".into(), dir.clone()] }];
+    let link = |what: &str, label: String| Step {
+        label,
+        argv: vec!["ln".into(), "-s".into(), format!("{first_dir}/{what}"), format!("{dir}/{what}")],
+    };
+    if a.share_setup {
+        for what in SHAREABLE.iter().filter(|w| present.contains(w)) {
+            steps.push(link(what, format!("Share {what} from {first_dir}")));
+        }
+    }
+    if a.share_sessions {
+        steps.push(link("projects", format!("Share the sessions folder of {first_dir}")));
+    }
+    Ok(AddPlan { dir, steps })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResumeAs {
+    /// The target account's folder already has the session (shared folder).
+    Direct,
+    /// Copy the transcript into the target's projects folder first (a fork:
+    /// the original is never changed), then resume there.
+    CopyFirst { from: PathBuf, to: PathBuf },
+}
+
+pub fn resume_as(session_file: &Path, project_dir: &str, target_dir: &Path) -> ResumeAs {
+    let name = session_file.file_name().unwrap_or_default();
+    let to = target_dir.join("projects").join(project_dir).join(name);
+    if to.exists() {
+        ResumeAs::Direct
+    } else {
+        ResumeAs::CopyFirst { from: session_file.to_path_buf(), to }
+    }
+}
+
+/// Copies a transcript for Resume as; refuses to replace an existing file.
+pub fn copy_for_resume(from: &Path, to: &Path) -> Result<(), CoreError> {
+    if let Some(dir) = to.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let mut out = fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+    std::io::copy(&mut fs::File::open(from)?, &mut out)?;
+    Ok(())
+}

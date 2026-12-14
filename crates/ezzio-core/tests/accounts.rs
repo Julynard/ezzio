@@ -168,3 +168,79 @@ mod store {
         assert!(index.accounts(&only_p).unwrap().iter().find(|a| a.org == "org-p").unwrap().is_default);
     }
 }
+
+mod add {
+    use ezzio_core::accounts::{add_account_plan, AddAccount};
+
+    fn plan(name: &str, setup: bool, sessions: bool, existing: &[&str]) -> ezzio_core::accounts::AddPlan {
+        let existing: Vec<String> = existing.iter().map(|s| s.to_string()).collect();
+        add_account_plan("/home/dev", "/home/dev/.claude", &existing, &AddAccount { name: name.into(), share_setup: setup, share_sessions: sessions }, &["skills", "CLAUDE.md"]).unwrap()
+    }
+
+    #[test]
+    fn slug_and_argument_lists_are_safe() {
+        let p = plan("Work; rm -rf ~ `x` $(id)", false, false, &[]);
+        assert_eq!(p.dir, "/home/dev/.claude-work-rm-rf-x-id");
+        assert_eq!(p.steps.len(), 1);
+        assert_eq!(p.steps[0].argv, vec!["mkdir", "-p", "/home/dev/.claude-work-rm-rf-x-id"]);
+        assert!(add_account_plan("/home/dev", "/home/dev/.claude", &[], &AddAccount { name: " ; ".into(), share_setup: false, share_sessions: false }, &[]).is_err());
+    }
+
+    #[test]
+    fn slug_is_unique() {
+        let p = plan("Work", false, false, &["/home/dev/.claude-work", "/home/dev/.claude-work-2"]);
+        assert_eq!(p.dir, "/home/dev/.claude-work-3");
+    }
+
+    #[test]
+    fn sharing_steps_only_when_asked() {
+        let p = plan("Work", true, true, &[]);
+        let argvs: Vec<Vec<&str>> = p.steps.iter().map(|s| s.argv.iter().map(String::as_str).collect()).collect();
+        assert_eq!(
+            argvs,
+            vec![
+                vec!["mkdir", "-p", "/home/dev/.claude-work"],
+                vec!["ln", "-s", "/home/dev/.claude/skills", "/home/dev/.claude-work/skills"],
+                vec!["ln", "-s", "/home/dev/.claude/CLAUDE.md", "/home/dev/.claude-work/CLAUDE.md"],
+                vec!["ln", "-s", "/home/dev/.claude/projects", "/home/dev/.claude-work/projects"],
+            ]
+        );
+        assert!(p.steps.iter().all(|s| !s.label.is_empty()));
+    }
+}
+
+mod resume {
+    use std::fs;
+
+    use ezzio_core::accounts::{copy_for_resume, resume_as, ResumeAs};
+
+    #[test]
+    fn direct_when_file_already_there() {
+        let t = tempfile::tempdir().unwrap();
+        let src = t.path().join("a/projects/-home-dev-shop/s1.jsonl");
+        let target = t.path().join("b");
+        fs::create_dir_all(src.parent().unwrap()).unwrap();
+        fs::write(&src, "x").unwrap();
+        fs::create_dir_all(target.join("projects/-home-dev-shop")).unwrap();
+        fs::write(target.join("projects/-home-dev-shop/s1.jsonl"), "x").unwrap();
+        assert_eq!(resume_as(&src, "-home-dev-shop", &target), ResumeAs::Direct);
+    }
+
+    #[test]
+    fn copy_first_when_not_shared_and_never_overwrite() {
+        let t = tempfile::tempdir().unwrap();
+        let src = t.path().join("a/projects/-home-dev-shop/s1.jsonl");
+        fs::create_dir_all(src.parent().unwrap()).unwrap();
+        fs::write(&src, "original").unwrap();
+        let target = t.path().join("b");
+        let plan = resume_as(&src, "-home-dev-shop", &target);
+        let to = target.join("projects/-home-dev-shop/s1.jsonl");
+        assert_eq!(plan, ResumeAs::CopyFirst { from: src.clone(), to: to.clone() });
+        copy_for_resume(&src, &to).unwrap();
+        assert_eq!(fs::read_to_string(&to).unwrap(), "original");
+        assert_eq!(fs::read_to_string(&src).unwrap(), "original", "source untouched");
+        fs::write(&src, "changed").unwrap();
+        assert!(copy_for_resume(&src, &to).is_err(), "an existing copy is never overwritten");
+        assert_eq!(fs::read_to_string(&to).unwrap(), "original");
+    }
+}
