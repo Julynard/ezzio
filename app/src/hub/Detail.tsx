@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, relativeTime, type Group, type HistoryPrompt, type SessionDetail, type Turn } from "../api";
 import { TurnView } from "./Transcript";
+import { turnsMatching } from "../term/find";
 import { DeleteDialog } from "./DeleteDialog";
 import { GroupPicker } from "./GroupPicker";
 import { useTerm } from "../term/context";
@@ -138,7 +139,7 @@ function GoneCard({ id }: { id: string }) {
   );
 }
 
-export function TranscriptPane({ id, version }: { id: string; version: string | null }) {
+export function TranscriptPane({ id, version, filter }: { id: string; version: string | null; filter?: string }) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [error, setError] = useState("");
   const [all, setAll] = useState(false);
@@ -156,6 +157,16 @@ export function TranscriptPane({ id, version }: { id: string; version: string | 
   if (!detail) return <p className="meta">Reading transcript…</p>;
   if (panel) return <SubagentPanel id={id} detail={detail} onClose={() => setPanel(false)} />;
   const turns = detail.turns;
+  if (filter !== undefined) {
+    // Find in the whole session: only turns with a match, matches marked.
+    const hits = turnsMatching(turns, filter);
+    return (
+      <>
+        <span className="cap">{filter.trim() ? `${hits.length} of ${turns.length} turns match` : `All ${turns.length} turns`}</span>
+        {hits.map((n) => <TurnView key={n} turn={turns[n]} mark={filter.trim()} />)}
+      </>
+    );
+  }
   const shown = all ? turns : turns.slice(-1);
   const openPanel = detail.subagents.length ? () => setPanel(true) : undefined;
   return (

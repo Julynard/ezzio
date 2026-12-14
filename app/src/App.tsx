@@ -92,7 +92,8 @@ export default function App() {
         {view === "settings" && <Connect />}
         {tabs.map((t) => (
           <TerminalView key={t.id} tab={t} visible={view === t.id} onClose={() => close(t.id)} onResume={() => resume(t)}
-            onViewed={() => { if (t.sessionId) api.markRead(t.sessionId).catch(() => {}); }} />
+            onViewed={() => { if (t.sessionId) api.markRead(t.sessionId).catch(() => {}); }}
+            onSearchAll={(text) => { setQuery(text); setView("sessions"); }} />
         ))}
         {newOpen && <NewSession onStart={open} onCancel={() => setNewOpen(false)} />}
         {quitAsk && <QuitDialog running={tabs.filter((t) => t.alive).length} onCancel={() => setQuitAsk(false)} />}

@@ -165,3 +165,6 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .qc:disabled { opacity: .45; cursor: default; }
 .palette { width: min(640px, 92vw); }
 .palette-list { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow-y: auto; }
+.findbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.findbar .field { width: 240px; }
+mark { background: #E8964A; color: #1a1208; border-radius: 2px; }

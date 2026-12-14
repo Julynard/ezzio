@@ -3,16 +3,20 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { TranscriptPane } from "../hub/Detail";
 import { CommandPalette } from "./CommandPalette";
+import { FindBar, type Scope } from "./FindBar";
 import { entry } from "./host";
 import { QuickCommands } from "./QuickCommands";
 import type { Tab } from "./tabs";
 
-type Props = { tab: Tab; visible: boolean; onResume: () => void; onClose: () => void; onViewed: () => void };
+type Props = { tab: Tab; visible: boolean; onResume: () => void; onClose: () => void; onViewed: () => void; onSearchAll: (q: string) => void };
 
-export function TerminalView({ tab, visible, onResume, onClose, onViewed }: Props) {
+export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSearchAll }: Props) {
   const box = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<"terminal" | "transcript">("terminal");
   const [palette, setPalette] = useState(false);
+  const [find, setFind] = useState(false);
+  const [scope, setScope] = useState<Scope>("terminal");
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     const e = entry(tab.id);
@@ -24,6 +28,11 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed }: Prop
     e.term.attachCustomKeyEventHandler((ev) => {
       if (ev.type === "keydown" && ev.ctrlKey && !ev.shiftKey && ev.key === "/") {
         setPalette(true);
+        return false;
+      }
+      // Ctrl+Shift+F opens Ezzio's find bar; Ctrl+F stays with the CLI.
+      if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && ev.key.toLowerCase() === "f") {
+        setFind(true);
         return false;
       }
       return true;
@@ -63,6 +72,18 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed }: Prop
           )}
         </div>
       </div>
+      {find && (
+        <FindBar
+          tabId={tab.id}
+          hasSession={!!tab.sessionId}
+          scope={scope}
+          onScope={(sc) => { setScope(sc); setView(sc === "session" ? "transcript" : "terminal"); }}
+          query={q}
+          onQuery={setQ}
+          onAll={(text) => onSearchAll(text)}
+          onClose={() => { setFind(false); setScope("terminal"); setView("terminal"); entry(tab.id).term.focus(); }}
+        />
+      )}
       {!tab.alive && (
         <div className="exited" role="status">
           <span>Claude Code exited{tab.exitCode !== null ? ` (code ${tab.exitCode})` : ""}.</span>
@@ -76,7 +97,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed }: Prop
         <CommandPalette tabId={tab.id} configDir={tab.configDir} onClose={() => { setPalette(false); entry(tab.id).term.focus(); }} />
       )}
       {view === "transcript" && tab.sessionId && (
-        <div className="termtranscript"><TranscriptPane id={tab.sessionId} version={null} /></div>
+        <div className="termtranscript"><TranscriptPane id={tab.sessionId} version={null} filter={find && scope === "session" ? q : undefined} /></div>
       )}
     </div>
   );

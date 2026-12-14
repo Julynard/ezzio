@@ -1,4 +1,10 @@
 import type { Item, Turn } from "../api";
+import { highlight } from "../term/find";
+
+function Marked({ text, mark }: { text: string; mark?: string }) {
+  if (!mark) return <>{text}</>;
+  return <>{highlight(text, mark).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</>;
+}
 
 function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
@@ -12,13 +18,13 @@ function contextSummary(i: Extract<Item, { kind: "context" }>) {
   return parts.join(", ");
 }
 
-function Card({ item, onSubagents }: { item: Item; onSubagents?: () => void }) {
+function Card({ item, onSubagents, mark }: { item: Item; onSubagents?: () => void; mark?: string }) {
   switch (item.kind) {
     case "prompt":
       return (
         <div className="card">
           <div className="cap">You</div>
-          <div className="prompt-text">{item.text}</div>
+          <div className="prompt-text"><Marked text={item.text} mark={mark} /></div>
           {item.images > 0 && <span className="meta">{plural(item.images, "image")} pasted</span>}
         </div>
       );
@@ -26,7 +32,7 @@ function Card({ item, onSubagents }: { item: Item; onSubagents?: () => void }) {
       return (
         <div className="card">
           <div className="row-line"><span className="pill">Sent while Claude was working</span></div>
-          <div className="prompt-text">{item.text}</div>
+          <div className="prompt-text"><Marked text={item.text} mark={mark} /></div>
         </div>
       );
     case "context":
@@ -45,7 +51,7 @@ function Card({ item, onSubagents }: { item: Item; onSubagents?: () => void }) {
               {item.exit !== null ? `exit ${item.exit}` : item.failed ? "failed" : "no result yet"}
             </span>
           </div>
-          <div className="mono clip">{item.command}</div>
+          <div className="mono clip"><Marked text={item.command} mark={mark} /></div>
         </div>
       );
     case "edit":
@@ -55,7 +61,7 @@ function Card({ item, onSubagents }: { item: Item; onSubagents?: () => void }) {
             <span>Edited file</span>
             <span className="mono"><span className="add">+{item.added}</span> <span className="del">−{item.removed}</span></span>
           </div>
-          <div className="mono clip">{item.path}</div>
+          <div className="mono clip"><Marked text={item.path} mark={mark} /></div>
         </div>
       );
     case "tools":
@@ -73,17 +79,17 @@ function Card({ item, onSubagents }: { item: Item; onSubagents?: () => void }) {
       return (
         <div className="card">
           <div className="cap">Claude</div>
-          <div className="prompt-text reply">{item.text}</div>
+          <div className="prompt-text reply"><Marked text={item.text} mark={mark} /></div>
         </div>
       );
   }
 }
 
-export function TurnView({ turn, onSubagents }: { turn: Turn; onSubagents?: () => void }) {
+export function TurnView({ turn, onSubagents, mark }: { turn: Turn; onSubagents?: () => void; mark?: string }) {
   return (
     <>
-      {turn.prompt && <Card item={turn.prompt} />}
-      {turn.items.map((it, i) => <Card key={i} item={it} onSubagents={onSubagents} />)}
+      {turn.prompt && <Card item={turn.prompt} mark={mark} />}
+      {turn.items.map((it, i) => <Card key={i} item={it} onSubagents={onSubagents} mark={mark} />)}
     </>
   );
 }
