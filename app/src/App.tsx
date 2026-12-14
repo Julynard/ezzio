@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, onPtyExit, onQuitRequested, onTabsChanged, onUnreadChanged, type TabInfo } from "./api";
 import "./fonts";
@@ -26,6 +27,7 @@ export default function App() {
   const [quitAsk, setQuitAsk] = useState(false);
   const [error, setError] = useState("");
   const [dropOver, setDropOver] = useState(false);
+  const [focusId, setFocusId] = useState<{ id: string; at: number } | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const tabsRef = useRef<Tab[]>([]);
   tabsRef.current = tabs;
@@ -60,6 +62,14 @@ export default function App() {
       }
     });
     subs.push(dropSub);
+    // From the tray popover: show that session (its tab if open, else in the hub).
+    subs.push(listen<string>("open-session", (e) => {
+      const id = e.payload;
+      const tab = tabsRef.current.find((t) => t.alive && t.sessionId === id);
+      if (tab) setView(tab.id);
+      else { setView("sessions"); setFocusId({ id, at: Date.now() }); }
+      api.markRead(id).catch(() => {});
+    }));
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -119,7 +129,7 @@ export default function App() {
         <Header view={view} onView={setView} query={query} onQuery={setQuery} searchRef={searchRef}
           tabs={tabs} onCloseTab={close} onNewSession={() => setNewOpen(true)} />
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
-        {view === "sessions" && <Hub query={query} />}
+        {view === "sessions" && <Hub query={query} focus={focusId} />}
         {view === "settings" && <Connect />}
         {tabs.map((t) => (
           <TerminalView key={t.id} tab={t} visible={view === t.id} onClose={() => close(t.id)} onResume={() => resume(t)}

@@ -190,3 +190,11 @@ mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
 .fill.hot { background: #e5484d; }
 .qc.on { background: var(--sel); }
 .skillchip { color: #b9ceff; border-color: #2c3a55; }
+.popover { height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--pane); border: 1px solid var(--line2); }
+.pop-head .brand { font-size: 15px; }
+.pop-section { display: flex; flex-direction: column; gap: 6px; }
+.pop-item { gap: 6px; }
+.pop-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
+.pop-open:hover { background: #1c2230; }
+.num { min-width: 22px; height: 22px; border-radius: 11px; background: #e5484d; color: #fff; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.pop-foot { margin-top: auto; }

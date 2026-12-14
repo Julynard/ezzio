@@ -28,8 +28,8 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                toggle_main(tray.app_handle());
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
+                toggle_popover(tray.app_handle(), rect);
             }
         })
         .build(app)?;
@@ -70,15 +70,56 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-fn toggle_main<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(w) = app.get_webview_window("main") {
-        let shown = w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false);
-        if shown {
-            let _ = w.minimize();
-        } else {
-            show_main(app);
+pub const POPOVER: &str = "tray";
+const POPOVER_W: f64 = 360.0;
+const POPOVER_H: f64 = 480.0;
+
+/// The tray popover: a small frameless window above the tray icon, hidden
+/// when it loses focus.
+pub fn create_popover<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let w = tauri::WebviewWindowBuilder::new(app, POPOVER, tauri::WebviewUrl::App("index.html?window=tray".into()))
+        .title("Ezzio")
+        .inner_size(POPOVER_W, POPOVER_H)
+        .decorations(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .visible(false)
+        .build()?;
+    let handle = w.clone();
+    w.on_window_event(move |e| {
+        if let tauri::WindowEvent::Focused(false) = e {
+            let _ = handle.hide();
         }
+    });
+    Ok(())
+}
+
+fn toggle_popover<R: Runtime>(app: &AppHandle<R>, rect: tauri::Rect) {
+    let Some(w) = app.get_webview_window(POPOVER) else { return };
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.hide();
+        return;
     }
+    // Above the icon (taskbar at the bottom), centred on it, kept on screen.
+    let scale = w.scale_factor().unwrap_or(1.0);
+    let pos = rect.position.to_physical::<f64>(scale);
+    let size = rect.size.to_physical::<f64>(scale);
+    let (pw, ph) = (POPOVER_W * scale, POPOVER_H * scale);
+    let mut x = pos.x + size.width / 2.0 - pw / 2.0;
+    let mut y = pos.y - ph - 8.0 * scale;
+    if let Ok(Some(m)) = w.current_monitor().or_else(|_| w.primary_monitor()) {
+        let (mx, my) = (m.position().x as f64, m.position().y as f64);
+        let (mw, mh) = (m.size().width as f64, m.size().height as f64);
+        x = x.clamp(mx + 8.0, mx + mw - pw - 8.0);
+        if y < my {
+            y = pos.y + size.height + 8.0 * scale; // taskbar at the top
+        }
+        y = y.min(my + mh - ph - 8.0);
+    }
+    let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    let _ = w.show();
+    let _ = w.set_focus();
 }
 
 /// Windows taskbar colour: dark unless the system uses the light theme.

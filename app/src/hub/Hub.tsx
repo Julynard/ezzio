@@ -59,7 +59,7 @@ function GroupActions({ group, onChanged, onDeleted }: { group: Group; onChanged
   );
 }
 
-export function Hub({ query }: { query: string }) {
+export function Hub({ query, focus }: { query: string; focus?: { id: string; at: number } | null }) {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,6 +85,15 @@ export function Hub({ query }: { query: string }) {
     const tick = setInterval(refresh, 60_000);
     return () => { clearInterval(tick); subs.forEach((p) => p.then((off) => off())); };
   }, []);
+
+  // Asked to show one session (from the tray): clear filters and select it.
+  useEffect(() => {
+    if (!focus) return;
+    setFilter("all");
+    setProject(null);
+    setGroupId(null);
+    setSel({ ids: [focus.id], anchor: focus.id });
+  }, [focus?.at]);
 
   const rows = useMemo(() => sessions.map(toHubRow), [sessions]);
   const q = query.trim();

@@ -125,6 +125,7 @@ export const api = {
   tabStatus: (id: number) => invoke<TabStatus>("tab_status", { id }),
   accountUsage: () => invoke<AccountUsage[]>("account_usage"),
   sessionUsage: (id: string) => invoke<SessionUsage>("session_usage", { id }),
+  showMainWindow: () => invoke<void>("show_main_window"),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),

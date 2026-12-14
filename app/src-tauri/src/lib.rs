@@ -647,6 +647,15 @@ fn session_usage(app: AppHandle, id: String) -> Result<SessionUsage, String> {
     Ok(SessionUsage { share, range, skills_used: s.map(|s| s.skills_used).unwrap_or_default() })
 }
 
+/// From the tray popover: brings the main window forward and hides the popover.
+#[tauri::command]
+fn show_main_window(app: AppHandle) {
+    if let Some(p) = app.get_webview_window(tray::POPOVER) {
+        let _ = p.hide();
+    }
+    tray::show_main(&app);
+}
+
 /// Tray Quit: asks the window first while Claude Code runs in any tab.
 pub(crate) fn request_quit<R: Runtime>(app: &AppHandle<R>) {
     if app.state::<AppState>().ptys.running() > 0 {
@@ -827,6 +836,7 @@ pub fn run() {
             });
 
             tray::create(app.handle())?;
+            tray::create_popover(app.handle())?;
             tray::set_count(app.handle(), count);
 
             if let Some(window) = app.get_webview_window("main") {
@@ -889,6 +899,7 @@ pub fn run() {
             tab_status,
             account_usage,
             session_usage,
+            show_main_window,
             set_skip_permissions,
             get_subagent,
             list_unread,
