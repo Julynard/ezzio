@@ -1038,6 +1038,7 @@ fn find_dir(app: &AppHandle, settings_path: &str) -> Result<ezzio_core::sources:
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // config.json first: it says where the data folder is. Before
             // setup picks one, the window reads from in-memory stores.

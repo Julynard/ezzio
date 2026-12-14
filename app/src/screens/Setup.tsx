@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { api, onDirsReady, type ConfigDirInfo, type SetupState } from "../api";
 import { useAccounts } from "../accounts/context";
 import { AccountsSettings } from "../accounts/AccountsSettings";
@@ -8,6 +9,12 @@ import { ConnectIntro, ConnectList } from "./Connect";
 const STEPS = ["Storage", "Sources", "Accounts", "Connect"];
 
 const gb = (bytes: number) => `${Math.round(bytes / 1e9)} GB free`;
+
+// Windows' own folder picker; null when cancelled.
+async function browse(title: string, start: string): Promise<string | null> {
+  const picked = await pickFolder({ directory: true, multiple: false, title, defaultPath: start || undefined });
+  return typeof picked === "string" ? picked : null;
+}
 
 // First-run setup (spec §7): where data goes, where Claude Code runs, which
 // accounts, and connecting the hook. It stands in for the Sessions view until
@@ -88,6 +95,10 @@ function Storage({ state, onChosen }: { state: SetupState; onChosen: () => void 
             <span className="meta">Folder</span>
             <input className="field grow-field" aria-label="Data folder" value={folder} onChange={(e) => { setFolder(e.target.value); setError(""); }}
               onKeyDown={(e) => { if (e.key === "Enter" && !busy) choose(); }} />
+            <button className="btn" onClick={async () => {
+              const p = await browse("Choose a folder for Ezzio's data", folder).catch((e) => { setError(String(e)); return null; });
+              if (p) { setFolder(p); setError(""); }
+            }}>Browse…</button>
           </label>
           {error && <span className="error" role="alert">{error}</span>}
           <div className="actions">
@@ -151,6 +162,10 @@ function Sources({ state, onChanged }: { state: SetupState; onChanged: () => voi
       <div className="row-line">
         <input className="field grow-field" placeholder="Add another folder… (e.g. \\wsl.localhost\Ubuntu\home\you\.claude-other)" value={adding}
           onChange={(e) => { setAdding(e.target.value); setError(""); }} onKeyDown={(e) => { if (e.key === "Enter" && adding.trim()) add(); }} />
+        <button className="btn" onClick={async () => {
+          const p = await browse("Choose a Claude Code folder", adding).catch((e) => { setError(String(e)); return null; });
+          if (p) { setAdding(p); setError(""); }
+        }}>Browse…</button>
         <button className="btn" disabled={!adding.trim()} onClick={add}>Add</button>
         <button className="btn" disabled={looking} onClick={lookAgain}>{looking ? "Looking…" : "Look again"}</button>
       </div>

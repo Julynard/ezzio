@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Capability for the main window and the tray popover",
   "windows": ["main", "tray"],
-  "permissions": ["core:default", "notification:default"]
+  "permissions": ["core:default", "notification:default", "dialog:allow-open"]
 }
