@@ -18,6 +18,8 @@ fn session(id: &str, path: &str, stamp: FileStamp) -> IndexedSession {
         prompts: 3,
         waiting_on_claude: false,
         background: vec![],
+        current_skill: None,
+        skills_used: vec![],
         stamp,
     }
 }
@@ -52,6 +54,8 @@ fn upsert_then_list_round_trips() {
         description: "Start the dev server".into(),
         started_at: Some(Utc.with_ymd_and_hms(2026, 12, 1, 9, 5, 0).unwrap()),
     }];
+    s.current_skill = Some(("brainstorming".into(), Utc.with_ymd_and_hms(2026, 12, 1, 9, 6, 0).unwrap()));
+    s.skills_used = vec!["brainstorming".into(), "writing-plans".into()];
     index.upsert_session(&s, now).unwrap();
     assert_eq!(index.list().unwrap(), vec![s]);
 }

@@ -41,6 +41,8 @@ fn kept(id: &str, from_archive: bool) -> IndexedSession {
         prompts: 1,
         waiting_on_claude: false,
         background: vec![],
+        current_skill: None,
+        skills_used: vec![],
         stamp: FileStamp { mtime_ms: 1, size: 1 },
     }
 }

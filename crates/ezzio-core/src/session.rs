@@ -73,6 +73,10 @@ pub struct SessionSummary {
     pub waiting_on_claude: bool,
     /// Background tasks started and not yet reported finished, oldest first.
     pub background: Vec<BackgroundTask>,
+    /// The skill Claude loaded in the current turn (since the last typed prompt).
+    pub current_skill: Option<(String, DateTime<Utc>)>,
+    /// Every skill loaded in the session, once each, in order.
+    pub skills_used: Vec<String>,
     pub usage: UsageTotals,
     pub subagent_usage: UsageTotals,
 }
@@ -92,6 +96,8 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
     let mut last_stop_reason: Option<String> = None;
     let mut waiting_on_claude = false;
     let mut background: Vec<BackgroundTask> = Vec::new();
+    let mut current_skill: Option<(String, DateTime<Utc>)> = None;
+    let mut skills_used: Vec<String> = Vec::new();
     let mut saw_message = false;
     // message id -> (usage of its last row, is sidechain)
     let mut usage_by_id: HashMap<String, (UsageTotals, bool)> = HashMap::new();
@@ -155,6 +161,16 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                 if kind == "assistant" && !sidechain {
                     if let Some(Value::Array(blocks)) = message.and_then(|m| m.get("content")) {
                         for b in blocks {
+                            if b.get("name").and_then(Value::as_str) == Some("Skill") {
+                                if let Some(name) = b.pointer("/input/skill").and_then(Value::as_str) {
+                                    if !skills_used.iter().any(|s| s == name) {
+                                        skills_used.push(name.to_string());
+                                    }
+                                    if let Some(at) = timestamp(&rec) {
+                                        current_skill = Some((name.to_string(), at));
+                                    }
+                                }
+                            }
                             // TaskStop ends a task by its id.
                             if b.get("name").and_then(Value::as_str) == Some("TaskStop") {
                                 let input = b.get("input");
@@ -198,6 +214,7 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                     }
                     if !sidechain && !meta {
                         if let Some(text) = message.and_then(prompt_text).and_then(|t| clean_prompt(&t)) {
+                            current_skill = None;
                             prompts += 1;
                             if first_prompt.is_none() {
                                 first_prompt = Some(text);
@@ -261,6 +278,8 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
         last_stop_reason,
         waiting_on_claude,
         background,
+        current_skill,
+        skills_used,
         usage,
         subagent_usage,
     })

@@ -168,3 +168,20 @@ fn stopped_or_id_only_notified_tasks_are_finished() {
     let names: Vec<&str> = s.background.iter().map(|b| b.description.as_str()).collect();
     assert_eq!(names, vec!["Start the dev server", "Review the cart code"]);
 }
+
+#[test]
+fn current_skill_is_last_skill_of_this_turn() {
+    let s = parse_session(&fixture("skills-midturn.jsonl")).unwrap();
+    assert_eq!(s.current_skill.as_ref().map(|(n, _)| n.as_str()), Some("writing-plans"));
+}
+
+#[test]
+fn new_prompt_clears_current_skill() {
+    assert!(parse_session(&fixture("skills-later.jsonl")).unwrap().current_skill.is_none());
+}
+
+#[test]
+fn skills_used_distinct_in_order() {
+    let s = parse_session(&fixture("skills-later.jsonl")).unwrap();
+    assert_eq!(s.skills_used, vec!["brainstorming", "writing-plans"]);
+}

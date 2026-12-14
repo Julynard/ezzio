@@ -151,6 +151,8 @@ fn scan_reads_changed_status_lines_once() {
                 prompts: 1,
                 waiting_on_claude: false,
                 background: vec![],
+        current_skill: None,
+        skills_used: vec![],
                 stamp: FileStamp { mtime_ms: 1, size: 1 },
             },
             Utc::now(),

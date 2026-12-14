@@ -16,7 +16,7 @@ use crate::session::short_title;
 /// re-parsed on every poll.
 pub const REINDEX_SECS: i64 = 15;
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FileStamp {
@@ -43,6 +43,9 @@ pub struct IndexedSession {
     pub waiting_on_claude: bool,
     /// Background tasks not yet reported finished (see session.rs).
     pub background: Vec<crate::session::BackgroundTask>,
+    /// The skill loaded in the current turn, and every skill used.
+    pub current_skill: Option<(String, DateTime<Utc>)>,
+    pub skills_used: Vec<String>,
     pub stamp: FileStamp,
 }
 
@@ -138,6 +141,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     prompts INTEGER NOT NULL,
     waiting INTEGER NOT NULL,
     background TEXT NOT NULL DEFAULT '[]',
+    skills TEXT NOT NULL DEFAULT '{}',
     mtime_ms INTEGER NOT NULL,
     size INTEGER NOT NULL,
     indexed_at TEXT NOT NULL
@@ -171,8 +175,16 @@ fn parse_time(s: Option<String>) -> Option<DateTime<Utc>> {
     s.and_then(|s| DateTime::parse_from_rfc3339(&s).ok()).map(|t| t.with_timezone(&Utc))
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct Skills {
+    current: Option<(String, DateTime<Utc>)>,
+    used: Vec<String>,
+}
+
 fn from_row(r: &Row) -> rusqlite::Result<IndexedSession> {
     let orgs: String = r.get("org_ids")?;
+    let sk: Skills = serde_json::from_str(&r.get::<_, String>("skills")?).unwrap_or_default();
+    let skills = (sk.current, sk.used);
     Ok(IndexedSession {
         id: r.get("id")?,
         config_dir: r.get("config_dir")?,
@@ -189,6 +201,8 @@ fn from_row(r: &Row) -> rusqlite::Result<IndexedSession> {
         prompts: r.get("prompts")?,
         waiting_on_claude: r.get("waiting")?,
         background: serde_json::from_str(&r.get::<_, String>("background")?).unwrap_or_default(),
+        current_skill: skills.0,
+        skills_used: skills.1,
         stamp: FileStamp { mtime_ms: r.get("mtime_ms")?, size: r.get::<_, i64>("size")? as u64 },
     })
 }
@@ -208,7 +222,8 @@ impl Index {
         Ok(index)
     }
 
-    /// Version 2 added search rows, 3 background tasks, 4 their task ids: sessions
+    /// Version 2 added search rows, 3 background tasks, 4 their task ids,
+    /// 5 skills: sessions
     /// indexed before are parsed again once.
     fn migrate(&self) -> Result<(), CoreError> {
         let version: i64 = self
@@ -219,6 +234,10 @@ impl Index {
         let has_bg: bool = self.conn.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'background'")?.exists([])?;
         if !has_bg {
             self.conn.execute("ALTER TABLE sessions ADD COLUMN background TEXT NOT NULL DEFAULT '[]'", [])?;
+        }
+        let has_skills: bool = self.conn.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'skills'")?.exists([])?;
+        if !has_skills {
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN skills TEXT NOT NULL DEFAULT '{}'", [])?;
         }
         if version < SCHEMA_VERSION {
             self.conn.execute("UPDATE sessions SET mtime_ms = -1, indexed_at = '1970-01-01T00:00:00Z'", [])?;
@@ -255,15 +274,15 @@ impl Index {
     pub fn upsert_session(&self, s: &IndexedSession, now: DateTime<Utc>) -> Result<(), CoreError> {
         self.conn.execute(
             "INSERT INTO sessions (path, id, config_dir, archive_path, from_archive, project, cwd, title,
-                title_is_ai, org_ids, started_at, last_activity, prompts, waiting, mtime_ms, size, indexed_at, background)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+                title_is_ai, org_ids, started_at, last_activity, prompts, waiting, mtime_ms, size, indexed_at, background, skills)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
              ON CONFLICT(path) DO UPDATE SET id = excluded.id, config_dir = excluded.config_dir,
                 archive_path = excluded.archive_path, from_archive = excluded.from_archive,
                 project = excluded.project, cwd = excluded.cwd, title = excluded.title,
                 title_is_ai = excluded.title_is_ai, org_ids = excluded.org_ids,
                 started_at = excluded.started_at, last_activity = excluded.last_activity,
                 prompts = excluded.prompts, waiting = excluded.waiting, mtime_ms = excluded.mtime_ms,
-                size = excluded.size, indexed_at = excluded.indexed_at, background = excluded.background",
+                size = excluded.size, indexed_at = excluded.indexed_at, background = excluded.background, skills = excluded.skills",
             params![
                 s.path,
                 s.id,
@@ -283,6 +302,7 @@ impl Index {
                 s.stamp.size as i64,
                 time_text(&Some(now)),
                 serde_json::to_string(&s.background)?,
+                serde_json::to_string(&Skills { current: s.current_skill.clone(), used: s.skills_used.clone() })?,
             ],
         )?;
         Ok(())
@@ -389,6 +409,8 @@ impl Index {
                 prompts: r.get(3)?,
                 waiting_on_claude: false,
                 background: Vec::new(),
+                current_skill: None,
+                skills_used: Vec::new(),
                 stamp: FileStamp { mtime_ms: 0, size: 0 },
             })
         })?;

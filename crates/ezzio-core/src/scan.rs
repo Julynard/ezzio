@@ -84,6 +84,8 @@ pub fn scan_dir_with(
                 prompts: summary.prompts,
                 waiting_on_claude: summary.waiting_on_claude,
                 background: summary.background,
+                current_skill: summary.current_skill,
+                skills_used: summary.skills_used,
                 // No archive copy: store a stamp that never matches, so the
                 // next pass (after the re-index wait) tries the copy again.
                 stamp: if archive_ok { st } else { FileStamp { mtime_ms: -1, size: st.size } },
