@@ -29,8 +29,8 @@ BADGE = (
 OVERLAY = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">'
     '<circle cx="128" cy="128" r="120" fill="#E5484D" stroke="{ring}" stroke-width="16"/>'
-    '<text x="128" y="128" text-anchor="middle" dominant-baseline="central" '
-    'font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="{size}" '
+    '<text x="128" y="{y}" text-anchor="middle" dominant-baseline="central" '
+    'font-family="Segoe UI, Arial, sans-serif" font-weight="600" font-size="{size}" '
     'fill="#FFFFFF">{label}</text></svg>'
 )
 
@@ -53,8 +53,9 @@ def main() -> None:
         old.unlink()
     for theme, ring in (("dark", "#202020"), ("light", "#F3F3F3")):
         for label, name in [(str(n), str(n)) for n in range(1, 10)] + [("9+", "9plus")]:
-            size = 200 if len(label) == 1 else 142
-            (OUT / f"overlay-{theme}-{name}.svg").write_text(OVERLAY.format(ring=ring, size=size, label=label))
+            # Like Teams: the number about half the circle's height, with room around it.
+            size = 150 if len(label) == 1 else 112
+            (OUT / f"overlay-{theme}-{name}.svg").write_text(OVERLAY.format(ring=ring, size=size, y=128, label=label))
     print(f"wrote {len(list(OUT.glob('*.svg')))} SVGs to {OUT}")
 
 
