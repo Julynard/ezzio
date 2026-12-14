@@ -19,7 +19,7 @@ use serde::Serialize;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 
-use ezzio_core::hooks::{apply_approved, plan_connect, plan_uninstall};
+use ezzio_core::hooks::{apply_approved, plan_uninstall};
 use ezzio_core::session::{background_visible, session_status, BackgroundTask, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
 use ezzio_core::accounts::{add_account_plan, copy_for_resume, copy_is_stale, login_identity, resume_as, Account, AddAccount, AddPlan, FolderRule, Identity, ResumeAs};
@@ -963,11 +963,10 @@ fn connect_preview(app: AppHandle) -> Result<Vec<ConnectItem>, String> {
         let settings = dir.path.join("settings.json");
         let supported = discover::hook_supported(&dir);
         // One unreadable settings.json must not hide the other folders.
-        let (installed, install_before, install_after, error) =
-            match plan_connect(&settings, &discover::hook_command(&dir), &discover::statusline_script(&dir)) {
-                Ok(plan) => (plan.already_installed, plan.before, plan.after, None),
-                Err(e) => (false, String::new(), String::new(), Some(e.to_string())),
-            };
+        let (installed, install_before, install_after, error) = match discover::plan_connect(&dir) {
+            Ok(plan) => (plan.already_installed, plan.before, plan.after, None),
+            Err(e) => (false, String::new(), String::new(), Some(e)),
+        };
         items.push(ConnectItem {
             label: dir.label.clone(),
             settings_path: settings.to_string_lossy().into_owned(),
@@ -987,20 +986,18 @@ fn connect_preview(app: AppHandle) -> Result<Vec<ConnectItem>, String> {
 #[tauri::command(async)]
 fn connect_apply(app: AppHandle, settings_path: String, approved_before: String) -> Result<String, String> {
     let dir = find_dir(&app, &settings_path)?;
-    let script = app
-        .path()
-        .resolve("hook/ezzio-stop-hook.sh", BaseDirectory::Resource)
-        .map_err(|e| e.to_string())?;
     let target_dir = dir.path.join("ezzio");
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
-    fs::copy(&script, target_dir.join(ezzio_core::hooks::HOOK_MARKER)).map_err(|e| e.to_string())?;
-    let wrapper = app
-        .path()
-        .resolve("hook/ezzio-statusline.sh", BaseDirectory::Resource)
-        .map_err(|e| e.to_string())?;
-    fs::copy(&wrapper, target_dir.join(ezzio_core::hooks::STATUSLINE_MARKER)).map_err(|e| e.to_string())?;
-    let plan = plan_connect(&PathBuf::from(&settings_path), &discover::hook_command(&dir), &discover::statusline_script(&dir))
-        .map_err(|e| e.to_string())?;
+    if discover::uses_scripts(&dir) {
+        for (resource, name) in [
+            ("hook/ezzio-stop-hook.sh", ezzio_core::hooks::HOOK_MARKER),
+            ("hook/ezzio-statusline.sh", ezzio_core::hooks::STATUSLINE_MARKER),
+        ] {
+            let script = app.path().resolve(resource, BaseDirectory::Resource).map_err(|e| e.to_string())?;
+            fs::copy(&script, target_dir.join(name)).map_err(|e| e.to_string())?;
+        }
+    }
+    let plan = discover::plan_connect(&dir)?;
     if plan.already_installed {
         return Ok(String::new());
     }

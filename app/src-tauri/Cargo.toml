@@ -5,6 +5,7 @@ description = "Ezzio: tray app and session hub for Claude Code"
 authors = ["Julynard"]
 license = "MIT"
 edition = "2021"
+default-run = "ezzio-app"
 
 [lib]
 name = "ezzio_app_lib"

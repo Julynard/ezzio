@@ -57,7 +57,7 @@ export function ConnectList() {
             {!it.supported ? (
               <span className="meta">Coming in a later version</span>
             ) : it.error ? (
-              <span className="meta">Can't read settings.json: {it.error}</span>
+              <span className="meta">{it.error}</span>
             ) : it.installed ? (
               <span className="row">
                 <span className="ok">Connected</span>
@@ -86,6 +86,9 @@ export function ConnectList() {
             <div><span className="cap">Now</span><pre>{pending.before || "(empty file)"}</pre></div>
             <div><span className="cap">After</span><pre>{pending.after}</pre></div>
           </div>
+          {/ezzio-hook\.exe statusline [0-9a-f]+/.test(pending.after) && (
+            <p className="meta">Your own status line command is kept inside Ezzio's, written as hex so Git Bash and PowerShell both run it unchanged. Disconnect gives it back as it was.</p>
+          )}
           <div className="row">
             <button className="btn" onClick={() => setPending(null)}>Cancel</button>
             <button className="btn primary" onClick={confirm}>Save change</button>
