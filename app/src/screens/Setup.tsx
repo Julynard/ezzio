@@ -4,7 +4,7 @@ import { api, onDirsReady, type ConfigDirInfo, type SetupState } from "../api";
 import { useAccounts } from "../accounts/context";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 import { useTerm } from "../term/context";
-import { ConnectIntro, ConnectList } from "./Connect";
+import { ConnectIntro, ConnectList, onWindows } from "./Connect";
 
 const STEPS = ["Storage", "Sources", "Accounts", "Connect"];
 
@@ -22,13 +22,23 @@ async function browse(title: string, start: string): Promise<string | null> {
 export function Setup({ step, onStep, onDone }: { step: number; onStep: (n: number) => void; onDone: () => void }) {
   const [state, setState] = useState<SetupState | null>(null);
   const [error, setError] = useState("");
+  // Daily use starts from the tray, so this is on unless unticked.
+  const [startWithWindows, setStartWithWindows] = useState(true);
   const load = () => api.setupState().then(setState, (e) => setError(String(e)));
   useEffect(() => { load(); }, []);
   if (!state) return <div className="screen">{error ? <p className="error">{error}</p> : <p className="meta">Loading…</p>}</div>;
 
   const chosen = !!state.data_dir;
   const go = (n: number) => { setError(""); onStep(n); };
-  const finish = () => api.finishSetup().then(onDone, (e) => setError(String(e)));
+  const finish = async () => {
+    try {
+      if (onWindows) await api.setAutostart(startWithWindows);
+      await api.finishSetup();
+      onDone();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
 
   return (
     <div className="screen setup">
@@ -43,6 +53,12 @@ export function Setup({ step, onStep, onDone }: { step: number; onStep: (n: numb
       {step === 1 && <Sources state={state} onChanged={load} />}
       {step === 2 && <Accounts />}
       {step === 3 && <section className="screen-section"><h2>Connect to Claude Code</h2><ConnectIntro /><ConnectList /></section>}
+      {step === 3 && onWindows && (
+        <label className="row">
+          <input type="checkbox" checked={startWithWindows} onChange={(e) => setStartWithWindows(e.target.checked)} />
+          Start Ezzio when Windows starts (it opens in the tray)
+        </label>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       {step > 0 && (
         <div className="actions">

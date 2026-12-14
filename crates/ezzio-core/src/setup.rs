@@ -130,3 +130,79 @@ pub fn default_data_folder(drives: &[Drive], app_data: &Path) -> PathBuf {
     }
     PathBuf::from(format!("{}Ezzio", best.root))
 }
+
+/// The folders inside the data folder that hold Ezzio's own files, besides
+/// the database: archived session copies and pasted images.
+pub const DATA_SUBFOLDERS: [&str; 2] = ["archive", "attachments"];
+
+/// Bytes a move would copy: the database files and [`DATA_SUBFOLDERS`].
+pub fn data_size(dir: &Path) -> u64 {
+    let db: u64 = ["ezzio.db", "ezzio.db-wal"]
+        .iter()
+        .filter_map(|f| fs::metadata(dir.join(f)).ok())
+        .map(|m| m.len())
+        .sum();
+    db + DATA_SUBFOLDERS.iter().map(|s| tree_size(&dir.join(s))).sum::<u64>()
+}
+
+fn tree_size(p: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(p) else { return 0 };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => tree_size(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map(|m| m.len()).unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Whether `new` can take Ezzio's data from `old`: a different folder, not
+/// inside the old one, and with no Ezzio database of its own.
+pub fn check_move(old: &Path, new: &Path) -> Result<(), CoreError> {
+    let same = |a: &Path, b: &Path| a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy());
+    if same(old, new) {
+        return Err(CoreError::Invalid("Ezzio already keeps its data there.".into()));
+    }
+    if new.ancestors().skip(1).any(|a| same(a, old)) {
+        return Err(CoreError::Invalid("Pick a folder outside the current data folder.".into()));
+    }
+    if new.join("ezzio.db").exists() {
+        return Err(CoreError::Invalid("That folder already has Ezzio data in it. Pick an empty folder.".into()));
+    }
+    Ok(())
+}
+
+/// Copies Ezzio's data from `old` to `new`: a consistent copy of the
+/// database (taken while `index` is held, so the scanner can't write
+/// meanwhile), then [`DATA_SUBFOLDERS`]. Archived session paths in the copy
+/// point at the new folder. Nothing in `old` is changed or removed.
+pub fn copy_data(index: &crate::index::Index, old: &Path, new: &Path) -> Result<(), CoreError> {
+    check_move(old, new)?;
+    fs::create_dir_all(new)?;
+    let db = new.join("ezzio.db");
+    index.vacuum_into(&db)?;
+    for sub in DATA_SUBFOLDERS {
+        let from = old.join(sub);
+        if from.is_dir() {
+            copy_tree(&from, &new.join(sub))?;
+        }
+    }
+    let copy = crate::index::Index::open(&db)?;
+    copy.rebase_archive(&old.join("archive").to_string_lossy(), &new.join("archive").to_string_lossy())?;
+    Ok(())
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<(), CoreError> {
+    fs::create_dir_all(to)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        let t = e.file_type()?;
+        if t.is_dir() {
+            copy_tree(&e.path(), &to.join(e.file_name()))?;
+        } else if t.is_file() {
+            fs::copy(e.path(), to.join(e.file_name()))?;
+        }
+    }
+    Ok(())
+}

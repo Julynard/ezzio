@@ -90,3 +90,75 @@ fn in_memory_stores_open_for_the_setup_screens() {
     let store = UnreadStore::open(mem).unwrap();
     assert!(store.list().unwrap().is_empty());
 }
+
+mod move_data {
+    use std::fs;
+
+    use chrono::{TimeZone, Utc};
+    use ezzio_core::index::{FileStamp, Index, IndexedSession};
+    use ezzio_core::setup::{check_move, copy_data, data_size};
+
+    fn archived(id: &str, archive: &std::path::Path) -> IndexedSession {
+        IndexedSession {
+            id: id.into(),
+            config_dir: "cfg".into(),
+            path: format!("/home/dev/.claude/projects/p/{id}.jsonl"),
+            archive_path: Some(archive.join("p").join(format!("{id}.jsonl.gz")).to_string_lossy().into_owned()),
+            from_archive: false,
+            project: "p".into(),
+            cwd: None,
+            title: "t".into(),
+            title_is_ai: false,
+            org_ids: vec![],
+            started_at: None,
+            last_activity: Some(Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap()),
+            prompts: 1,
+            waiting_on_claude: false,
+            background: vec![],
+            current_skill: None,
+            skills_used: vec![],
+            stamp: FileStamp { mtime_ms: 1, size: 1 },
+        }
+    }
+
+    #[test]
+    fn copies_database_and_folders_and_rebases_archive_paths() {
+        let base = tempfile::tempdir().unwrap();
+        let old = base.path().join("old");
+        let new = base.path().join("new");
+        fs::create_dir_all(old.join("archive").join("p")).unwrap();
+        fs::write(old.join("archive").join("p").join("s1.jsonl.gz"), "gz").unwrap();
+        fs::create_dir_all(old.join("attachments").join("s1")).unwrap();
+        fs::write(old.join("attachments").join("s1").join("a.png"), "png").unwrap();
+        fs::write(old.join("ezzio.db.bak-1"), "not copied").unwrap();
+        let index = Index::open(&old.join("ezzio.db")).unwrap();
+        index.upsert_session(&archived("s1", &old.join("archive")), Utc::now()).unwrap();
+        assert!(data_size(&old) > 0);
+
+        copy_data(&index, &old, &new).unwrap();
+
+        let moved = Index::open(&new.join("ezzio.db")).unwrap();
+        let s = moved.get("s1").unwrap().unwrap();
+        assert_eq!(s.archive_path.as_deref(), Some(new.join("archive").join("p").join("s1.jsonl.gz").to_string_lossy().as_ref()));
+        assert_eq!(fs::read_to_string(new.join("archive").join("p").join("s1.jsonl.gz")).unwrap(), "gz");
+        assert_eq!(fs::read_to_string(new.join("attachments").join("s1").join("a.png")).unwrap(), "png");
+        assert!(!new.join("ezzio.db.bak-1").exists());
+        // The old folder is left exactly as it was.
+        assert_eq!(index.get("s1").unwrap().unwrap().archive_path, archived("s1", &old.join("archive")).archive_path);
+        assert!(old.join("archive").join("p").join("s1.jsonl.gz").is_file());
+    }
+
+    #[test]
+    fn refuses_same_nested_or_occupied_folders() {
+        let base = tempfile::tempdir().unwrap();
+        let old = base.path().join("old");
+        fs::create_dir_all(&old).unwrap();
+        assert!(check_move(&old, &old).is_err());
+        assert!(check_move(&old, &old.join("inner")).is_err());
+        let taken = base.path().join("taken");
+        fs::create_dir_all(&taken).unwrap();
+        fs::write(taken.join("ezzio.db"), "x").unwrap();
+        assert!(check_move(&old, &taken).is_err());
+        assert!(check_move(&old, &base.path().join("fresh")).is_ok());
+    }
+}

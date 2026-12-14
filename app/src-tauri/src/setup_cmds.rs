@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, Once};
 
 use ezzio_core::index::Index;
-use ezzio_core::setup::{check_data_folder, default_data_folder, save, DataFolder, Drive, SetupConfig};
+use ezzio_core::setup::{check_data_folder, check_move, copy_data, data_size, default_data_folder, save, DataFolder, Drive, SetupConfig};
 use ezzio_core::unread::UnreadStore;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -136,14 +136,14 @@ pub fn setup_state(app: AppHandle) -> Result<SetupState, String> {
 }
 
 /// The Storage step: checks the folder, opens Ezzio's database there and
-/// starts scanning. Moving it once chosen comes in a later version.
+/// starts scanning. Once chosen, Settings › Storage moves it (move_data_dir).
 #[tauri::command(async)]
 pub fn choose_data_dir(app: AppHandle, path: String) -> Result<DataFolder, String> {
     if let Some(current) = data_dir(&app) {
         if current == PathBuf::from(path.trim()) {
             return Ok(DataFolder { has_data: current.join("ezzio.db").is_file(), path: current });
         }
-        return Err(format!("Ezzio already keeps its data in {}. Moving it comes in a later version.", current.display()));
+        return Err(format!("Ezzio already keeps its data in {}. Move it in Settings › Storage.", current.display()));
     }
     if !on_fixed_drive(&path) {
         return Err("Pick a folder on one of this PC's own drives. Network and removable drives don't work.".into());
@@ -207,4 +207,59 @@ pub fn finish_setup(app: AppHandle) -> Result<(), String> {
     update(&app, |c| c.setup_done = true)?;
     let _ = app.emit("setup-done", ());
     Ok(())
+}
+
+#[derive(Serialize)]
+pub struct StorageInfo {
+    data_dir: Option<String>,
+    /// Bytes a move would copy.
+    size: u64,
+    drives: Vec<Drive>,
+}
+
+#[tauri::command(async)]
+pub fn storage_info(app: AppHandle) -> Result<StorageInfo, String> {
+    let dir = data_dir(&app);
+    Ok(StorageInfo {
+        size: dir.as_deref().map(data_size).unwrap_or(0),
+        data_dir: dir.map(|d| d.to_string_lossy().into_owned()),
+        drives: drives(),
+    })
+}
+
+/// Settings › Storage: copies Ezzio's data to `path`, switches to it and
+/// restarts Ezzio. The old folder is left as it was, for the user to delete.
+/// Refused while Claude Code runs in a tab: the restart would end it.
+#[tauri::command(async)]
+pub fn move_data_dir(app: AppHandle, path: String) -> Result<(), String> {
+    let old = data_dir(&app).ok_or("Ezzio has no data folder yet.")?;
+    let state = app.state::<AppState>();
+    if state.ptys.running() > 0 {
+        return Err("Close the Claude Code tabs that are running first: moving restarts Ezzio, which would end them.".into());
+    }
+    if !on_fixed_drive(&path) {
+        return Err("Pick a folder on one of this PC's own drives. Network and removable drives don't work.".into());
+    }
+    let claude_dirs: Vec<PathBuf> = state.dirs.lock().map_err(|e| e.to_string())?.iter().map(|d| d.path.clone()).collect();
+    check_move(&old, std::path::Path::new(path.trim())).map_err(|e| e.to_string())?;
+    let folder = check_data_folder(&path, &claude_dirs).map_err(|e| e.to_string())?;
+    check_move(&old, &folder.path).map_err(|e| e.to_string())?;
+    let need = data_size(&old);
+    let target = folder.path.to_string_lossy().to_ascii_uppercase();
+    if let Some(d) = drives().into_iter().find(|d| target.starts_with(&d.root.to_ascii_uppercase())) {
+        // Keep some room spare: a full disk breaks more than Ezzio.
+        if d.free < need + 512 * 1024 * 1024 {
+            return Err(format!("{} doesn't have room: Ezzio's data needs {} MB plus some to spare.", d.root, need / (1024 * 1024)));
+        }
+    }
+    {
+        // Held while copying, so no done alert is written to the old copy only.
+        let _store = state.store.lock().map_err(|e| e.to_string())?;
+        let index = state.index.lock().map_err(|e| e.to_string())?;
+        if let Err(e) = copy_data(&index, &old, &folder.path) {
+            return Err(format!("Couldn't copy Ezzio's data, so nothing changed: {e}"));
+        }
+        update(&app, |c| c.data_dir = Some(folder.path.to_string_lossy().into_owned()))?;
+    }
+    app.restart();
 }

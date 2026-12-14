@@ -208,6 +208,23 @@ fn from_row(r: &Row) -> rusqlite::Result<IndexedSession> {
 }
 
 impl Index {
+    /// A consistent copy of the whole database (every table, the unread list
+    /// too) written to `dest`, which must not exist yet.
+    pub fn vacuum_into(&self, dest: &Path) -> Result<(), CoreError> {
+        self.conn.execute("VACUUM INTO ?1", params![dest.to_string_lossy()])?;
+        Ok(())
+    }
+
+    /// Points archived session copies under `old_root` at `new_root` (after
+    /// the data folder moved). Returns how many sessions changed.
+    pub fn rebase_archive(&self, old_root: &str, new_root: &str) -> Result<usize, CoreError> {
+        Ok(self.conn.execute(
+            "UPDATE sessions SET archive_path = ?2 || substr(archive_path, length(?1) + 1)
+             WHERE substr(archive_path, 1, length(?1)) = ?1",
+            params![old_root, new_root],
+        )?)
+    }
+
     pub fn open(path: &Path) -> Result<Index, CoreError> {
         let conn = Connection::open(path)?;
         // WAL lets the UI read while the scanner writes from its own connection.

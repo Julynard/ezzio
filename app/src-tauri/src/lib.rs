@@ -1,5 +1,6 @@
 //! Ezzio desktop app (M1): tray, done alerts, session list, Connect screen.
 
+mod autostart;
 mod batch;
 mod discover;
 mod pty;
@@ -1034,6 +1035,9 @@ fn find_dir(app: &AppHandle, settings_path: &str) -> Result<ezzio_core::sources:
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // A second start (Start menu, shortcut) shows the running Ezzio instead
+        // of opening another copy on the same data.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -1067,6 +1071,10 @@ pub fn run() {
             tray::set_count(app.handle(), count);
 
             if let Some(window) = app.get_webview_window("main") {
+                // Started with Windows: stay in the tray until clicked.
+                if !std::env::args().any(|a| a == autostart::BACKGROUND_ARG) {
+                    let _ = window.show();
+                }
                 let w = window.clone();
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
@@ -1140,6 +1148,8 @@ pub fn run() {
             setup_cmds::add_source_folder,
             setup_cmds::remove_source_folder,
             setup_cmds::finish_setup,
+            setup_cmds::storage_info,
+            setup_cmds::move_data_dir,
             set_folder_rule,
             remove_folder_rule,
             account_for_folder,
@@ -1154,7 +1164,9 @@ pub fn run() {
             connect_preview,
             connect_apply,
             disconnect_preview,
-            disconnect_apply
+            disconnect_apply,
+            autostart::get_autostart,
+            autostart::set_autostart
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ezzio")

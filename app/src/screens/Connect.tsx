@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, onDirsReady, type ConnectItem } from "../api";
 import { AccountsSettings } from "../accounts/AccountsSettings";
+import { StorageSettings } from "./Storage";
 
 type Pending = { path: string; kind: "connect" | "disconnect"; before: string; after: string };
 
@@ -108,9 +109,35 @@ export function ConnectIntro() {
   );
 }
 
+export const onWindows = navigator.userAgent.includes("Windows");
+
+/** Start with Windows, changed at once (Settings). */
+export function StartWithWindows() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api.getAutostart().then(setOn, () => setOn(false)); }, []);
+  if (!onWindows || on === null) return null;
+  const change = (next: boolean) => {
+    setError(null);
+    api.setAutostart(next).then(() => setOn(next), (e) => setError(String(e)));
+  };
+  return (
+    <section className="screen-section">
+      <h2>Startup</h2>
+      <label className="row">
+        <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
+        Start Ezzio when Windows starts (it opens in the tray)
+      </label>
+      {error && <p className="notice" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 export function Connect() {
   return (
     <div className="screen">
+      <StartWithWindows />
+      <StorageSettings />
       <AccountsSettings />
       <h1>Connect to Claude Code</h1>
       <ConnectIntro />

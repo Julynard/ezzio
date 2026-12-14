@@ -138,6 +138,10 @@ export const api = {
   addSourceFolder: (path: string) => invoke<void>("add_source_folder", { path }),
   removeSourceFolder: (path: string) => invoke<void>("remove_source_folder", { path }),
   finishSetup: () => invoke<void>("finish_setup"),
+  getAutostart: () => invoke<boolean>("get_autostart"),
+  storageInfo: () => invoke<StorageInfo>("storage_info"),
+  moveDataDir: (path: string) => invoke<void>("move_data_dir", { path }),
+  setAutostart: (on: boolean) => invoke<void>("set_autostart", { on }),
   setFolderRule: (folder: string, org: string) => invoke<void>("set_folder_rule", { folder, org }),
   removeFolderRule: (folder: string) => invoke<void>("remove_folder_rule", { folder }),
   accountForFolder: (cwd: string) => invoke<string | null>("account_for_folder", { cwd }),
@@ -192,6 +196,12 @@ export const onQuitRequested = (cb: () => void): Promise<UnlistenFn> => listen("
 export const onUsageChanged = (cb: () => void): Promise<UnlistenFn> => listen("usage-changed", () => cb());
 
 // First-run setup (see setup_cmds.rs).
+export type StorageInfo = {
+  data_dir: string | null;
+  size: number;
+  drives: { root: string; free: number }[];
+};
+
 export type SetupState = {
   setup_done: boolean;
   data_dir: string | null;
