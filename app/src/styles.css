@@ -211,3 +211,4 @@ mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
 .setup-step.on { color: var(--text, inherit); border-color: #E8964A; }
 .setup-step:disabled { opacity: 0.45; cursor: default; }
 .row-line.wrap { flex-wrap: wrap; }
+.field.clickable { cursor: pointer; }

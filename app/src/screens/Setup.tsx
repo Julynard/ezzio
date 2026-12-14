@@ -60,6 +60,10 @@ function Storage({ state, onChosen }: { state: SetupState; onChosen: () => void 
   const [folder, setFolder] = useState(state.data_dir ?? state.suggested);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const pickData = async () => {
+    const p = await browse("Choose a folder for Ezzio's data", folder).catch((e) => { setError(String(e)); return null; });
+    if (p) { setFolder(p); setError(""); }
+  };
   const choose = async () => {
     setBusy(true);
     try {
@@ -93,12 +97,10 @@ function Storage({ state, onChosen }: { state: SetupState; onChosen: () => void 
           )}
           <label className="row-line">
             <span className="meta">Folder</span>
-            <input className="field grow-field" aria-label="Data folder" value={folder} onChange={(e) => { setFolder(e.target.value); setError(""); }}
-              onKeyDown={(e) => { if (e.key === "Enter" && !busy) choose(); }} />
-            <button className="btn" onClick={async () => {
-              const p = await browse("Choose a folder for Ezzio's data", folder).catch((e) => { setError(String(e)); return null; });
-              if (p) { setFolder(p); setError(""); }
-            }}>Browse…</button>
+            {/* Clicking the path opens Windows' folder picker. */}
+            <input className="field grow-field clickable" aria-label="Data folder (click to choose)" title="Click to choose a folder" readOnly value={folder}
+              onClick={pickData} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickData(); } }} />
+            <button className="btn" onClick={pickData}>Browse…</button>
           </label>
           {error && <span className="error" role="alert">{error}</span>}
           <div className="actions">
