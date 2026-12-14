@@ -1,11 +1,13 @@
 import { api, type TabStatus } from "../api";
-import { Badges } from "../hub/Badges";
+import { AccountChip } from "../hub/Badges";
+import { useAccounts } from "../accounts/context";
 import { asOfText, minutesText } from "../usage/format";
 import { Bar } from "../usage/Bar";
 import { useLive } from "../usage/useLive";
 
 export function UsagePanel({ status, visible, onClose }: { status: TabStatus | null; visible: boolean; onClose: () => void }) {
   const accounts = useLive(() => api.accountUsage(), [], visible) ?? [];
+  const { byOrg } = useAccounts();
   const near = accounts.filter((a) => (a.five_hour?.pct ?? 0) >= 80);
   return (
     <aside className="usage" aria-label="Plan usage">
@@ -13,13 +15,13 @@ export function UsagePanel({ status, visible, onClose }: { status: TabStatus | n
       {accounts.length === 0 && <p className="meta">No usage yet. It appears once a connected session updates its status line.</p>}
       {accounts.map((a) => (
         <div key={a.org} className="card">
-          <div className="row-line"><Badges orgIds={[a.org]} /><span className="meta">as of {asOfText(a.as_of)}</span></div>
+          <div className="row-line"><AccountChip org={a.org} /><span className="meta">as of {asOfText(a.as_of)}</span></div>
           <Bar label="5-hour window" pct={a.five_hour?.pct ?? null} />
           <Bar label="Weekly" pct={a.seven_day?.pct ?? null} />
         </div>
       ))}
       {near.map((a) => (
-        <p key={a.org} className="notice">{a.org.slice(0, 4)} is near its 5-hour limit ({a.five_hour!.pct}%).</p>
+        <p key={a.org} className="notice">{byOrg(a.org)?.name ?? a.org.slice(0, 4)} is near its 5-hour limit ({a.five_hour!.pct}%).</p>
       ))}
       {status && (
         <div className="card">

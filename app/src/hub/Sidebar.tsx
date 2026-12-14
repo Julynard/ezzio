@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { api, type Group } from "../api";
 import { FILTERS, GROUP_COLORS, type Filter } from "./model";
+import { AccountSwitch } from "../accounts/AccountSwitch";
+import { useAccounts } from "../accounts/context";
+import { useTerm } from "../term/context";
+import { Bar } from "../usage/Bar";
+import { useLive } from "../usage/useLive";
 
 type Props = {
   filter: Filter;
@@ -42,8 +47,23 @@ export function Sidebar(p: Props) {
     }
   };
 
+  const term = useTerm();
+  const { byOrg } = useAccounts();
+  const usage = useLive(() => api.accountUsage(), []) ?? [];
   return (
     <aside className="sidebar">
+      <section className="side-section" aria-label="Accounts">
+        <div className="cap">New sessions use</div>
+        <AccountSwitch onAdd={term.addAccount} />
+        {usage.length > 0 && <div className="cap">Plan usage · 5h / weekly</div>}
+        {usage.map((u) => (
+          <div key={u.org} className="ubar-pair">
+            <span className="meta">{byOrg(u.org)?.name ?? u.org.slice(0, 4)}</span>
+            <Bar label="5-hour" pct={u.five_hour?.pct ?? null} />
+            <Bar label="Weekly" pct={u.seven_day?.pct ?? null} />
+          </div>
+        ))}
+      </section>
       <nav className="filters" aria-label="Filters">
         {shown.map((f) => (
           <button key={f.id} className={p.filter === f.id && p.groupId === null && p.project === null ? "filter on" : "filter"} onClick={() => p.onFilter(f.id)}>

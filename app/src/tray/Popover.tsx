@@ -2,7 +2,9 @@ import { emitTo } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { api, onUnreadChanged, relativeTime, type NumberedUnread, type SessionRow } from "../api";
 import { Bell } from "../shell/Header";
-import { Badges } from "../hub/Badges";
+import { AccountChip } from "../hub/Badges";
+import { AccountsProvider } from "../accounts/context";
+import { AccountSwitch } from "../accounts/AccountSwitch";
 import { Bar } from "../usage/Bar";
 import { useLive } from "../usage/useLive";
 import { popoverSections } from "./sections";
@@ -12,6 +14,10 @@ import "../styles.css";
 // The tray popover (mockup Tray.dc.html): finished sessions, running and
 // pinned ones, 5-hour bars per account, Open Ezzio, Mark all read.
 export function Popover() {
+  return <AccountsProvider><PopoverBody /></AccountsProvider>;
+}
+
+function PopoverBody() {
   const [unread, setUnread] = useState<NumberedUnread[]>([]);
   // Only poll while the popover is showing.
   const [shown, setShown] = useState(document.visibilityState === "visible");
@@ -40,11 +46,15 @@ export function Popover() {
         <span className="brand"><Bell size={18} /> Ezzio</span>
         <span className="meta">{unread.length ? `${unread.length} done · unread` : "All caught up"}</span>
       </div>
+      <div className="pop-section">
+        <div className="cap">New sessions use</div>
+        <AccountSwitch />
+      </div>
       {accounts.length > 0 && (
         <div className="pop-section">
           {accounts.map((a) => (
             <div key={a.org} className="row-line">
-              <Badges orgIds={[a.org]} />
+              <AccountChip org={a.org} />
               <div style={{ flex: 1 }}><Bar label="5-hour window" pct={a.five_hour?.pct ?? null} /></div>
             </div>
           ))}

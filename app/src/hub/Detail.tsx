@@ -4,10 +4,12 @@ import { TurnView } from "./Transcript";
 import { turnsMatching } from "../term/find";
 import { DeleteDialog } from "./DeleteDialog";
 import { GroupPicker } from "./GroupPicker";
+import { AccountChip } from "./Badges";
+import { useAccounts } from "../accounts/context";
 import { useTerm } from "../term/context";
 import { canOpenInTerminal } from "../term/keys";
 import { useLive } from "../usage/useLive";
-import { orgBadge, statusLabel, type HubRow } from "./model";
+import { statusLabel, type HubRow } from "./model";
 
 export function Detail({ row, prompts, background, groups, onChanged }: { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void }) {
   const [renaming, setRenaming] = useState(false);
@@ -16,10 +18,7 @@ export function Detail({ row, prompts, background, groups, onChanged }: { row: H
   return (
     <section className="detail" aria-label="Session detail">
       <div className="chips">
-        {row.orgIds.map((o) => {
-          const b = orgBadge(o);
-          return <span key={o} className="chip" style={{ color: b.fg, background: b.bg, borderColor: b.border }}>Account {b.label}</span>;
-        })}
+        {row.orgIds.map((o) => <AccountChip key={o} org={o} />)}
         <span className={`status ${row.status}`}>{statusLabel(row.status)}</span>
         {row.archived && <span className="pill">Archived</span>}
         {row.hidden && <span className="pill">Hidden</span>}
@@ -98,6 +97,7 @@ function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => vo
   const [confirm, setConfirm] = useState(false);
   useEffect(() => setConfirm(false), [row.id]);
   const term = useTerm();
+  const { accounts } = useAccounts();
   const run = (f: () => Promise<unknown>) => f().then(onChanged);
   const copy = async () => {
     try {
@@ -115,6 +115,11 @@ function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => vo
           {term.openSessions.includes(row.id) ? "Go to its terminal tab" : "Open in Ezzio terminal"}
         </button>
       )}
+      {canOpenInTerminal(row.status, term.openSessions.includes(row.id), !!row.fromArchive) &&
+        !term.openSessions.includes(row.id) &&
+        accounts.filter((a) => a.login_dir && !row.orgIds.includes(a.org)).map((a) => (
+          <button key={a.org} className="btn" onClick={() => term.resumeAs(row.id, a.org)}>Resume as {a.name}</button>
+        ))}
       {row.status === "running" && !term.openSessions.includes(row.id) && (
         <span className="meta">Running in another terminal. Open it here once it's closed there.</span>
       )}

@@ -198,3 +198,9 @@ mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
 .pop-open:hover { background: #1c2230; }
 .num { min-width: 22px; height: 22px; border-radius: 11px; background: #e5484d; color: #fff; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
 .pop-foot { margin-top: auto; }
+.acct-switch { display: flex; flex-direction: column; gap: 6px; }
+.acct { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); color: var(--text); font-weight: 600; text-align: left; }
+.acct.add { color: var(--muted); border-style: dashed; font-weight: 500; }
+.ubar-pair { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; }
+.check input { margin-right: 8px; }
+.screen-section { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }

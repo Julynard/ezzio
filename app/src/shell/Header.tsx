@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { api, onLiveChanged } from "../api";
 import { useLive } from "../usage/useLive";
+import { useAccounts } from "../accounts/context";
 import type { View } from "../App";
 import type { Tab } from "../term/tabs";
 
@@ -29,11 +30,12 @@ type Props = {
 // "Used today": weekly-limit points each account used since midnight.
 function UsedToday() {
   const all = useLive(() => api.accountUsage(), []) ?? [];
+  const { byOrg } = useAccounts();
   const used = all.filter((a) => a.used_today !== null);
   if (!used.length) return null;
   return (
     <span title="Share of each account's weekly limit used since midnight">
-      Used today · {used.map((a, i) => <span key={a.org}>{i ? " · " : ""}<span className="mono">{a.org.slice(0, 4)}</span> {a.used_today}% of week</span>)}
+      Used today · {used.map((a, i) => <span key={a.org}>{i ? " · " : ""}<span style={{ color: byOrg(a.org)?.color }}>{byOrg(a.org)?.name ?? a.org.slice(0, 4)}</span> {a.used_today}% of week</span>)}
     </span>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type ConnectItem } from "../api";
+import { AccountsSettings } from "../accounts/AccountsSettings";
 
 type Pending = { path: string; kind: "connect" | "disconnect"; before: string; after: string };
 
@@ -37,6 +38,7 @@ export function Connect() {
 
   return (
     <div className="screen">
+      <AccountsSettings />
       <h1>Connect to Claude Code</h1>
       <p className="meta">
         Ezzio adds two things to each folder's settings.json: a hook so it knows when a session finishes, and a wrapper around your status line so it can show model, context and plan usage. Your status line looks exactly the same.

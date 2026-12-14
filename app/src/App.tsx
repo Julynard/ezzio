@@ -4,6 +4,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, onPtyExit, onQuitRequested, onTabsChanged, onUnreadChanged, type TabInfo } from "./api";
 import "./fonts";
 import { Hub } from "./hub/Hub";
+import { AccountsProvider } from "./accounts/context";
+import { AddAccountDialog } from "./accounts/AddAccountDialog";
 import { Connect } from "./screens/Connect";
 import { Header } from "./shell/Header";
 import "./styles.css";
@@ -28,6 +30,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [dropOver, setDropOver] = useState(false);
   const [focusId, setFocusId] = useState<{ id: string; at: number } | null>(null);
+  const [addAccount, setAddAccount] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const tabsRef = useRef<Tab[]>([]);
   tabsRef.current = tabs;
@@ -124,7 +127,15 @@ export default function App() {
   };
 
   return (
-    <TermContext.Provider value={{ open, openSessions: tabs.filter((t) => t.alive && t.sessionId).map((t) => t.sessionId!) }}>
+    <AccountsProvider>
+    <TermContext.Provider value={{ open, openSessions: tabs.filter((t) => t.alive && t.sessionId).map((t) => t.sessionId!), addAccount: () => setAddAccount(true), resumeAs: async (sid, org) => {
+      try {
+        const info = await api.resumeAsAccount(sid, org, 120, 32);
+        entry(info.id);
+        setTabs((t) => (t.some((x) => x.id === info.id) ? t : [...t, toTab(info)]));
+        setView(info.id);
+      } catch (e) { setError(String(e)); }
+    } }}>
       <div className="app">
         <Header view={view} onView={setView} query={query} onQuery={setQuery} searchRef={searchRef}
           tabs={tabs} onCloseTab={close} onNewSession={() => setNewOpen(true)} />
@@ -139,7 +150,12 @@ export default function App() {
         {dropOver && <div className="drop-hint">Drop to type the file's path into the prompt</div>}
         {newOpen && <NewSession onStart={open} onCancel={() => setNewOpen(false)} />}
         {quitAsk && <QuitDialog running={tabs.filter((t) => t.alive).length} onCancel={() => setQuitAsk(false)} />}
+        {addAccount && (
+          <AddAccountDialog onCancel={() => setAddAccount(false)}
+            onDone={(dir) => { setAddAccount(false); open({ kind: "New", config_dir: dir, cwd: null }); }} />
+        )}
       </div>
     </TermContext.Provider>
+    </AccountsProvider>
   );
 }

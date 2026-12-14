@@ -69,6 +69,8 @@ export type AccountUsage = {
   minutes_left: number | null; resets_first: boolean; used_today: number | null;
 };
 export type SessionUsage = { share: number | null; range: [number, number] | null; skills_used: string[] };
+export type AddAccount = { name: string; share_setup: boolean; share_sessions: boolean };
+export type AddPlan = { dir: string; steps: { label: string; argv: string[] }[] };
 export type ConfigDirInfo = { path: string; label: string };
 
 export type UnreadEntry = {
@@ -127,6 +129,13 @@ export const api = {
   sessionUsage: (id: string) => invoke<SessionUsage>("session_usage", { id }),
   showMainWindow: () => invoke<void>("show_main_window"),
   recentCommands: () => invoke<string[]>("recent_commands"),
+  listAccounts: () => invoke<import("./accounts/model").Account[]>("list_accounts"),
+  setAccount: (org: string, name: string, color: string) => invoke<void>("set_account", { org, name, color }),
+  setDefaultAccount: (org: string) => invoke<void>("set_default_account", { org }),
+  addAccountPreview: (account: AddAccount) => invoke<AddPlan>("add_account_preview", { account }),
+  addAccountApply: (account: AddAccount) => invoke<string>("add_account_apply", { account }),
+  resumeAsAccount: (sessionId: string, org: string, cols: number, rows: number) => invoke<TabInfo>("resume_as_account", { sessionId, org, cols, rows }),
+  rediscover: () => invoke<void>("rediscover"),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
