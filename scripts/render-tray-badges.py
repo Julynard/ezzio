@@ -18,7 +18,7 @@ OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/brand/tray/badg
 BELL_SCALE = 0.72
 BADGE = (
     '<circle cx="184" cy="184" r="72" fill="#E5484D" stroke="{ring}" stroke-width="12"/>'
-    '<text x="184" y="188" text-anchor="middle" dominant-baseline="central" '
+    '<text x="184" y="184" text-anchor="middle" dominant-baseline="central" '
     'font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="{size}" '
     'fill="#FFFFFF">{label}</text>'
 )
@@ -29,7 +29,7 @@ BADGE = (
 OVERLAY = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">'
     '<circle cx="128" cy="128" r="120" fill="#E5484D" stroke="{ring}" stroke-width="16"/>'
-    '<text x="128" y="134" text-anchor="middle" dominant-baseline="central" '
+    '<text x="128" y="128" text-anchor="middle" dominant-baseline="central" '
     'font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="{size}" '
     'fill="#FFFFFF">{label}</text></svg>'
 )
