@@ -30,6 +30,12 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
         setPalette(true);
         return false;
       }
+      // Ctrl+V pastes through the browser (text, or an image Ezzio saves);
+      // xterm would otherwise also send ^V, and Claude Code in WSL can't read
+      // the Windows clipboard.
+      if (ev.type === "keydown" && ev.ctrlKey && !ev.shiftKey && ev.key.toLowerCase() === "v") {
+        return false;
+      }
       // Ctrl+Shift+F opens Ezzio's find bar; Ctrl+F stays with the CLI.
       if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && ev.key.toLowerCase() === "f") {
         setFind(true);
@@ -47,9 +53,27 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
         api.resizeTab(tab.id, e.term.cols, e.term.rows).catch(() => {});
       }, 100);
     };
+    // A pasted image is saved by Ezzio and its path typed into the prompt.
+    const onPaste = async (ev: ClipboardEvent) => {
+      const item = [...(ev.clipboardData?.items ?? [])].find((i) => i.kind === "file" && i.type.startsWith("image/"));
+      if (!item) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const file = item.getAsFile();
+      if (!file) return;
+      try {
+        const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+        const typed = await api.savePastedImage(tab.id, bytes, file.type);
+        await api.writeTab(tab.id, typed);
+      } catch (err) {
+        e.term.write(`\r\n[Ezzio: couldn't paste the image: ${String(err)}]\r\n`);
+      }
+    };
+    box.current?.addEventListener("paste", onPaste, true);
     const ro = new ResizeObserver(refit);
     if (box.current) ro.observe(box.current);
-    return () => { ro.disconnect(); clearTimeout(timer); };
+    const el = box.current;
+    return () => { ro.disconnect(); clearTimeout(timer); el?.removeEventListener("paste", onPaste, true); };
   }, [tab.id]);
 
   useEffect(() => {

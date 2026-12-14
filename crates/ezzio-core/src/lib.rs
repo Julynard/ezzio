@@ -10,6 +10,7 @@ pub mod hooks;
 pub mod index;
 pub mod launch;
 pub mod organize;
+pub mod paste;
 pub mod scan;
 pub mod session;
 pub mod sources;

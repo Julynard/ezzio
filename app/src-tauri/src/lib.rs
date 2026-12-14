@@ -24,7 +24,7 @@ use ezzio_core::history::HistoryPrompt;
 use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
-use ezzio_core::launch::{is_default_linux_config_dir, launch_command, LaunchSpec};
+use ezzio_core::launch::{is_default_linux_config_dir, launch_command, shell_quote, to_wsl_path, LaunchSpec};
 use ezzio_core::organize::{resume_command, Group};
 use ezzio_core::sources::wsl_linux_path;
 use ezzio_core::trash::{deletable, move_to_trash, wsl_distro};
@@ -449,6 +449,28 @@ fn list_commands(app: AppHandle, config_dir: String) -> Result<Vec<SlashCommand>
     Ok(ezzio_core::commands::list_commands(Path::new(&config_dir)))
 }
 
+/// Saves a pasted image and returns the text to type into the tab: its path
+/// as the tab's side sees it (`/mnt/c/...` for WSL), then a space.
+#[tauri::command(async)]
+fn save_pasted_image(app: AppHandle, tab_id: u32, bytes: Vec<u8>, mime: String) -> Result<String, String> {
+    let ext = match mime.as_str() {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        other => return Err(format!("Can't paste a {other} image.")),
+    };
+    let state = app.state::<AppState>();
+    let tab = state.ptys.list().into_iter().find(|t| t.id == tab_id).ok_or("That tab is closed.")?;
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let saved = ezzio_core::paste::save_image(&root, tab.session_id.as_deref(), &bytes, ext).map_err(|e| e.to_string())?;
+    let windows = saved.to_string_lossy().into_owned();
+    let wsl = wsl_distro(Path::new(&tab.config_dir)).is_some();
+    let path = if wsl { to_wsl_path(&windows).ok_or("Can't name that file for WSL.")? } else { windows };
+    let typed = if path.contains(' ') { shell_quote(&path) } else { path };
+    Ok(format!("{typed} "))
+}
+
 #[tauri::command(async)]
 fn get_skip_permissions(app: AppHandle) -> Result<bool, String> {
     with_index(&app, |i| i.skip_permissions())
@@ -690,6 +712,7 @@ pub fn run() {
             quit_app,
             get_skip_permissions,
             list_commands,
+            save_pasted_image,
             set_skip_permissions,
             get_subagent,
             list_unread,

@@ -106,6 +106,7 @@ export const api = {
   getSkipPermissions: () => invoke<boolean>("get_skip_permissions"),
   setSkipPermissions: (on: boolean) => invoke<void>("set_skip_permissions", { on }),
   listCommands: (configDir: string) => invoke<SlashCommand[]>("list_commands", { configDir }),
+  savePastedImage: (tabId: number, bytes: number[], mime: string) => invoke<string>("save_pasted_image", { tabId, bytes, mime }),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
