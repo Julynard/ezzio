@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, relativeTime, type Group, type HistoryPrompt, type SessionDetail, type Turn } from "../api";
 import { TurnView } from "./Transcript";
+import { DeleteDialog } from "./DeleteDialog";
 import { GroupPicker } from "./GroupPicker";
 import { orgBadge, statusLabel, type HubRow } from "./model";
 
@@ -78,6 +79,8 @@ function Title({ row, editing, setEditing, onChanged }: TitleProps) {
 
 function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => void; onChanged: () => void }) {
   const [copied, setCopied] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => setConfirm(false), [row.id]);
   const run = (f: () => Promise<unknown>) => f().then(onChanged);
   const copy = async () => {
     try {
@@ -97,6 +100,8 @@ function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => vo
       <button className="btn" onClick={onRename}>Rename</button>
       {row.status !== "gone" && <button className="btn" onClick={copy}>Copy command</button>}
       {copied && <span className="meta">{copied}</span>}
+      {row.status !== "running" && <button className="btn" onClick={() => setConfirm(true)}>Delete…</button>}
+      {confirm && <DeleteDialog ids={[row.id]} title={row.title} onClose={() => setConfirm(false)} onDone={onChanged} />}
     </div>
   );
 }

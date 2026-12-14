@@ -178,6 +178,7 @@ impl Index {
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(crate::organize::SCHEMA)?;
         let index = Index { conn };
+        index.migrate_meta()?;
         index.migrate()?;
         Ok(index)
     }
@@ -334,6 +335,7 @@ impl Index {
                     (SELECT text FROM history_prompts h2 WHERE h2.session_id = h.session_id ORDER BY at LIMIT 1)
              FROM history_prompts h
              WHERE session_id NOT IN (SELECT id FROM sessions)
+               AND session_id NOT IN (SELECT session_id FROM session_meta WHERE deleted = 1)
              GROUP BY session_id
              ORDER BY max(at) DESC",
         )?;

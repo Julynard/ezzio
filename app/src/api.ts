@@ -40,6 +40,9 @@ export type SearchHit = { session_id: string; kind: string; snippet: string };
 
 export type Group = { id: number; name: string; color: string; count: number };
 
+export type DeletePreview = { linux_distros: string[]; recycle_bin: boolean; running: string[] };
+export type DeleteReport = { deleted: string[]; refused_running: string[]; failed: [string, string][] };
+
 export type UnreadEntry = {
   session_id: string;
   title: string;
@@ -77,6 +80,8 @@ export const api = {
   addToGroup: (group: number, ids: string[]) => invoke<void>("add_to_group", { group, ids }),
   removeFromGroup: (group: number, ids: string[]) => invoke<void>("remove_from_group", { group, ids }),
   resumeCommand: (id: string) => invoke<string>("resume_command_for", { id }),
+  deletePreview: (ids: string[]) => invoke<DeletePreview>("delete_preview", { ids }),
+  deleteSessions: (ids: string[]) => invoke<DeleteReport>("delete_sessions", { ids }),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),

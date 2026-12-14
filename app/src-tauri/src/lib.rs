@@ -8,7 +8,7 @@ mod watch;
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
@@ -23,6 +23,7 @@ use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
 use ezzio_core::organize::{resume_command, Group};
 use ezzio_core::sources::wsl_linux_path;
+use ezzio_core::trash::{deletable, move_to_trash, wsl_distro};
 use ezzio_core::transcript::{read_subagent, read_transcript, subagent_runs, SubagentRun, Turn};
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
 
@@ -227,6 +228,80 @@ fn resume_command_for(app: AppHandle, id: String) -> Result<String, String> {
     Ok(resume_command(s.cwd.as_deref(), &s.id, config.as_deref()))
 }
 
+#[derive(Serialize)]
+struct DeletePreview {
+    /// WSL distros whose Linux trash will receive files.
+    linux_distros: Vec<String>,
+    recycle_bin: bool,
+    /// Titles of selected sessions that are running and won't be deleted.
+    running: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct DeleteReport {
+    deleted: Vec<String>,
+    refused_running: Vec<String>,
+    failed: Vec<(String, String)>,
+}
+
+fn is_running(s: &IndexedSession) -> bool {
+    !s.from_archive && !deletable(session_status(s.waiting_on_claude, s.last_activity, Utc::now()))
+}
+
+#[tauri::command(async)]
+fn delete_preview(app: AppHandle, ids: Vec<String>) -> Result<DeletePreview, String> {
+    let mut out = DeletePreview { linux_distros: Vec::new(), recycle_bin: false, running: Vec::new() };
+    for id in &ids {
+        let Some(s) = with_index(&app, |i| i.get(id))? else { continue };
+        if is_running(&s) {
+            out.running.push(s.title.clone());
+            continue;
+        }
+        if s.from_archive {
+            continue;
+        }
+        match wsl_distro(Path::new(&s.path)) {
+            Some(d) if !out.linux_distros.contains(&d) => out.linux_distros.push(d),
+            Some(_) => {}
+            None => out.recycle_bin = true,
+        }
+    }
+    Ok(out)
+}
+
+/// Moves session files to the trash (Linux trash for WSL files, Recycle Bin for
+/// Windows files) and removes them from Ezzio. Running sessions are refused.
+#[tauri::command(async)]
+fn delete_sessions(app: AppHandle, ids: Vec<String>) -> Result<DeleteReport, String> {
+    let mut report = DeleteReport { deleted: Vec::new(), refused_running: Vec::new(), failed: Vec::new() };
+    let mut gone = Vec::new();
+    for id in ids {
+        match with_index(&app, |i| i.get(&id))? {
+            Some(s) if is_running(&s) => report.refused_running.push(id),
+            Some(s) if !s.from_archive => match move_to_trash(Path::new(&s.path), Utc::now()) {
+                Ok(_) => gone.push(id),
+                Err(e) => report.failed.push((id, e.to_string())),
+            },
+            // Already only in Ezzio (archived copy or history prompts).
+            _ => gone.push(id),
+        }
+    }
+    with_index(&app, |i| i.forget(&gone))?;
+    {
+        let state = app.state::<AppState>();
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        for id in &gone {
+            let _ = store.mark_read(id);
+        }
+        let all = store.list().map_err(|e| e.to_string())?;
+        drop(store);
+        publish(&app, &all);
+    }
+    let _ = app.emit("index-changed", ());
+    report.deleted = gone;
+    Ok(report)
+}
+
 /// Sessions matching a search, best first.
 #[tauri::command(async)]
 fn search(app: AppHandle, q: String) -> Result<Vec<SearchHit>, String> {
@@ -428,6 +503,8 @@ pub fn run() {
             add_to_group,
             remove_from_group,
             resume_command_for,
+            delete_preview,
+            delete_sessions,
             get_subagent,
             list_unread,
             mark_read,

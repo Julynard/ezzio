@@ -12,4 +12,5 @@ pub mod scan;
 pub mod session;
 pub mod sources;
 pub mod transcript;
+pub mod trash;
 pub mod unread;

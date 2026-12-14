@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS session_meta (
     name TEXT,
     archived INTEGER NOT NULL DEFAULT 0,
     pinned INTEGER NOT NULL DEFAULT 0,
-    hidden INTEGER NOT NULL DEFAULT 0
+    hidden INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS groups (
     id INTEGER PRIMARY KEY,
@@ -193,8 +194,53 @@ impl Index {
         Ok(out)
     }
 
+    /// Databases from before `deleted` existed get the column.
+    pub(crate) fn migrate_meta(&self) -> Result<(), CoreError> {
+        let has: bool = self
+            .conn
+            .prepare("SELECT 1 FROM pragma_table_info('session_meta') WHERE name = 'deleted'")?
+            .exists([])?;
+        if !has {
+            self.conn.execute("ALTER TABLE session_meta ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0", [])?;
+        }
+        Ok(())
+    }
+
+    /// Removes sessions from Ezzio after their files went to the trash: rows,
+    /// search text, archive copies and groups. They stay marked as deleted so
+    /// history.jsonl prompts don't bring them back.
+    pub fn forget(&self, ids: &[String]) -> Result<(), CoreError> {
+        for id in ids {
+            let mut stmt = self.conn.prepare("SELECT archive_path FROM sessions WHERE id = ?1")?;
+            let copies: Vec<Option<String>> = stmt.query_map(params![id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            for copy in copies.into_iter().flatten() {
+                match std::fs::remove_file(&copy) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e.into()),
+                }
+            }
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        for id in ids {
+            tx.execute("DELETE FROM sessions WHERE id = ?1", params![id])?;
+            tx.execute("DELETE FROM search WHERE session_id = ?1", params![id])?;
+            tx.execute("DELETE FROM group_members WHERE session_id = ?1", params![id])?;
+            tx.execute("INSERT OR IGNORE INTO session_meta (session_id) VALUES (?1)", params![id])?;
+            tx.execute("UPDATE session_meta SET deleted = 1, pinned = 0 WHERE session_id = ?1", params![id])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn undelete(&self, id: &str) -> Result<(), CoreError> {
+        self.conn.execute("UPDATE session_meta SET deleted = 0 WHERE session_id = ?1 AND deleted = 1", params![id])?;
+        Ok(())
+    }
+
+    /// Sessions search must skip: hidden or deleted.
     pub(crate) fn hidden_ids(&self) -> Result<HashSet<String>, CoreError> {
-        let mut stmt = self.conn.prepare("SELECT session_id FROM session_meta WHERE hidden = 1")?;
+        let mut stmt = self.conn.prepare("SELECT session_id FROM session_meta WHERE hidden = 1 OR deleted = 1")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }

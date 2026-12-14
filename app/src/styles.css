@@ -137,3 +137,5 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .danger { color: #f5a3a3; }
 .selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--rowsel); }
 .pin { color: var(--orange); font-size: 10px; }
+.confirm { border-color: #5a2a2a; }
+.danger-btn { background: #7a2626; border-color: #7a2626; color: #fff; font-weight: 600; }

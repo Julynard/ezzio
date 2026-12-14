@@ -65,6 +65,7 @@ pub fn scan_dir_with(
             }
         }
         index.replace_search(&summary.id, &texts)?;
+        let summary_id = summary.id.clone();
         index.upsert_session(
             &IndexedSession {
                 id: summary.id,
@@ -85,6 +86,8 @@ pub fn scan_dir_with(
             },
             now,
         )?;
+        // A file back in place (restored from the trash) is a session again.
+        index.undelete(&summary_id)?;
         report.parsed += 1;
         on_parsed();
     }
