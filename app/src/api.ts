@@ -43,6 +43,18 @@ export type Group = { id: number; name: string; color: string; count: number };
 export type DeletePreview = { linux_distros: string[]; recycle_bin: boolean; running: string[]; archive_only: number };
 export type DeleteReport = { deleted: string[]; refused_running: string[]; failed: [string, string][] };
 
+export type TabInfo = {
+  id: number;
+  session_id: string | null;
+  title: string;
+  cwd: string | null;
+  config_dir: string;
+  alive: boolean;
+  exit_code: number | null;
+  started_at: string;
+};
+export type ConfigDirInfo = { path: string; label: string };
+
 export type UnreadEntry = {
   session_id: string;
   title: string;
@@ -82,6 +94,14 @@ export const api = {
   resumeCommand: (id: string) => invoke<string>("resume_command_for", { id }),
   deletePreview: (ids: string[]) => invoke<DeletePreview>("delete_preview", { ids }),
   deleteSessions: (ids: string[]) => invoke<DeleteReport>("delete_sessions", { ids }),
+  openTab: (target: import("./term/tabs").TabTarget, cols: number, rows: number) => invoke<TabInfo>("open_tab", { target, cols, rows }),
+  writeTab: (id: number, data: string) => invoke<void>("write_tab", { id, data }),
+  resizeTab: (id: number, cols: number, rows: number) => invoke<void>("resize_tab", { id, cols, rows }),
+  closeTab: (id: number) => invoke<void>("close_tab", { id }),
+  listTabs: () => invoke<TabInfo[]>("list_tabs"),
+  recentFolders: () => invoke<[string, string][]>("recent_folders"),
+  configDirs: () => invoke<ConfigDirInfo[]>("config_dirs"),
+  quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),
@@ -113,3 +133,13 @@ export function relativeTime(iso: string | null): string {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+export const onPtyOutput = (cb: (id: number, data: string) => void): Promise<UnlistenFn> =>
+  listen<{ id: number; data: string }>("pty-output", (e) => cb(e.payload.id, e.payload.data));
+
+export const onPtyExit = (cb: (id: number, code: number | null) => void): Promise<UnlistenFn> =>
+  listen<{ id: number; code: number | null }>("pty-exit", (e) => cb(e.payload.id, e.payload.code));
+
+export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("tabs-changed", () => cb());
+
+export const onQuitRequested = (cb: () => void): Promise<UnlistenFn> => listen("quit-requested", () => cb());

@@ -3,6 +3,7 @@ import { api, relativeTime, type Group, type HistoryPrompt, type SessionDetail, 
 import { TurnView } from "./Transcript";
 import { DeleteDialog } from "./DeleteDialog";
 import { GroupPicker } from "./GroupPicker";
+import { useTerm } from "../term/context";
 import { orgBadge, statusLabel, type HubRow } from "./model";
 
 export function Detail({ row, prompts, groups, onChanged }: { row: HubRow | null; prompts: number | null; groups: Group[]; onChanged: () => void }) {
@@ -81,6 +82,7 @@ function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => vo
   const [copied, setCopied] = useState("");
   const [confirm, setConfirm] = useState(false);
   useEffect(() => setConfirm(false), [row.id]);
+  const term = useTerm();
   const run = (f: () => Promise<unknown>) => f().then(onChanged);
   const copy = async () => {
     try {
@@ -93,6 +95,9 @@ function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => vo
   };
   return (
     <div className="actions">
+      {row.status !== "gone" && (
+        <button className="btn primary" onClick={() => term.open({ kind: "Resume", session_id: row.id })}>Open in Ezzio terminal</button>
+      )}
       {row.status === "unread" && <button className="btn" onClick={() => run(() => api.markRead(row.id))}>Mark read</button>}
       <button className="btn" onClick={() => run(() => api.setPinned(row.id, !row.pinned))}>{row.pinned ? "Unpin" : "Pin"}</button>
       <button className="btn" onClick={() => run(() => api.setArchived([row.id], !row.archived))}>{row.archived ? "Unarchive" : "Archive"}</button>
@@ -133,7 +138,7 @@ function GoneCard({ id }: { id: string }) {
   );
 }
 
-function TranscriptPane({ id, version }: { id: string; version: string | null }) {
+export function TranscriptPane({ id, version }: { id: string; version: string | null }) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [error, setError] = useState("");
   const [all, setAll] = useState(false);

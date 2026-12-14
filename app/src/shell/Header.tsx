@@ -1,5 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { api, onLiveChanged } from "../api";
+import type { View } from "../App";
+import type { Tab } from "../term/tabs";
 
 export function Bell({ size = 22 }: { size?: number }) {
   return (
@@ -13,8 +15,11 @@ export function Bell({ size = 22 }: { size?: number }) {
 }
 
 type Props = {
-  view: "sessions" | "settings";
-  onView: (v: "sessions" | "settings") => void;
+  view: View;
+  onView: (v: View) => void;
+  tabs: Tab[];
+  onCloseTab: (id: number) => void;
+  onNewSession: () => void;
   query: string;
   onQuery: (q: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -34,12 +39,21 @@ function Live() {
   );
 }
 
-export function Header({ view, onView, query, onQuery, searchRef }: Props) {
+export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseTab, onNewSession }: Props) {
   return (
     <header className="header">
       <span className="brand"><Bell /> Ezzio</span>
       <nav className="tabs" aria-label="Sections">
         <button className={view === "sessions" ? "tab on" : "tab"} onClick={() => onView("sessions")}>Sessions</button>
+        {tabs.map((t) => (
+          <span key={t.id} className={view === t.id ? "tab on termtab" : "tab termtab"}>
+            <button className="termtab-name" onClick={() => onView(t.id)} title={t.title}>
+              <i className={t.alive ? "dot running" : "dot gone"} />{t.title}
+            </button>
+            <button className="x" aria-label={`Close ${t.title}`} onClick={() => onCloseTab(t.id)}>×</button>
+          </span>
+        ))}
+        <button className="tab" onClick={onNewSession} title="Start Claude Code in a folder">+ New session</button>
       </nav>
       <label className="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A919E" strokeWidth="2" aria-hidden="true">

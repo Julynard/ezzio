@@ -1,0 +1,68 @@
+import "@xterm/xterm/css/xterm.css";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api";
+import { TranscriptPane } from "../hub/Detail";
+import { entry } from "./host";
+import type { Tab } from "./tabs";
+
+type Props = { tab: Tab; visible: boolean; onResume: () => void; onClose: () => void; onViewed: () => void };
+
+export function TerminalView({ tab, visible, onResume, onClose, onViewed }: Props) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [view, setView] = useState<"terminal" | "transcript">("terminal");
+
+  useEffect(() => {
+    const e = entry(tab.id);
+    if (box.current && !e.opened) {
+      e.term.open(box.current);
+      e.opened = true;
+    }
+    let timer: number | undefined;
+    const refit = () => {
+      clearTimeout(timer);
+      // Wait for the resize to settle so Claude Code redraws once.
+      timer = window.setTimeout(() => {
+        if (!box.current || box.current.offsetWidth === 0) return;
+        e.fit.fit();
+        api.resizeTab(tab.id, e.term.cols, e.term.rows).catch(() => {});
+      }, 100);
+    };
+    const ro = new ResizeObserver(refit);
+    if (box.current) ro.observe(box.current);
+    return () => { ro.disconnect(); clearTimeout(timer); };
+  }, [tab.id]);
+
+  useEffect(() => {
+    if (!visible) return;
+    onViewed();
+    if (view === "terminal") {
+      const e = entry(tab.id);
+      requestAnimationFrame(() => { e.fit.fit(); e.term.focus(); });
+    }
+  }, [visible, view, tab.sessionId]);
+
+  return (
+    <div className="termview" style={{ display: visible ? "flex" : "none" }}>
+      <div className="termhead">
+        <strong className="clip">{tab.title}</strong>
+        <div className="subtabs" role="tablist">
+          <button role="tab" aria-selected={view === "terminal"} className={view === "terminal" ? "tab on" : "tab"} onClick={() => setView("terminal")}>Terminal</button>
+          {tab.sessionId && (
+            <button role="tab" aria-selected={view === "transcript"} className={view === "transcript" ? "tab on" : "tab"} onClick={() => setView("transcript")}>Transcript</button>
+          )}
+        </div>
+      </div>
+      {!tab.alive && (
+        <div className="exited" role="status">
+          <span>Claude Code exited{tab.exitCode !== null ? ` (code ${tab.exitCode})` : ""}.</span>
+          {tab.sessionId && <button className="btn" onClick={onResume}>Resume</button>}
+          <button className="btn" onClick={onClose}>Close</button>
+        </div>
+      )}
+      <div className="termbox" ref={box} style={{ display: view === "terminal" ? "block" : "none" }} />
+      {view === "transcript" && tab.sessionId && (
+        <div className="termtranscript"><TranscriptPane id={tab.sessionId} version={null} /></div>
+      )}
+    </div>
+  );
+}
