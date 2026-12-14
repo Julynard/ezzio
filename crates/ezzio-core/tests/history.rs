@@ -92,3 +92,27 @@ fn same_prompt_from_two_config_dirs_shows_once() {
     let only = index.prompts_only().unwrap();
     assert_eq!(only.iter().find(|s| s.id == "gone-1").unwrap().prompts, 2);
 }
+
+#[test]
+fn recent_commands_newest_first_without_args_or_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+    let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+    let at = |m: i64| Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap() + chrono::Duration::minutes(m);
+    let p = |text: &str, m: i64| ezzio_core::history::HistoryPrompt { session_id: "s".into(), project: "/p".into(), text: text.into(), at: at(m) };
+    index
+        .replace_history(
+            "cfg",
+            &[
+                p("/compact", 1),
+                p("/model opus", 2),
+                p("fix the cart", 3),
+                p("/mnt/c/Users/x/shot.png what is this", 4),
+                p("/superpowers:brainstorming plan it", 5),
+                p("/compact", 6),
+                p("/clear", 7),
+            ],
+        )
+        .unwrap();
+    assert_eq!(index.recent_commands(6).unwrap(), vec!["/clear", "/compact", "/superpowers:brainstorming", "/model"]);
+    assert_eq!(index.recent_commands(2).unwrap(), vec!["/clear", "/compact"]);
+}

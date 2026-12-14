@@ -647,6 +647,12 @@ fn session_usage(app: AppHandle, id: String) -> Result<SessionUsage, String> {
     Ok(SessionUsage { share, range, skills_used: s.map(|s| s.skills_used).unwrap_or_default() })
 }
 
+/// The slash commands typed most recently, newest first (for the quick-command bar).
+#[tauri::command(async)]
+fn recent_commands(app: AppHandle) -> Result<Vec<String>, String> {
+    with_index(&app, |i| i.recent_commands(6))
+}
+
 /// From the tray popover: brings the main window forward and hides the popover.
 #[tauri::command]
 fn show_main_window(app: AppHandle) {
@@ -900,6 +906,7 @@ pub fn run() {
             account_usage,
             session_usage,
             show_main_window,
+            recent_commands,
             set_skip_permissions,
             get_subagent,
             list_unread,

@@ -126,6 +126,7 @@ export const api = {
   accountUsage: () => invoke<AccountUsage[]>("account_usage"),
   sessionUsage: (id: string) => invoke<SessionUsage>("session_usage", { id }),
   showMainWindow: () => invoke<void>("show_main_window"),
+  recentCommands: () => invoke<string[]>("recent_commands"),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),

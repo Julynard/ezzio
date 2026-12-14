@@ -417,6 +417,28 @@ impl Index {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// The slash commands typed most recently (from history.jsonl), newest
+    /// first, each once, without their arguments. Pasted paths like
+    /// `/mnt/c/...` are not commands.
+    pub fn recent_commands(&self, limit: usize) -> Result<Vec<String>, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT text FROM history_prompts WHERE text LIKE '/%' ORDER BY at DESC LIMIT 2000")?;
+        let texts: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let mut out: Vec<String> = Vec::new();
+        for t in texts {
+            let name = t.split_whitespace().next().unwrap_or("");
+            let ok = name.len() > 1
+                && name[1..].chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && name[1..].chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ':');
+            if ok && !out.iter().any(|o| o == name) {
+                out.push(name.to_string());
+                if out.len() == limit {
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// The history prompts of one session, oldest first.
     pub fn history_prompts(&self, session_id: &str) -> Result<Vec<HistoryPrompt>, CoreError> {
         let mut stmt = self.conn.prepare(
