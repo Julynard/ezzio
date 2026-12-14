@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 use ezzio_core::hooks::{apply_approved, plan_connect, plan_uninstall};
 use ezzio_core::session::{background_visible, session_status, BackgroundTask, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
+use ezzio_core::accounts::{add_account_plan, copy_for_resume, login_identity, resume_as, Account, AddAccount, AddPlan, Identity, ResumeAs};
 use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
@@ -327,6 +328,8 @@ fn delete_sessions(app: AppHandle, ids: Vec<String>) -> Result<DeleteReport, Str
 #[serde(tag = "kind")]
 enum TabTarget {
     Resume { session_id: String },
+    /// Resume in another account's folder (after Resume as copied it there).
+    ResumeIn { session_id: String, config_dir: String },
     New { config_dir: String, cwd: Option<String> },
 }
 
@@ -380,6 +383,25 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
             };
             let title = s.title.clone();
             let spec = LaunchSpec { config_dir: s.config_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new() };
+            (spec, Some(session_id.clone()), title, Some(session_id))
+        }
+        TabTarget::ResumeIn { session_id, config_dir } => {
+            let known = state.dirs.lock().map_err(|e| e.to_string())?.iter().any(|d| d.path.to_string_lossy() == config_dir);
+            if !known {
+                return Err("Ezzio doesn't know that Claude Code folder.".into());
+            }
+            if let Some(open) = state.ptys.claim(&session_id)? {
+                return Ok(open);
+            }
+            let s = match with_index(&app, |i| i.get(&session_id)) {
+                Ok(Some(s)) => s,
+                other => {
+                    state.ptys.release(&session_id);
+                    return Err(other.err().unwrap_or_else(|| "This session is no longer in Ezzio.".into()));
+                }
+            };
+            let title = s.title.clone();
+            let spec = LaunchSpec { config_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new() };
             (spec, Some(session_id.clone()), title, Some(session_id))
         }
         TabTarget::New { config_dir, cwd } => {
@@ -655,6 +677,104 @@ fn recent_commands(app: AppHandle) -> Result<Vec<String>, String> {
     with_index(&app, |i| i.recent_commands(6))
 }
 
+/// Each discovered folder and who it is signed in as.
+fn logins(app: &AppHandle) -> Result<Vec<(String, Identity)>, String> {
+    let dirs = app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())?.clone();
+    Ok(dirs
+        .iter()
+        .filter_map(|d| login_identity(d).map(|i| (d.path.to_string_lossy().into_owned(), i)))
+        .collect())
+}
+
+#[tauri::command(async)]
+fn list_accounts(app: AppHandle) -> Result<Vec<Account>, String> {
+    let l = logins(&app)?;
+    with_index(&app, |i| i.accounts(&l))
+}
+
+#[tauri::command(async)]
+fn set_account(app: AppHandle, org: String, name: String, color: String) -> Result<(), String> {
+    with_index(&app, |i| i.set_account(&org, &name, &color))
+}
+
+#[tauri::command(async)]
+fn set_default_account(app: AppHandle, org: String) -> Result<(), String> {
+    let l = logins(&app)?;
+    with_index(&app, |i| i.set_default_account(&org, &l))
+}
+
+/// Where a new account goes: next to the first WSL account's folder.
+fn add_account_context(app: &AppHandle) -> Result<(String, String, String, Vec<String>, Vec<&'static str>), String> {
+    let dirs = app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())?.clone();
+    let first = dirs
+        .iter()
+        .find(|d| wsl_distro(&d.path).is_some())
+        .ok_or("Adding an account needs Claude Code in WSL (native Windows comes later).")?;
+    let distro = wsl_distro(&first.path).unwrap_or_default();
+    let first_linux = wsl_linux_path(&first.path.to_string_lossy()).ok_or("Can't name that folder in WSL.")?;
+    let home = first_linux.rsplit_once('/').map(|(h, _)| h.to_string()).ok_or("Can't find the home folder.")?;
+    let unc_home = first.path.parent().ok_or("Can't find the home folder.")?.to_path_buf();
+    let existing: Vec<String> = ezzio_core::accounts::sibling_roots(&unc_home)
+        .iter()
+        .filter(|p| p.exists())
+        .filter_map(|p| wsl_linux_path(&p.to_string_lossy()))
+        .collect();
+    let present: Vec<&'static str> = ezzio_core::accounts::SHAREABLE.iter().copied().filter(|w| first.path.join(w).exists()).collect();
+    Ok((distro, home, first_linux, existing, present))
+}
+
+#[tauri::command(async)]
+fn add_account_preview(app: AppHandle, account: AddAccount) -> Result<AddPlan, String> {
+    let (_, home, first, existing, present) = add_account_context(&app)?;
+    add_account_plan(&home, &first, &existing, &account, &present).map_err(|e| e.to_string())
+}
+
+/// Creates the account folder (and links, if asked) inside WSL, then adds it
+/// to Ezzio's folders. Returns the folder for opening its sign-in tab.
+#[tauri::command(async)]
+fn add_account_apply(app: AppHandle, account: AddAccount) -> Result<String, String> {
+    let (distro, home, first, existing, present) = add_account_context(&app)?;
+    let plan = add_account_plan(&home, &first, &existing, &account, &present).map_err(|e| e.to_string())?;
+    for step in &plan.steps {
+        let out = std::process::Command::new("wsl.exe")
+            .args(["-d", &distro, "-e"])
+            .args(&step.argv)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!("{} failed: {}", step.label, String::from_utf8_lossy(&out.stderr).trim()));
+        }
+    }
+    let unc = unc_for(&format!(r"\\wsl.localhost\{distro}\x"), &plan.dir).ok_or("Can't name the new folder.")?;
+    let path = PathBuf::from(&unc);
+    {
+        let state = app.state::<AppState>();
+        let mut dirs = state.dirs.lock().map_err(|e| e.to_string())?;
+        if !dirs.iter().any(|d| d.path == path) {
+            dirs.push(ezzio_core::sources::ConfigDir { label: format!("WSL {distro} ~/{}", plan.dir.rsplit('/').next().unwrap_or("")), path });
+        }
+    }
+    with_index(&app, |i| i.set_pending_account_name(&unc, &account.name))?;
+    let _ = app.emit("dirs-ready", ());
+    Ok(unc)
+}
+
+/// Resume as another account: copies the transcript into that account's
+/// folder when needed (never overwriting), then opens it there.
+#[tauri::command(async)]
+fn resume_as_account(app: AppHandle, session_id: String, org: String, cols: u16, rows: u16) -> Result<TabInfo, String> {
+    let target = logins(&app)?.into_iter().find(|(_, i)| i.org == org).map(|(d, _)| d).ok_or("That account has no signed-in folder.")?;
+    let s = with_index(&app, |i| i.get(&session_id))?.ok_or("This session is no longer in Ezzio.")?;
+    let file = if s.from_archive { s.archive_path.clone().unwrap_or_default() } else { s.path.clone() };
+    if file.ends_with(".gz") {
+        return Err("Claude Code deleted this transcript, so it can't be resumed.".into());
+    }
+    if let ResumeAs::CopyFirst { from, to } = resume_as(Path::new(&file), &s.project, Path::new(&target)) {
+        copy_for_resume(&from, &to).map_err(|e| e.to_string())?;
+    }
+    open_tab(app, TabTarget::ResumeIn { session_id, config_dir: target }, cols, rows)
+}
+
 /// Looks for Claude Code folders again (after an account was added).
 #[tauri::command(async)]
 fn rediscover(app: AppHandle) -> Result<(), String> {
@@ -919,6 +1039,12 @@ pub fn run() {
             show_main_window,
             recent_commands,
             rediscover,
+            list_accounts,
+            set_account,
+            set_default_account,
+            add_account_preview,
+            add_account_apply,
+            resume_as_account,
             set_skip_permissions,
             get_subagent,
             list_unread,

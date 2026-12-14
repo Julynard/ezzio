@@ -159,6 +159,15 @@ mod store {
     }
 
     #[test]
+    fn pending_name_applies_once_signed_in() {
+        let (_t, index) = open();
+        index.set_pending_account_name("/h/.claude-work", "Work").unwrap();
+        let logins = vec![("/h/.claude".to_string(), id("org-p", "P")), ("/h/.claude-work".to_string(), id("org-w", "Acme Corp"))];
+        let w = index.accounts(&logins).unwrap().into_iter().find(|a| a.org == "org-w").unwrap();
+        assert_eq!(w.name, "Work");
+    }
+
+    #[test]
     fn default_falls_back_when_its_login_is_gone() {
         let (_t, index) = open();
         let both = vec![("/h/.claude".to_string(), id("org-p", "P")), ("/h/.claude-work".to_string(), id("org-w", "W"))];

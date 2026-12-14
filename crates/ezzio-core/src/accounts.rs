@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS accounts (
     name TEXT,
     color TEXT
 );
+CREATE TABLE IF NOT EXISTS pending_account_names (
+    dir TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+);
 ";
 
 /// Account colours, in the order new accounts get them.
@@ -114,7 +118,23 @@ impl Index {
                 .conn
                 .query_row("SELECT name, color FROM accounts WHERE org = ?1", params![org], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()?;
-            let (name, color) = stored.unwrap_or((None, None));
+            let (mut name, color) = stored.unwrap_or((None, None));
+            if name.is_none() {
+                // A name typed in Add account, waiting for that folder's sign-in.
+                for d in logins.iter().filter(|(_, i)| &i.org == org).map(|(d, _)| d) {
+                    let pending: Option<String> = self
+                        .conn
+                        .query_row("SELECT name FROM pending_account_names WHERE dir = ?1", params![d], |r| r.get(0))
+                        .optional()?;
+                    if let Some(p) = pending {
+                        let c = color.clone().unwrap_or_else(|| PALETTE[n % PALETTE.len()].to_string());
+                        self.set_account(org, &p, &c)?;
+                        self.conn.execute("DELETE FROM pending_account_names WHERE dir = ?1", params![d])?;
+                        name = Some(p);
+                        break;
+                    }
+                }
+            }
             let dirs: Vec<String> = logins.iter().filter(|(_, i)| &i.org == org).map(|(d, _)| d.clone()).collect();
             let org_name = logins.iter().find(|(_, i)| &i.org == org).and_then(|(_, i)| i.org_name.clone());
             let name = name.or(org_name).unwrap_or_else(|| format!("Account {}", org.chars().take(4).collect::<String>()));
@@ -129,6 +149,16 @@ impl Index {
             });
         }
         Ok(out)
+    }
+
+    /// Remembers the name typed for a new account folder until it signs in.
+    pub fn set_pending_account_name(&self, dir: &str, name: &str) -> Result<(), CoreError> {
+        self.conn.execute(
+            "INSERT INTO pending_account_names (dir, name) VALUES (?1, ?2)
+             ON CONFLICT(dir) DO UPDATE SET name = excluded.name",
+            params![dir, name.trim()],
+        )?;
+        Ok(())
     }
 
     pub fn set_account(&self, org: &str, name: &str, color: &str) -> Result<(), CoreError> {
