@@ -26,13 +26,18 @@ pub fn badge_name(count: u32, theme: Theme) -> String {
     }
 }
 
-/// File name of the 32 px taskbar overlay badge for an unread count, or
-/// None when there is nothing unread and the overlay should be cleared.
-pub fn overlay_name(count: u32) -> Option<String> {
+/// File name of the 32 px taskbar overlay badge for an unread count and
+/// taskbar theme (its ring matches the taskbar), or None when there is
+/// nothing unread and the overlay should be cleared.
+pub fn overlay_name(count: u32, theme: Theme) -> Option<String> {
+    let t = match theme {
+        Theme::Dark => "dark",
+        Theme::Light => "light",
+    };
     match count {
         0 => None,
-        1..=9 => Some(format!("overlay-{count}-32.png")),
-        _ => Some("overlay-9plus-32.png".to_string()),
+        1..=9 => Some(format!("overlay-{t}-{count}-32.png")),
+        _ => Some(format!("overlay-{t}-9plus-32.png")),
     }
 }
 

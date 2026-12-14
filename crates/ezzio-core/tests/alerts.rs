@@ -40,9 +40,9 @@ fn badge_names() {
 
 #[test]
 fn overlay_names() {
-    assert_eq!(overlay_name(0), None);
-    assert_eq!(overlay_name(3).as_deref(), Some("overlay-3-32.png"));
-    assert_eq!(overlay_name(12).as_deref(), Some("overlay-9plus-32.png"));
+    assert_eq!(overlay_name(0, Theme::Dark), None);
+    assert_eq!(overlay_name(3, Theme::Dark).as_deref(), Some("overlay-dark-3-32.png"));
+    assert_eq!(overlay_name(12, Theme::Light).as_deref(), Some("overlay-light-9plus-32.png"));
 }
 
 #[test]

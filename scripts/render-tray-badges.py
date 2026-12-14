@@ -23,11 +23,12 @@ BADGE = (
     'fill="#FFFFFF">{label}</text>'
 )
 
-# Taskbar overlay (bottom-right of the taskbar button, drawn by Windows):
-# the count badge alone, filling its square.
+# Taskbar overlay (drawn by Windows over the taskbar button): the red count
+# badge with a thick ring in the taskbar's own colour, like Teams, so it reads
+# as cut out of the app icon.
 OVERLAY = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">'
-    '<circle cx="128" cy="128" r="120" fill="#E5484D" stroke="#1A1208" stroke-width="8"/>'
+    '<circle cx="128" cy="128" r="114" fill="#E5484D" stroke="{ring}" stroke-width="28"/>'
     '<text x="128" y="134" text-anchor="middle" dominant-baseline="central" '
     'font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="{size}" '
     'fill="#FFFFFF">{label}</text></svg>'
@@ -48,9 +49,12 @@ def main() -> None:
                 + "</svg>"
             )
             (OUT / f"tray-unread-{theme}-{name}.svg").write_text(svg)
-    for label, name in [(str(n), str(n)) for n in range(1, 10)] + [("9+", "9plus")]:
-        size = 210 if len(label) == 1 else 150
-        (OUT / f"overlay-{name}.svg").write_text(OVERLAY.format(size=size, label=label))
+    for old in OUT.glob("overlay-*"):
+        old.unlink()
+    for theme, ring in (("dark", "#202020"), ("light", "#F3F3F3")):
+        for label, name in [(str(n), str(n)) for n in range(1, 10)] + [("9+", "9plus")]:
+            size = 180 if len(label) == 1 else 128
+            (OUT / f"overlay-{theme}-{name}.svg").write_text(OVERLAY.format(ring=ring, size=size, label=label))
     print(f"wrote {len(list(OUT.glob('*.svg')))} SVGs to {OUT}")
 
 

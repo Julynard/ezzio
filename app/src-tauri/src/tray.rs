@@ -49,7 +49,7 @@ pub fn set_count<R: Runtime>(app: &AppHandle<R>, count: u32) {
 /// window has a taskbar button, which is why closing minimizes instead of hiding.
 fn set_overlay<R: Runtime>(app: &AppHandle<R>, count: u32) {
     let Some(w) = app.get_webview_window("main") else { return };
-    let img = overlay_name(count).and_then(|name| {
+    let img = overlay_name(count, taskbar_theme()).and_then(|name| {
         let path = app.path().resolve(format!("badges/{name}"), BaseDirectory::Resource).ok()?;
         Image::from_path(path).ok()
     });
