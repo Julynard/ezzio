@@ -58,6 +58,17 @@ export type TabInfo = {
   skip_permissions: boolean;
 };
 export type SlashCommand = { name: string; description: string; source: string };
+export type UsageWindow = { pct: number; resets_at: string | null };
+export type TabStatus = {
+  folder: string | null; branch: string | null; model: string | null; context_pct: number | null;
+  five_hour: UsageWindow | null; seven_day: UsageWindow | null; minutes_left: number | null;
+  skill: [string, string] | null; background: number; as_of: string | null; org: string | null; share: number | null;
+};
+export type AccountUsage = {
+  org: string; five_hour: UsageWindow | null; seven_day: UsageWindow | null; as_of: string;
+  minutes_left: number | null; used_today: number | null;
+};
+export type SessionUsage = { share: number | null; range: [number, number] | null; skills_used: string[] };
 export type ConfigDirInfo = { path: string; label: string };
 
 export type UnreadEntry = {
@@ -111,6 +122,9 @@ export const api = {
   listCommands: (configDir: string) => invoke<SlashCommand[]>("list_commands", { configDir }),
   savePastedImage: (tabId: number, bytes: number[], mime: string) => invoke<string>("save_pasted_image", { tabId, bytes, mime }),
   typeDroppedPaths: (tabId: number, paths: string[]) => invoke<void>("type_dropped_paths", { tabId, paths }),
+  tabStatus: (id: number) => invoke<TabStatus>("tab_status", { id }),
+  accountUsage: () => invoke<AccountUsage[]>("account_usage"),
+  sessionUsage: (id: string) => invoke<SessionUsage>("session_usage", { id }),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
@@ -153,3 +167,5 @@ export const onPtyExit = (cb: (id: number, code: number | null) => void): Promis
 export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("tabs-changed", () => cb());
 
 export const onQuitRequested = (cb: () => void): Promise<UnlistenFn> => listen("quit-requested", () => cb());
+
+export const onUsageChanged = (cb: () => void): Promise<UnlistenFn> => listen("usage-changed", () => cb());

@@ -127,3 +127,11 @@ pub fn typed_paths(windows_paths: &[String], wsl: bool) -> Option<String> {
         Some(format!("{} ", parts.join(" ")))
     }
 }
+
+/// The Windows path of a Linux folder in the same WSL distro as a config dir
+/// (`\\wsl.localhost\Ubuntu` + `/home/dev/shop`). None for a native config dir.
+pub fn unc_for(config_dir: &str, linux_path: &str) -> Option<String> {
+    let distro = wsl_distro(std::path::Path::new(config_dir))?;
+    let prefix = if config_dir.starts_with(r"\\wsl$\") { r"\\wsl$" } else { r"\\wsl.localhost" };
+    Some(format!(r"{prefix}\{distro}{}", linux_path.replace('/', "\\")))
+}

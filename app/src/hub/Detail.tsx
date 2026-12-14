@@ -6,6 +6,7 @@ import { DeleteDialog } from "./DeleteDialog";
 import { GroupPicker } from "./GroupPicker";
 import { useTerm } from "../term/context";
 import { canOpenInTerminal } from "../term/keys";
+import { useLive } from "../usage/useLive";
 import { orgBadge, statusLabel, type HubRow } from "./model";
 
 export function Detail({ row, prompts, background, groups, onChanged }: { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void }) {
@@ -28,6 +29,7 @@ export function Detail({ row, prompts, background, groups, onChanged }: { row: H
         {row.project} · {relativeTime(row.lastActivity)}
         {prompts !== null && ` · ${prompts} ${prompts === 1 ? "turn" : "turns"}`}
       </div>
+      <SessionUsageLine id={row.id} />
       <div className="chips">
         {row.groupIds.map((gid) => {
           const g = groups.find((x) => x.id === gid);
@@ -231,6 +233,22 @@ function SubagentPanel({ id, detail, onClose }: { id: string; detail: SessionDet
       {open !== null && error && <p className="meta">Couldn't read this run: {error}</p>}
       {open !== null && !error && !turns && <p className="meta">Reading…</p>}
       {open !== null && turns?.map((t, i) => <TurnView key={i} turn={t} />)}
+    </>
+  );
+}
+
+function SessionUsageLine({ id }: { id: string }) {
+  const u = useLive(() => api.sessionUsage(id), [id]);
+  if (!u) return null;
+  const parts: string[] = [];
+  if (u.share !== null) parts.push(`used ~${u.share}% of a 5-hour window`);
+  if (u.range) parts.push(`sessions here usually use ${u.range[0]}–${u.range[1]}%`);
+  return (
+    <>
+      {parts.length > 0 && <div className="meta">{parts.join(" · ")}</div>}
+      {u.skills_used.length > 0 && (
+        <div className="chips"><span className="meta">Skills used:</span>{u.skills_used.map((s) => <span key={s} className="chip mono skillchip">{s}</span>)}</div>
+      )}
     </>
   );
 }

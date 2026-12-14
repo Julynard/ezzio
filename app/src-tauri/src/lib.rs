@@ -24,7 +24,9 @@ use ezzio_core::history::HistoryPrompt;
 use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
-use ezzio_core::launch::{is_default_linux_config_dir, launch_command, shell_quote, skip_permissions_allowed, to_wsl_path, typed_paths, LaunchSpec};
+use ezzio_core::git::git_branch;
+use ezzio_core::usage::{AccountUsage, Window};
+use ezzio_core::launch::{unc_for, is_default_linux_config_dir, launch_command, shell_quote, skip_permissions_allowed, to_wsl_path, typed_paths, LaunchSpec};
 use ezzio_core::organize::{resume_command, Group};
 use ezzio_core::sources::wsl_linux_path;
 use ezzio_core::trash::{deletable, move_to_trash, wsl_distro};
@@ -529,6 +531,122 @@ fn set_skip_permissions(app: AppHandle, on: bool) -> Result<(), String> {
     with_index(&app, |i| i.set_skip_permissions(on))
 }
 
+#[derive(Serialize)]
+struct TabStatus {
+    folder: Option<String>,
+    branch: Option<String>,
+    model: Option<String>,
+    context_pct: Option<u8>,
+    five_hour: Option<Window>,
+    seven_day: Option<Window>,
+    minutes_left: Option<u32>,
+    skill: Option<(String, DateTime<Utc>)>,
+    background: usize,
+    as_of: Option<DateTime<Utc>>,
+    org: Option<String>,
+    share: Option<u8>,
+}
+
+/// What a terminal tab's status bar shows, from the session's status line.
+#[tauri::command(async)]
+fn tab_status(app: AppHandle, id: u32) -> Result<TabStatus, String> {
+    let state = app.state::<AppState>();
+    let tab = state.ptys.list().into_iter().find(|t| t.id == id).ok_or("That tab is closed.")?;
+    let session = match &tab.session_id {
+        Some(sid) => with_index(&app, |i| i.get(sid))?,
+        None => None,
+    };
+    let snap = match &tab.session_id {
+        Some(sid) => with_index(&app, |i| i.latest_snapshot(sid))?,
+        None => None,
+    };
+    let org = session.as_ref().and_then(|s| s.org_ids.first().cloned());
+    let usage = match &org {
+        Some(o) => with_index(&app, |i| i.account_usage(Utc::now()))?.into_iter().find(|u| &u.org == o),
+        None => None,
+    };
+    let cwd = snap.as_ref().and_then(|s| s.cwd.clone()).or_else(|| tab.cwd.clone());
+    let branch = cwd.as_deref().and_then(|c| {
+        let dir = unc_for(&tab.config_dir, c).unwrap_or_else(|| c.to_string());
+        git_branch(Path::new(&dir))
+    });
+    let share = match &tab.session_id {
+        Some(sid) => with_index(&app, |i| i.session_share(sid))?,
+        None => None,
+    };
+    Ok(TabStatus {
+        folder: cwd.map(|c| match home_prefix(&c) {
+            Some(h) => c.replacen(&h, "~", 1),
+            None => c,
+        }),
+        branch,
+        model: snap.as_ref().and_then(|s| s.model.clone()),
+        context_pct: snap.as_ref().and_then(|s| s.context_pct),
+        five_hour: usage.as_ref().and_then(|u| u.five_hour.clone()).or_else(|| snap.as_ref().and_then(|s| s.five_hour.clone())),
+        seven_day: usage.as_ref().and_then(|u| u.seven_day.clone()).or_else(|| snap.as_ref().and_then(|s| s.seven_day.clone())),
+        minutes_left: usage.as_ref().and_then(|u| u.minutes_left),
+        skill: session.as_ref().and_then(|s| s.current_skill.clone()),
+        background: session.as_ref().map_or(0, |s| s.background.len()),
+        as_of: snap.as_ref().map(|s| s.at),
+        org,
+        share,
+    })
+}
+
+/// `/home/<user>` (or `/root`) of a Linux path, for showing it as `~`.
+fn home_prefix(p: &str) -> Option<String> {
+    let mut parts = p.splitn(4, '/');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(""), Some("home"), Some(user)) if !user.is_empty() => Some(format!("/home/{user}")),
+        (Some(""), Some("root"), _) => Some("/root".into()),
+        _ => None,
+    }
+}
+
+#[derive(Serialize)]
+struct AccountUsageRow {
+    #[serde(flatten)]
+    usage: AccountUsage,
+    /// Weekly points gained since local midnight.
+    used_today: Option<u8>,
+}
+
+#[tauri::command(async)]
+fn account_usage(app: AppHandle) -> Result<Vec<AccountUsageRow>, String> {
+    let now = Utc::now();
+    let midnight = chrono::Local::now()
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .and_then(|d| d.and_local_timezone(chrono::Local).single())
+        .map(|d| d.with_timezone(&Utc))
+        .unwrap_or(now);
+    let all = with_index(&app, |i| i.account_usage(now))?;
+    all.into_iter()
+        .map(|u| {
+            let used_today = with_index(&app, |i| i.week_gain_since(&u.org, midnight))?;
+            Ok(AccountUsageRow { usage: u, used_today })
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+struct SessionUsage {
+    share: Option<u8>,
+    range: Option<(u8, u8)>,
+    skills_used: Vec<String>,
+}
+
+#[tauri::command(async)]
+fn session_usage(app: AppHandle, id: String) -> Result<SessionUsage, String> {
+    let s = with_index(&app, |i| i.get(&id))?;
+    let share = with_index(&app, |i| i.session_share(&id))?;
+    let range = match s.as_ref().and_then(|s| s.cwd.clone()) {
+        Some(cwd) => with_index(&app, |i| i.project_range(&cwd))?,
+        None => None,
+    };
+    Ok(SessionUsage { share, range, skills_used: s.map(|s| s.skills_used).unwrap_or_default() })
+}
+
 /// Tray Quit: asks the window first while Claude Code runs in any tab.
 pub(crate) fn request_quit<R: Runtime>(app: &AppHandle<R>) {
     if app.state::<AppState>().ptys.running() > 0 {
@@ -768,6 +886,9 @@ pub fn run() {
             list_commands,
             save_pasted_image,
             type_dropped_paths,
+            tab_status,
+            account_usage,
+            session_usage,
             set_skip_permissions,
             get_subagent,
             list_unread,

@@ -243,4 +243,17 @@ impl Index {
             )
             .optional()?)
     }
+
+    /// Weekly-limit points gained since `since` (for "used today"): the
+    /// latest value minus the last value before `since` (or the first after).
+    pub fn week_gain_since(&self, org: &str, since: DateTime<Utc>) -> Result<Option<u8>, CoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT at, five_pct, five_reset, week_pct, week_reset FROM usage_samples WHERE org = ?1 ORDER BY at",
+        )?;
+        let all = rows(&mut stmt, &[&org])?;
+        let weeks: Vec<(DateTime<Utc>, u8)> = all.iter().filter_map(|r| r.week.as_ref().map(|w| (r.at, w.pct))).collect();
+        let Some(&(_, last)) = weeks.last() else { return Ok(None) };
+        let base = weeks.iter().rev().find(|(t, _)| *t < since).or_else(|| weeks.iter().find(|(t, _)| *t >= since));
+        Ok(base.map(|&(_, b)| last.saturating_sub(b)))
+    }
 }

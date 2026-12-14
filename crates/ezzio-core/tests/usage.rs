@@ -162,3 +162,19 @@ fn scan_reads_changed_status_lines_once() {
     assert_eq!(scan_statuslines(&index, &dir).unwrap(), 0, "unchanged file is not read again");
     assert_eq!(index.account_usage(Utc::now()).unwrap()[0].org, "org-a");
 }
+
+#[test]
+fn week_points_gained_since_a_time() {
+    let (_tmp, index) = open();
+    let r = t0() + Duration::hours(5);
+    let mut s = snap("s1", "/p", t0() - Duration::hours(2), 10, r);
+    s.seven_day = Some(Window { pct: 30, resets_at: None });
+    index.record_sample("org-a", &s).unwrap();
+    s.at = t0() + Duration::hours(1);
+    s.five_hour = Some(Window { pct: 20, resets_at: Some(r) });
+    s.seven_day = Some(Window { pct: 34, resets_at: None });
+    index.record_sample("org-a", &s).unwrap();
+    // Since t0: from the last value before it (30) to now (34).
+    assert_eq!(index.week_gain_since("org-a", t0()).unwrap(), Some(4));
+    assert_eq!(index.week_gain_since("org-b", t0()).unwrap(), None);
+}

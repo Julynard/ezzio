@@ -175,3 +175,18 @@ mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
 .drag-ghost { position: fixed; z-index: 30; pointer-events: none; background: #1c2230; border: 1px solid var(--blue); color: var(--text); border-radius: 8px; padding: 4px 10px; font-size: 12px; }
 .panes.dragging { cursor: grabbing; user-select: none; }
 .drop-hint { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 30; background: var(--orange); color: #1a1208; font-weight: 600; border-radius: 8px; padding: 8px 14px; pointer-events: none; }
+.statusbar { display: flex; flex-wrap: wrap; gap: 0; padding: 6px 16px; border-bottom: 1px solid var(--line); background: #13161b; color: var(--soft); font-size: 12px; }
+.statusbar .sep::before { content: "·"; margin: 0 8px; color: var(--dim); }
+.statusbar .src { margin-left: auto; }
+.skillbanner { padding: 6px 16px; background: #1c2230; color: #b9ceff; border-bottom: 1px solid #2c3a55; font-size: 12px; }
+.termrow { flex: 1; min-height: 0; display: flex; }
+.termrow .termbox { flex: 1; min-width: 0; }
+.usage { flex: 0 0 300px; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--line); background: var(--pane); }
+.usage h2 { font-size: 16px; }
+.ubar { display: flex; flex-direction: column; gap: 4px; }
+.track { height: 6px; border-radius: 3px; background: #23272f; overflow: hidden; }
+.fill { height: 100%; background: #4cc38a; }
+.fill.warn { background: #facc15; }
+.fill.hot { background: #e5484d; }
+.qc.on { background: var(--sel); }
+.skillchip { color: #b9ceff; border-color: #2c3a55; }

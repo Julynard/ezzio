@@ -116,3 +116,10 @@ fn dropped_paths_typed_for_the_tab() {
     assert_eq!(typed_paths(&[r"\\wsl.localhost\Ubuntu\home\dev\it's.txt".to_string()], true).as_deref(), Some(r"'/home/dev/it'\''s.txt' "));
     assert_eq!(typed_paths(&[], true), None);
 }
+
+#[test]
+fn unc_path_for_a_linux_folder_of_a_wsl_config_dir() {
+    use ezzio_core::launch::unc_for;
+    assert_eq!(unc_for(DEFAULT, "/home/dev/shop").as_deref(), Some(r"\\wsl.localhost\Ubuntu\home\dev\shop"));
+    assert_eq!(unc_for(r"C:\Users\dev\.claude", "/home/dev/shop"), None);
+}

@@ -7,6 +7,10 @@ import { FindBar, type Scope } from "./FindBar";
 import { entry } from "./host";
 import { keyAction } from "./keys";
 import { QuickCommands } from "./QuickCommands";
+import { StatusBar } from "./StatusBar";
+import { UsagePanel } from "./UsagePanel";
+import { useLive } from "../usage/useLive";
+import { skillBanner } from "../usage/format";
 import type { Tab } from "./tabs";
 
 type Props = { tab: Tab; visible: boolean; onResume: () => void; onClose: () => void; onViewed: () => void; onSearchAll: (q: string) => void };
@@ -18,6 +22,9 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
   const [find, setFind] = useState(false);
   const [scope, setScope] = useState<Scope>("terminal");
   const [q, setQ] = useState("");
+  const [usage, setUsage] = useState(false);
+  const status = useLive(() => api.tabStatus(tab.id), [tab.id, tab.sessionId]);
+  const banner = skillBanner(status?.skill ?? null);
 
   useEffect(() => {
     const e = entry(tab.id);
@@ -93,6 +100,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
     <div className="termview" style={{ display: visible ? "flex" : "none" }}>
       <div className="termhead">
         <strong className="clip">{tab.title}</strong>
+        <button className={usage ? "qc on" : "qc"} aria-pressed={usage} onClick={() => setUsage(!usage)}>Usage</button>
         <div className="subtabs" role="tablist">
           <button role="tab" aria-selected={view === "terminal"} className={view === "terminal" ? "tab on" : "tab"} onClick={() => setView("terminal")}>Terminal</button>
           {tab.sessionId && (
@@ -100,6 +108,8 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
           )}
         </div>
       </div>
+      <StatusBar s={status} />
+      {banner && view === "terminal" && <div className="skillbanner" role="status">{banner}</div>}
       {find && (
         <FindBar
           tabId={tab.id}
@@ -119,8 +129,11 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
           <button className="btn" onClick={onClose}>Close</button>
         </div>
       )}
-      <div className="termbox" ref={box} style={{ display: view === "terminal" ? "block" : "none" }} />
-      {view === "terminal" && <QuickCommands tabId={tab.id} alive={tab.alive} onAll={() => setPalette(true)} />}
+      <div className="termrow">
+        <div className="termbox" ref={box} style={{ display: view === "terminal" ? "block" : "none" }} />
+        {usage && view === "terminal" && <UsagePanel status={status} onClose={() => setUsage(false)} />}
+      </div>
+      {view === "terminal" && <QuickCommands tabId={tab.id} alive={tab.alive} onAll={() => setPalette(true)} onTyped={(c) => { if (c === "/usage") setUsage(true); }} />}
       {palette && (
         <CommandPalette tabId={tab.id} configDir={tab.configDir} onClose={() => { setPalette(false); entry(tab.id).term.focus(); }} />
       )}
