@@ -132,6 +132,10 @@ export const api = {
   listAccounts: () => invoke<import("./accounts/model").Account[]>("list_accounts"),
   setAccount: (org: string, name: string, color: string) => invoke<void>("set_account", { org, name, color }),
   setDefaultAccount: (org: string) => invoke<void>("set_default_account", { org }),
+  listFolderRules: () => invoke<FolderRule[]>("list_folder_rules"),
+  setFolderRule: (folder: string, org: string) => invoke<void>("set_folder_rule", { folder, org }),
+  removeFolderRule: (folder: string) => invoke<void>("remove_folder_rule", { folder }),
+  accountForFolder: (cwd: string) => invoke<string | null>("account_for_folder", { cwd }),
   addAccountPreview: (account: AddAccount) => invoke<AddPlan>("add_account_preview", { account }),
   addAccountApply: (account: AddAccount) => invoke<string>("add_account_apply", { account }),
   resumeAsAccount: (sessionId: string, org: string, cols: number, rows: number) =>
@@ -181,5 +185,8 @@ export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("ta
 export const onQuitRequested = (cb: () => void): Promise<UnlistenFn> => listen("quit-requested", () => cb());
 
 export const onUsageChanged = (cb: () => void): Promise<UnlistenFn> => listen("usage-changed", () => cb());
+
+// New sessions in `folder` or below it use `org` (see accounts.rs).
+export type FolderRule = { folder: string; org: string };
 
 export const onAccountsChanged = (cb: () => void): Promise<UnlistenFn> => listen("accounts-changed", () => cb());

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, type Group } from "../api";
 import { FILTERS, GROUP_COLORS, type Filter } from "./model";
 import { AccountSwitch } from "../accounts/AccountSwitch";
+import { FolderRules } from "../accounts/FolderRules";
 import { useAccounts } from "../accounts/context";
 import { useTerm } from "../term/context";
 import { Bar } from "../usage/Bar";
@@ -55,6 +56,7 @@ export function Sidebar(p: Props) {
       <section className="side-section" aria-label="Accounts">
         <div className="cap">New sessions use</div>
         <AccountSwitch onAdd={term.addAccount} />
+        <FolderRules />
         {usage.length > 0 && <div className="cap">Plan usage · 5h / weekly</div>}
         {usage.map((u) => (
           <div key={u.org} className="ubar-pair">

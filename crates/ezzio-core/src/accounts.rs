@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS pending_account_names (
     dir TEXT PRIMARY KEY,
     name TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS folder_rules (
+    folder TEXT PRIMARY KEY,
+    org TEXT NOT NULL
+);
 ";
 
 /// Account colours, in the order new accounts get them.
@@ -200,6 +204,76 @@ impl Index {
             .conn
             .query_row("SELECT value FROM settings WHERE key = 'default_account'", [], |r| r.get(0))
             .optional()?)
+    }
+}
+
+/// A folder rule: new sessions in `folder` or below it use `org`'s login.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FolderRule {
+    /// An absolute Linux path, without a trailing slash.
+    pub folder: String,
+    pub org: String,
+}
+
+/// A folder as rules store and match it: `~` expanded with `home`, trimmed,
+/// absolute, no trailing slash. None for a relative path, a blank one, `/`
+/// itself, or `~` with no home to expand it with.
+pub fn normalize_folder(path: &str, home: Option<&str>) -> Option<String> {
+    let p = path.trim();
+    let p = if p == "~" {
+        home?.to_string()
+    } else if let Some(rest) = p.strip_prefix("~/") {
+        format!("{}/{rest}", home?.trim_end_matches('/'))
+    } else {
+        p.to_string()
+    };
+    let p = p.trim_end_matches('/');
+    (p.starts_with('/') && !p.is_empty()).then(|| p.to_string())
+}
+
+fn under(cwd: &str, folder: &str) -> bool {
+    cwd == folder || cwd.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+}
+
+impl Index {
+    pub fn folder_rules(&self) -> Result<Vec<FolderRule>, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT folder, org FROM folder_rules ORDER BY folder")?;
+        let rules = stmt.query_map([], |r| Ok(FolderRule { folder: r.get(0)?, org: r.get(1)? }))?.collect::<Result<_, _>>()?;
+        Ok(rules)
+    }
+
+    /// Adds or replaces the rule for a folder. Only an account with a login
+    /// can have one, as with "New sessions use".
+    pub fn set_folder_rule(&self, folder: &str, org: &str, logins: &[(String, Identity)], home: Option<&str>) -> Result<(), CoreError> {
+        let Some(folder) = normalize_folder(folder, home) else {
+            return Err(CoreError::Invalid("Give a full folder path, like ~/projects or /home/you/projects.".into()));
+        };
+        if !logins.iter().any(|(_, i)| i.org == org) {
+            return Err(CoreError::Invalid("That account has no signed-in Claude Code folder yet.".into()));
+        }
+        self.conn.execute(
+            "INSERT INTO folder_rules (folder, org) VALUES (?1, ?2)
+             ON CONFLICT(folder) DO UPDATE SET org = excluded.org",
+            params![folder, org],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_folder_rule(&self, folder: &str) -> Result<(), CoreError> {
+        self.conn.execute("DELETE FROM folder_rules WHERE folder = ?1", params![folder])?;
+        Ok(())
+    }
+
+    /// The account a new session in `cwd` should use: the longest rule over
+    /// it whose account still has a login. None means "use the default".
+    pub fn account_for_folder(&self, cwd: &str, logins: &[(String, Identity)], home: Option<&str>) -> Result<Option<String>, CoreError> {
+        let Some(cwd) = normalize_folder(cwd, home) else { return Ok(None) };
+        Ok(self
+            .folder_rules()?
+            .into_iter()
+            .filter(|r| under(&cwd, &r.folder) && logins.iter().any(|(_, i)| i.org == r.org))
+            .max_by_key(|r| r.folder.len())
+            .map(|r| r.org))
     }
 }
 

@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 use ezzio_core::hooks::{apply_approved, plan_connect, plan_uninstall};
 use ezzio_core::session::{background_visible, session_status, BackgroundTask, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
-use ezzio_core::accounts::{add_account_plan, copy_for_resume, copy_is_stale, login_identity, resume_as, Account, AddAccount, AddPlan, Identity, ResumeAs};
+use ezzio_core::accounts::{add_account_plan, copy_for_resume, copy_is_stale, login_identity, resume_as, Account, AddAccount, AddPlan, FolderRule, Identity, ResumeAs};
 use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
@@ -720,6 +720,44 @@ fn set_default_account(app: AppHandle, org: String) -> Result<(), String> {
     Ok(())
 }
 
+/// The WSL home folder (the parent of the first WSL config folder), used to
+/// expand `~` in folder rules.
+fn linux_home(app: &AppHandle) -> Option<String> {
+    let dirs = app.state::<AppState>().dirs.lock().ok()?.clone();
+    let first = dirs.iter().find(|d| wsl_distro(&d.path).is_some())?;
+    let linux = wsl_linux_path(&first.path.to_string_lossy())?;
+    linux.rsplit_once('/').map(|(h, _)| h.to_string())
+}
+
+#[tauri::command(async)]
+fn list_folder_rules(app: AppHandle) -> Result<Vec<FolderRule>, String> {
+    with_index(&app, |i| i.folder_rules())
+}
+
+#[tauri::command(async)]
+fn set_folder_rule(app: AppHandle, folder: String, org: String) -> Result<(), String> {
+    let l = logins(&app)?;
+    let home = linux_home(&app);
+    with_index(&app, |i| i.set_folder_rule(&folder, &org, &l, home.as_deref()))?;
+    let _ = app.emit("accounts-changed", ());
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn remove_folder_rule(app: AppHandle, folder: String) -> Result<(), String> {
+    with_index(&app, |i| i.remove_folder_rule(&folder))?;
+    let _ = app.emit("accounts-changed", ());
+    Ok(())
+}
+
+/// The account a folder rule picks for a new session in `cwd`, if any.
+#[tauri::command(async)]
+fn account_for_folder(app: AppHandle, cwd: String) -> Result<Option<String>, String> {
+    let l = logins(&app)?;
+    let home = linux_home(&app);
+    with_index(&app, |i| i.account_for_folder(&cwd, &l, home.as_deref()))
+}
+
 /// Where a new account goes: next to the first WSL account's folder.
 fn add_account_context(app: &AppHandle) -> Result<(String, String, String, Vec<String>, Vec<&'static str>), String> {
     let dirs = app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())?.clone();
@@ -1094,6 +1132,10 @@ pub fn run() {
             list_accounts,
             set_account,
             set_default_account,
+            list_folder_rules,
+            set_folder_rule,
+            remove_folder_rule,
+            account_for_folder,
             add_account_preview,
             add_account_apply,
             resume_as_account,

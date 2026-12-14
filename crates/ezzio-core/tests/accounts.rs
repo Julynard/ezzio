@@ -292,3 +292,80 @@ mod copies {
         assert!(!copy_is_stale(&orig, &copy));
     }
 }
+
+mod folder_rules {
+    use ezzio_core::accounts::{normalize_folder, Identity};
+    use ezzio_core::index::Index;
+
+    fn open() -> (tempfile::TempDir, Index) {
+        let tmp = tempfile::tempdir().unwrap();
+        let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+        (tmp, index)
+    }
+
+    fn logins() -> Vec<(String, Identity)> {
+        let id = |org: &str| Identity { org: org.into(), account_uuid: None, org_name: None };
+        vec![("/home/dev/.claude".to_string(), id("org-personal")), ("/home/dev/.claude-work".to_string(), id("org-work"))]
+    }
+
+    const HOME: Option<&str> = Some("/home/dev");
+
+    #[test]
+    fn normalize_expands_home_and_drops_trailing_slash() {
+        assert_eq!(normalize_folder("~/repos/", HOME).as_deref(), Some("/home/dev/repos"));
+        assert_eq!(normalize_folder("  /srv/x  ", HOME).as_deref(), Some("/srv/x"));
+        assert_eq!(normalize_folder("~", HOME).as_deref(), Some("/home/dev"));
+        assert_eq!(normalize_folder("~/repos", None), None, "no home to expand");
+        assert_eq!(normalize_folder("repos", HOME), None, "relative");
+        assert_eq!(normalize_folder("/", HOME), None, "the whole disk");
+        assert_eq!(normalize_folder("", HOME), None);
+    }
+
+    #[test]
+    fn folders_under_the_rule_use_its_account() {
+        let (_t, index) = open();
+        index.set_folder_rule("~/repos", "org-work", &logins(), HOME).unwrap();
+        let rules = index.folder_rules().unwrap();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].folder, "/home/dev/repos");
+        let pick = |cwd: &str| index.account_for_folder(cwd, &logins(), HOME).unwrap();
+        assert_eq!(pick("/home/dev/repos").as_deref(), Some("org-work"));
+        assert_eq!(pick("/home/dev/repos/site/app").as_deref(), Some("org-work"));
+        assert_eq!(pick("~/repos/site").as_deref(), Some("org-work"));
+        assert_eq!(pick("/home/dev/repos-old"), None, "a sibling name is not under it");
+        assert_eq!(pick("/home/dev/personal/x"), None);
+        assert_eq!(pick(""), None, "blank = home folder");
+    }
+
+    #[test]
+    fn longest_rule_wins() {
+        let (_t, index) = open();
+        index.set_folder_rule("/home/dev/repos", "org-work", &logins(), HOME).unwrap();
+        index.set_folder_rule("/home/dev/repos/mine", "org-personal", &logins(), HOME).unwrap();
+        let pick = |cwd: &str| index.account_for_folder(cwd, &logins(), HOME).unwrap();
+        assert_eq!(pick("/home/dev/repos/mine/x").as_deref(), Some("org-personal"));
+        assert_eq!(pick("/home/dev/repos/theirs").as_deref(), Some("org-work"));
+    }
+
+    #[test]
+    fn rule_for_an_account_without_login_is_refused_and_ignored() {
+        let (_t, index) = open();
+        assert!(index.set_folder_rule("/home/dev/repos", "org-gone", &logins(), HOME).is_err());
+        index.set_folder_rule("/home/dev/repos", "org-work", &logins(), HOME).unwrap();
+        // The work folder signs out: its rule stays but no longer applies.
+        let only_personal = vec![logins().remove(0)];
+        assert_eq!(index.account_for_folder("/home/dev/repos/x", &only_personal, HOME).unwrap(), None);
+    }
+
+    #[test]
+    fn setting_again_replaces_and_remove_deletes() {
+        let (_t, index) = open();
+        assert!(index.set_folder_rule("repos", "org-work", &logins(), HOME).is_err());
+        index.set_folder_rule("/home/dev/repos", "org-work", &logins(), HOME).unwrap();
+        index.set_folder_rule("~/repos/", "org-personal", &logins(), HOME).unwrap();
+        let rules = index.folder_rules().unwrap();
+        assert_eq!((rules.len(), rules[0].org.as_str()), (1, "org-personal"));
+        index.remove_folder_rule("/home/dev/repos").unwrap();
+        assert!(index.folder_rules().unwrap().is_empty());
+    }
+}
