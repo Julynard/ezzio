@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
 use ezzio_core::session::{session_status, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
-use ezzio_core::index::{Index, IndexedSession};
+use ezzio_core::index::{Index, IndexedSession, SearchHit};
 use ezzio_core::transcript::{read_subagent, read_transcript, subagent_runs, SubagentRun, Turn};
 use ezzio_core::unread::{NumberedUnread, UnreadStore};
 
@@ -131,6 +131,14 @@ fn get_subagent(app: AppHandle, id: String, n: usize) -> Result<Vec<Turn>, Strin
     let (path, _) = session_file(&app, &id)?;
     let run = subagent_runs(&path).into_iter().nth(n).ok_or_else(|| "That sub-agent run is gone.".to_string())?;
     read_subagent(&run.path).map_err(|e| e.to_string())
+}
+
+/// Sessions matching a search, best first.
+#[tauri::command(async)]
+fn search(app: AppHandle, q: String) -> Result<Vec<SearchHit>, String> {
+    let state = app.state::<AppState>();
+    let index = state.index.lock().map_err(|e| e.to_string())?;
+    index.search(&q, 200).map_err(|e| e.to_string())
 }
 
 /// The prompts Claude Code kept in history.jsonl for one session.
@@ -314,6 +322,7 @@ pub fn run() {
             is_live,
             session_history,
             get_session,
+            search,
             get_subagent,
             list_unread,
             mark_read,

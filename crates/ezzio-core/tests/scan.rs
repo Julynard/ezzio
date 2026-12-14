@@ -113,3 +113,21 @@ fn history_read_only_when_changed() {
     assert_eq!(index.prompts_only().unwrap().len(), 2);
     assert!(!scan_dir(&index, &archive, &dir, Utc::now()).unwrap().history_read);
 }
+
+#[test]
+fn scan_makes_prompts_and_replies_searchable() {
+    let tmp = tempfile::tempdir().unwrap();
+    let index = Index::open(&tmp.path().join("ezzio.db")).unwrap();
+    let root = tmp.path().join("claude");
+    let project = root.join("projects").join("-home-dev-shop");
+    fs::create_dir_all(&project).unwrap();
+    fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/transcripts/clean.jsonl"),
+        project.join("clean.jsonl"),
+    )
+    .unwrap();
+    let dir = ConfigDir { path: root, label: "t".into() };
+    scan_dir(&index, &tmp.path().join("archive"), &dir, Utc::now()).unwrap();
+    assert_eq!(index.search("order export", 5).unwrap()[0].session_id, "clean");
+    assert_eq!(index.search("Fixed the expor", 5).unwrap()[0].session_id, "clean");
+}

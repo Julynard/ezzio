@@ -31,6 +31,8 @@ export type Turn = { prompt: Item | null; items: Item[] };
 export type SubagentRun = { agent_type: string; description: string; path: string };
 export type SessionDetail = { turns: Turn[]; subagents: SubagentRun[]; archived: boolean };
 
+export type SearchHit = { session_id: string; kind: string; snippet: string };
+
 export type UnreadEntry = {
   session_id: string;
   title: string;
@@ -56,6 +58,7 @@ export const api = {
   sessionHistory: (id: string) => invoke<HistoryPrompt[]>("session_history", { id }),
   getSession: (id: string) => invoke<SessionDetail>("get_session", { id }),
   getSubagent: (id: string, n: number) => invoke<Turn[]>("get_subagent", { id, n }),
+  search: (q: string) => invoke<SearchHit[]>("search", { q }),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),

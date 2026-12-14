@@ -13,6 +13,7 @@ use crate::error::CoreError;
 use crate::history::read_history;
 use crate::index::{FileStamp, Index, IndexedSession};
 use crate::session::parse_session;
+use crate::transcript::{read_transcript, search_texts, TextKind};
 use crate::sources::{list_session_files, ConfigDir};
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -56,6 +57,14 @@ pub fn scan_dir_with(
         // A file that can't be read or has no messages yet is tried again next pass.
         let Ok(summary) = parse_session(&path) else { continue };
         let archive = archive_copy(&path, archive_root, &summary.project_dir, &summary.id).ok();
+        let mut texts = vec![("title".to_string(), summary.title.clone())];
+        if let Ok(turns) = read_transcript(&path) {
+            for (kind, text) in search_texts(&turns) {
+                let k = if kind == TextKind::Prompt { "prompt" } else { "reply" };
+                texts.push((k.to_string(), text));
+            }
+        }
+        index.replace_search(&summary.id, &texts)?;
         index.upsert_session(
             &IndexedSession {
                 id: summary.id,

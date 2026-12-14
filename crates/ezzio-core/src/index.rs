@@ -16,6 +16,8 @@ use crate::session::short_title;
 /// re-parsed on every poll.
 pub const REINDEX_SECS: i64 = 15;
 
+const SCHEMA_VERSION: i64 = 2;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FileStamp {
     pub mtime_ms: i64,
@@ -40,6 +42,57 @@ pub struct IndexedSession {
     pub prompts: u32,
     pub waiting_on_claude: bool,
     pub stamp: FileStamp,
+}
+
+/// Search text kept per session, prompts and names first, then replies.
+pub const SEARCH_CAP_BYTES: usize = 200 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SearchHit {
+    pub session_id: String,
+    /// What matched: title, name, prompt, history or reply.
+    pub kind: String,
+    pub snippet: String,
+}
+
+/// FTS5 query for typo-tolerant search: every 3-character piece of every
+/// word, quoted (so FTS syntax in the input is plain text) and OR-ed. A word
+/// with a typo still shares most pieces with the right word, and bm25 ranks
+/// sessions that share more pieces higher. None when no word has 3 characters.
+pub fn fts_query(q: &str) -> Option<String> {
+    let mut grams: Vec<String> = Vec::new();
+    for word in q.to_lowercase().split_whitespace() {
+        let chars: Vec<char> = word.chars().collect();
+        for w in chars.windows(3) {
+            let g: String = w.iter().collect();
+            if !grams.contains(&g) {
+                grams.push(g);
+            }
+        }
+    }
+    if grams.is_empty() {
+        return None;
+    }
+    Some(grams.iter().map(|g| format!("\"{}\"", g.replace('"', "\"\""))).collect::<Vec<_>>().join(" OR "))
+}
+
+fn kind_rank(kind: &str) -> u8 {
+    match kind {
+        "title" | "name" => 0,
+        "prompt" | "history" => 1,
+        _ => 2,
+    }
+}
+
+fn cut(text: &str, max: usize) -> &str {
+    if text.len() <= max {
+        return text;
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
 }
 
 pub struct Index {
@@ -67,6 +120,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     indexed_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_id ON sessions(id);
+CREATE TABLE IF NOT EXISTS index_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_dir ON sessions(config_dir);
 CREATE TABLE IF NOT EXISTS history_prompts (
     config_dir TEXT NOT NULL,
@@ -122,7 +176,27 @@ impl Index {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA)?;
-        Ok(Index { conn })
+        let index = Index { conn };
+        index.migrate()?;
+        Ok(index)
+    }
+
+    /// Version 2 added search rows: sessions indexed before then are parsed again once.
+    fn migrate(&self) -> Result<(), CoreError> {
+        let version: i64 = self
+            .conn
+            .query_row("SELECT value FROM index_meta WHERE key = 'schema'", [], |r| r.get(0))
+            .optional()?
+            .unwrap_or(1);
+        if version < SCHEMA_VERSION {
+            self.conn.execute("UPDATE sessions SET mtime_ms = -1, indexed_at = '1970-01-01T00:00:00Z'", [])?;
+            self.conn.execute(
+                "INSERT INTO index_meta (key, value) VALUES ('schema', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![SCHEMA_VERSION],
+            )?;
+        }
+        Ok(())
     }
 
     pub fn needs_update(&self, path: &str, stamp: &FileStamp, now: DateTime<Utc>) -> Result<bool, CoreError> {
@@ -241,6 +315,12 @@ impl Index {
                 stmt.execute(params![config_dir, p.session_id, p.project, p.text, time_text(&Some(p.at))])?;
             }
         }
+        // History prompts are searchable too, so deleted sessions can be found.
+        tx.execute("DELETE FROM search WHERE kind = 'history'", [])?;
+        tx.execute(
+            "INSERT INTO search (session_id, kind, text) SELECT DISTINCT session_id, 'history', text FROM history_prompts",
+            [],
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -315,5 +395,74 @@ impl Index {
             params![path, stamp.mtime_ms, stamp.size as i64],
         )?;
         Ok(())
+    }
+
+    /// Replaces the search rows of one session: (kind, text) pairs, capped at
+    /// SEARCH_CAP_BYTES with titles and prompts kept before replies.
+    pub fn replace_search(&self, session_id: &str, texts: &[(String, String)]) -> Result<(), CoreError> {
+        let mut sorted: Vec<&(String, String)> = texts.iter().collect();
+        sorted.sort_by_key(|(k, _)| kind_rank(k));
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM search WHERE session_id = ?1 AND kind != 'history'", params![session_id])?;
+        {
+            let mut stmt = tx.prepare("INSERT INTO search (session_id, kind, text) VALUES (?1, ?2, ?3)")?;
+            let mut left = SEARCH_CAP_BYTES;
+            for (kind, text) in sorted {
+                if left == 0 {
+                    break;
+                }
+                let t = cut(text, left);
+                if t.trim().is_empty() {
+                    continue;
+                }
+                stmt.execute(params![session_id, kind, t])?;
+                left -= t.len();
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Sessions matching `q`, best first, one hit per session.
+    pub fn search(&self, q: &str, limit: usize) -> Result<Vec<SearchHit>, CoreError> {
+        let mut hits = Vec::new();
+        let mut seen = HashSet::new();
+        let mut push = |h: SearchHit, hits: &mut Vec<SearchHit>| {
+            if hits.len() < limit && seen.insert(h.session_id.clone()) {
+                hits.push(h);
+            }
+        };
+        match fts_query(q) {
+            Some(fts) => {
+                let mut stmt = self.conn.prepare(
+                    "SELECT session_id, kind, snippet(search, 2, '', '', '…', 12) FROM search
+                     WHERE search MATCH ?1 ORDER BY bm25(search) LIMIT 2000",
+                )?;
+                let rows = stmt.query_map(params![fts], |r| {
+                    Ok(SearchHit { session_id: r.get(0)?, kind: r.get(1)?, snippet: r.get(2)? })
+                })?;
+                for h in rows {
+                    push(h?, &mut hits);
+                }
+            }
+            None => {
+                // Under 3 characters: titles and names starting with it, or with a word starting with it.
+                let q = q.trim().to_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+                if q.is_empty() {
+                    return Ok(hits);
+                }
+                let mut stmt = self.conn.prepare(
+                    "SELECT session_id, kind, text FROM search WHERE kind IN ('title', 'name')
+                     AND (lower(text) LIKE ?1 ESCAPE '\\' OR lower(text) LIKE ?2 ESCAPE '\\') LIMIT 2000",
+                )?;
+                let rows = stmt.query_map(params![format!("{q}%"), format!("% {q}%")], |r| {
+                    Ok(SearchHit { session_id: r.get(0)?, kind: r.get(1)?, snippet: r.get(2)? })
+                })?;
+                for h in rows {
+                    push(h?, &mut hits);
+                }
+            }
+        }
+        Ok(hits)
     }
 }

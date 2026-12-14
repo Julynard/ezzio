@@ -79,3 +79,23 @@ fn get_prefers_the_live_file() {
     assert_eq!(index.get("a").unwrap().unwrap().path, "/two/a.jsonl");
     assert!(index.get("missing").unwrap().is_none());
 }
+
+#[test]
+fn index_from_before_search_is_reindexed_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("ezzio.db");
+    let stamp = FileStamp { mtime_ms: 5, size: 10 };
+    let now = Utc::now() - Duration::minutes(5);
+    {
+        let index = Index::open(&db).unwrap();
+        index.upsert_session(&session("a", "/p/a.jsonl", stamp.clone()), now).unwrap();
+    }
+    // A database written before search existed has no schema version.
+    rusqlite::Connection::open(&db).unwrap().execute("DELETE FROM index_meta", []).unwrap();
+    let index = Index::open(&db).unwrap();
+    assert!(index.needs_update("/p/a.jsonl", &stamp, Utc::now()).unwrap());
+    index.upsert_session(&session("a", "/p/a.jsonl", stamp.clone()), Utc::now() - Duration::minutes(1)).unwrap();
+    drop(index);
+    let index = Index::open(&db).unwrap();
+    assert!(!index.needs_update("/p/a.jsonl", &stamp, Utc::now()).unwrap(), "only once");
+}

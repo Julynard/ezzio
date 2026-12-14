@@ -117,3 +117,4 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .as-button:disabled { cursor: default; }
 .link, .linkish { color: var(--blue); }
 .linkish { background: none; border: 0; padding: 0; font-size: 12px; }
+.snippet { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

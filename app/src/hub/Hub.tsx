@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, onDirsReady, onIndexChanged, onUnreadChanged, type SessionRow } from "../api";
+import { api, onDirsReady, onIndexChanged, onUnreadChanged, type SearchHit, type SessionRow } from "../api";
 import { Detail } from "./Detail";
 import { FILTERS, filterCounts, filterRows, projectCounts, type Filter, type HubRow } from "./model";
 import { SessionList } from "./SessionList";
@@ -44,11 +44,27 @@ export function Hub({ query }: { query: string }) {
   }, []);
 
   const rows = useMemo(() => sessions.map(toHubRow), [sessions]);
-  const q = query.trim().toLowerCase();
+  const q = query.trim();
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  useEffect(() => {
+    if (!q) { setHits(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      api.search(q).then((h) => live && setHits(h), () => live && setHits([]));
+    }, 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, sessions]);
+
   const visible = useMemo(() => {
-    const base = filterRows(rows, filter, null, project);
-    return q ? base.filter((r) => r.title.toLowerCase().includes(q) || r.project.toLowerCase().includes(q)) : base;
-  }, [rows, filter, project, q]);
+    if (!q) return filterRows(rows, filter, null, project);
+    if (!hits) return [];
+    // Search covers archived and deleted sessions too; hidden ones never show.
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return hits
+      .map((h) => byId.get(h.session_id))
+      .filter((r): r is HubRow => !!r && !r.hidden && (project === null || r.project === project));
+  }, [rows, filter, project, q, hits]);
+  const snippets = useMemo(() => new Map((hits ?? []).map((h) => [h.session_id, h.snippet])), [hits]);
 
   const sel = visible.find((r) => r.id === selected) ?? visible[0] ?? null;
   const prompts = sel ? sessions.find((s) => s.id === sel.id)?.prompts ?? null : null;
@@ -66,7 +82,14 @@ export function Hub({ query }: { query: string }) {
         project={project}
         onProject={setProject}
       />
-      <SessionList title={title} rows={visible} selected={sel?.id ?? null} onSelect={setSelected} loading={loading} />
+      <SessionList
+        title={title}
+        rows={visible}
+        snippets={q ? snippets : undefined}
+        selected={sel?.id ?? null}
+        onSelect={setSelected}
+        loading={loading || (!!q && hits === null)}
+      />
       <Detail row={sel} prompts={prompts} />
     </div>
   );
