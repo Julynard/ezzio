@@ -87,6 +87,12 @@ impl PtyManager {
         }
     }
 
+    /// Sessions whose Ezzio tab has exited (and that no live tab has).
+    pub fn exited_sessions(&self) -> std::collections::HashSet<String> {
+        let alive = self.alive_sessions();
+        self.list().into_iter().filter(|t| !t.alive).filter_map(|t| t.session_id).filter(|s| !alive.contains(s)).collect()
+    }
+
     /// Sessions open in a tab whose Claude Code is still running.
     pub fn alive_sessions(&self) -> std::collections::HashSet<String> {
         self.list().into_iter().filter(|t| t.alive).filter_map(|t| t.session_id).collect()
@@ -334,6 +340,7 @@ mod tests {
             last_activity: Some(started),
             prompts: 1,
             waiting_on_claude: false,
+            background: vec![],
             stamp: FileStamp { mtime_ms: 0, size: 0 },
         }
     }

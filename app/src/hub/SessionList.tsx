@@ -48,6 +48,11 @@ export function SessionList({ title, actions, rows, snippets, selected, onClick,
               <span className="meta">{s.project} · {relativeTime(s.lastActivity)} · {statusLabel(s.status)}</span>
               {snippets?.get(s.id) && <span className="snippet">{snippets.get(s.id)}</span>}
             </span>
+            {s.background > 0 && (
+              <span className="bgmark" title={`${s.background} background ${s.background === 1 ? "task" : "tasks"} still running`}>
+                <i className="spin" aria-hidden="true" />{s.background}
+              </span>
+            )}
             <Badges orgIds={s.orgIds} />
           </button>
         ))}

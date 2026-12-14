@@ -21,6 +21,7 @@ function toHubRow(s: SessionRow): HubRow {
     hidden: s.hidden,
     groupIds: s.group_ids,
     fromArchive: s.from_archive,
+    background: s.background.length,
   };
 }
 
@@ -147,7 +148,8 @@ export function Hub({ query }: { query: string }) {
       />
       {selectedIds.length > 1
         ? <section className="detail"><p className="meta">{selectedIds.length} sessions selected. Use the bar above the list to group, archive or hide them.</p></section>
-        : <Detail row={primary} prompts={primary ? sessions.find((s) => s.id === primary.id)?.prompts ?? null : null} groups={groups} onChanged={refresh} />}
+        : <Detail row={primary} prompts={primary ? sessions.find((s) => s.id === primary.id)?.prompts ?? null : null}
+            background={primary ? sessions.find((s) => s.id === primary.id)?.background ?? [] : []} groups={groups} onChanged={refresh} />}
     </div>
   );
 }

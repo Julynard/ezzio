@@ -40,6 +40,7 @@ fn kept(id: &str, from_archive: bool) -> IndexedSession {
         last_activity: None,
         prompts: 1,
         waiting_on_claude: false,
+        background: vec![],
         stamp: FileStamp { mtime_ms: 1, size: 1 },
     }
 }

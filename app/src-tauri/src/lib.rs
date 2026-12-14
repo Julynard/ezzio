@@ -19,7 +19,7 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 
 use ezzio_core::hooks::{apply_approved, plan_install, plan_uninstall};
-use ezzio_core::session::{session_status, SessionStatus};
+use ezzio_core::session::{background_visible, session_status, BackgroundTask, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
 use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
@@ -53,6 +53,8 @@ struct SessionRow {
     pinned: bool,
     hidden: bool,
     group_ids: Vec<i64>,
+    /// Background tasks still running (see session::background_visible).
+    background: Vec<BackgroundTask>,
     unread_n: Option<u32>,
 }
 
@@ -88,13 +90,17 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
     let meta = index.meta().map_err(|e| e.to_string())?;
     drop(index);
     let now = Utc::now();
+    let live_tabs = state.ptys.alive_sessions();
+    let exited_tabs = state.ptys.exited_sessions();
     let row = |s: IndexedSession, gone: bool| {
         let m = meta.get(&s.id).cloned().unwrap_or_default();
         let (title, ai_title) = match m.name {
             Some(n) => (n, Some(s.title)),
             None => (s.title, None),
         };
+        let bg_shown = background_visible(s.last_activity, now, live_tabs.contains(&s.id), exited_tabs.contains(&s.id));
         SessionRow {
+        background: if bg_shown && !gone { s.background.clone() } else { Vec::new() },
         unread_n: unread.get(&s.id).copied(),
         ai_title,
         archived: m.archived,

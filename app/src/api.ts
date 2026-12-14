@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+export type BackgroundTask = { tool_use_id: string; kind: string; description: string; started_at: string | null };
+
 export type SessionRow = {
   id: string;
   title: string;
@@ -17,6 +19,7 @@ export type SessionRow = {
   pinned: boolean;
   hidden: boolean;
   group_ids: number[];
+  background: BackgroundTask[];
   unread_n: number | null;
 };
 

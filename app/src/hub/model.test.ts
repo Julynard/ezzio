@@ -14,13 +14,14 @@ const row = (id: string, over: Partial<HubRow> = {}): HubRow => ({
   archived: false,
   hidden: false,
   groupIds: [],
+  background: 0,
   ...over,
 });
 
 const rows: HubRow[] = [
   row("running", { status: "running", project: "web" }),
   row("unread", { status: "unread", unreadN: 1, groupIds: [2] }),
-  row("pinned", { pinned: true, groupIds: [2, 3] }),
+  row("pinned", { pinned: true, groupIds: [2, 3], background: 2 }),
   row("gone", { status: "gone" }),
   row("archived", { archived: true }),
   row("hidden", { hidden: true }),
@@ -29,7 +30,7 @@ const rows: HubRow[] = [
 describe("filterCounts", () => {
   it("counts each filter, keeping archived and hidden out of the others", () => {
     expect(filterCounts(rows)).toEqual({
-      all: 4, running: 1, unread: 1, pinned: 1, gone: 1, archived: 1, hidden: 1,
+      all: 4, running: 1, unread: 1, background: 1, pinned: 1, gone: 1, archived: 1, hidden: 1,
     });
   });
 });
@@ -37,6 +38,9 @@ describe("filterCounts", () => {
 describe("filterRows", () => {
   it("all excludes archived and hidden", () => {
     expect(filterRows(rows, "all", null, null).map((r) => r.id)).toEqual(["running", "unread", "pinned", "gone"]);
+  });
+  it("background shows sessions with work still running in the background", () => {
+    expect(filterRows(rows, "background", null, null).map((r) => r.id)).toEqual(["pinned"]);
   });
   it("archived shows only archived rows", () => {
     expect(filterRows(rows, "archived", null, null).map((r) => r.id)).toEqual(["archived"]);

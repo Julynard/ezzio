@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, relativeTime, type Group, type HistoryPrompt, type SessionDetail, type Turn } from "../api";
+import { api, relativeTime, type BackgroundTask, type Group, type HistoryPrompt, type SessionDetail, type Turn } from "../api";
 import { TurnView } from "./Transcript";
 import { turnsMatching } from "../term/find";
 import { DeleteDialog } from "./DeleteDialog";
@@ -8,7 +8,7 @@ import { useTerm } from "../term/context";
 import { canOpenInTerminal } from "../term/keys";
 import { orgBadge, statusLabel, type HubRow } from "./model";
 
-export function Detail({ row, prompts, groups, onChanged }: { row: HubRow | null; prompts: number | null; groups: Group[]; onChanged: () => void }) {
+export function Detail({ row, prompts, background, groups, onChanged }: { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void }) {
   const [renaming, setRenaming] = useState(false);
   useEffect(() => setRenaming(false), [row?.id]);
   if (!row) return <section className="detail"><p className="meta">Pick a session to see it here.</p></section>;
@@ -42,6 +42,17 @@ export function Detail({ row, prompts, groups, onChanged }: { row: HubRow | null
         <GroupPicker groups={groups} ids={[row.id]} onDone={onChanged} />
       </div>
       <Actions row={row} onRename={() => setRenaming(true)} onChanged={onChanged} />
+      {background.length > 0 && (
+        <div className="card">
+          <div className="cap">Background · {background.length} still running</div>
+          {background.map((b) => (
+            <div key={b.tool_use_id} className="row-line">
+              <span><i className="spin" aria-hidden="true" /> <span className="pill">{b.kind === "agent" ? "Sub-agent" : "Command"}</span> {b.description}</span>
+              <span className="meta">{b.started_at ? `started ${relativeTime(b.started_at)}` : ""}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {row.status === "gone" ? <GoneCard id={row.id} /> : <TranscriptPane id={row.id} version={row.lastActivity} />}
     </section>
   );

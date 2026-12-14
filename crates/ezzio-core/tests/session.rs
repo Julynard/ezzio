@@ -130,3 +130,41 @@ fn interrupted_session_is_not_waiting() {
     assert!(!s.waiting_on_claude);
     assert_eq!(s.prompts, 1);
 }
+
+#[test]
+fn background_tasks_still_running() {
+    let s = parse_session(&fixture("background.jsonl")).unwrap();
+    let names: Vec<(&str, &str)> = s.background.iter().map(|b| (b.kind.as_str(), b.description.as_str())).collect();
+    // The tests reported back; the dev server and the review agent did not.
+    assert_eq!(names, vec![("command", "Start the dev server"), ("agent", "Review the cart code")]);
+    assert!(s.background[0].started_at.is_some());
+}
+
+#[test]
+fn foreground_tools_are_not_background_tasks() {
+    let s = parse_session(&fixture("tool-results.jsonl")).unwrap();
+    assert!(s.background.is_empty());
+}
+
+mod background_rule {
+    use chrono::{Duration, TimeZone, Utc};
+    use ezzio_core::session::background_visible;
+
+    #[test]
+    fn shown_while_recent_or_in_a_live_tab() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 1, 22, 0, 0).unwrap();
+        assert!(background_visible(Some(now - Duration::hours(2)), now, false, false));
+        assert!(!background_visible(Some(now - Duration::hours(13)), now, false, false), "quiet 12 h: assume Claude is gone");
+        assert!(background_visible(Some(now - Duration::hours(30)), now, true, false), "its Ezzio tab still runs");
+        assert!(!background_visible(Some(now - Duration::minutes(5)), now, false, true), "its Ezzio tab exited");
+        assert!(!background_visible(None, now, false, false));
+    }
+}
+
+#[test]
+fn stopped_or_id_only_notified_tasks_are_finished() {
+    // TaskStop names the background id (b4); a notice can carry only <task-id> (b5).
+    let s = parse_session(&fixture("background.jsonl")).unwrap();
+    let names: Vec<&str> = s.background.iter().map(|b| b.description.as_str()).collect();
+    assert_eq!(names, vec!["Start the dev server", "Review the cart code"]);
+}

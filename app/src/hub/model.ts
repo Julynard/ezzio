@@ -1,7 +1,7 @@
 // Pure logic behind the session hub: filters, counts, badges and labels.
 
 export type Status = "running" | "unread" | "done" | "gone";
-export type Filter = "all" | "unread" | "running" | "pinned" | "gone" | "archived" | "hidden";
+export type Filter = "all" | "unread" | "running" | "background" | "pinned" | "gone" | "archived" | "hidden";
 
 export type HubRow = {
   id: string;
@@ -17,12 +17,15 @@ export type HubRow = {
   hidden: boolean;
   groupIds: number[];
   fromArchive?: boolean;
+  // Background tasks (commands, sub-agents) still running in this session.
+  background: number;
 };
 
 export const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "unread", label: "Done · unread" },
   { id: "running", label: "Running" },
+  { id: "background", label: "Background tasks" },
   { id: "pinned", label: "Pinned" },
   { id: "gone", label: "Deleted · prompts only" },
   { id: "archived", label: "Archived" },
@@ -39,6 +42,8 @@ function matches(r: HubRow, f: Filter): boolean {
       return true;
     case "pinned":
       return r.pinned;
+    case "background":
+      return r.background > 0;
     default:
       return r.status === f;
   }

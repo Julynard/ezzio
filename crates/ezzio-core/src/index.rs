@@ -16,7 +16,7 @@ use crate::session::short_title;
 /// re-parsed on every poll.
 pub const REINDEX_SECS: i64 = 15;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FileStamp {
@@ -41,6 +41,8 @@ pub struct IndexedSession {
     pub last_activity: Option<DateTime<Utc>>,
     pub prompts: u32,
     pub waiting_on_claude: bool,
+    /// Background tasks not yet reported finished (see session.rs).
+    pub background: Vec<crate::session::BackgroundTask>,
     pub stamp: FileStamp,
 }
 
@@ -135,6 +137,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     last_activity TEXT,
     prompts INTEGER NOT NULL,
     waiting INTEGER NOT NULL,
+    background TEXT NOT NULL DEFAULT '[]',
     mtime_ms INTEGER NOT NULL,
     size INTEGER NOT NULL,
     indexed_at TEXT NOT NULL
@@ -185,6 +188,7 @@ fn from_row(r: &Row) -> rusqlite::Result<IndexedSession> {
         last_activity: parse_time(r.get("last_activity")?),
         prompts: r.get("prompts")?,
         waiting_on_claude: r.get("waiting")?,
+        background: serde_json::from_str(&r.get::<_, String>("background")?).unwrap_or_default(),
         stamp: FileStamp { mtime_ms: r.get("mtime_ms")?, size: r.get::<_, i64>("size")? as u64 },
     })
 }
@@ -203,13 +207,18 @@ impl Index {
         Ok(index)
     }
 
-    /// Version 2 added search rows: sessions indexed before then are parsed again once.
+    /// Version 2 added search rows, 3 background tasks, 4 their task ids: sessions
+    /// indexed before are parsed again once.
     fn migrate(&self) -> Result<(), CoreError> {
         let version: i64 = self
             .conn
             .query_row("SELECT value FROM index_meta WHERE key = 'schema'", [], |r| r.get(0))
             .optional()?
             .unwrap_or(1);
+        let has_bg: bool = self.conn.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'background'")?.exists([])?;
+        if !has_bg {
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN background TEXT NOT NULL DEFAULT '[]'", [])?;
+        }
         if version < SCHEMA_VERSION {
             self.conn.execute("UPDATE sessions SET mtime_ms = -1, indexed_at = '1970-01-01T00:00:00Z'", [])?;
             self.conn.execute(
@@ -245,15 +254,15 @@ impl Index {
     pub fn upsert_session(&self, s: &IndexedSession, now: DateTime<Utc>) -> Result<(), CoreError> {
         self.conn.execute(
             "INSERT INTO sessions (path, id, config_dir, archive_path, from_archive, project, cwd, title,
-                title_is_ai, org_ids, started_at, last_activity, prompts, waiting, mtime_ms, size, indexed_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                title_is_ai, org_ids, started_at, last_activity, prompts, waiting, mtime_ms, size, indexed_at, background)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
              ON CONFLICT(path) DO UPDATE SET id = excluded.id, config_dir = excluded.config_dir,
                 archive_path = excluded.archive_path, from_archive = excluded.from_archive,
                 project = excluded.project, cwd = excluded.cwd, title = excluded.title,
                 title_is_ai = excluded.title_is_ai, org_ids = excluded.org_ids,
                 started_at = excluded.started_at, last_activity = excluded.last_activity,
                 prompts = excluded.prompts, waiting = excluded.waiting, mtime_ms = excluded.mtime_ms,
-                size = excluded.size, indexed_at = excluded.indexed_at",
+                size = excluded.size, indexed_at = excluded.indexed_at, background = excluded.background",
             params![
                 s.path,
                 s.id,
@@ -272,6 +281,7 @@ impl Index {
                 s.stamp.mtime_ms,
                 s.stamp.size as i64,
                 time_text(&Some(now)),
+                serde_json::to_string(&s.background)?,
             ],
         )?;
         Ok(())
@@ -377,6 +387,7 @@ impl Index {
                 last_activity: parse_time(r.get(5)?),
                 prompts: r.get(3)?,
                 waiting_on_claude: false,
+                background: Vec::new(),
                 stamp: FileStamp { mtime_ms: 0, size: 0 },
             })
         })?;

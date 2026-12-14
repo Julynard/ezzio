@@ -42,6 +42,20 @@ impl UsageTotals {
     }
 }
 
+/// Work Claude started in the background (a command or a sub-agent) that has
+/// not reported back yet.
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+pub struct BackgroundTask {
+    pub tool_use_id: String,
+    /// The id Claude Code gave the running task (`b1`…), once its result came.
+    #[serde(default)]
+    pub task_id: Option<String>,
+    /// `command` or `agent`.
+    pub kind: String,
+    pub description: String,
+    pub started_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionSummary {
     pub id: String,
@@ -57,6 +71,8 @@ pub struct SessionSummary {
     /// The last main-chain message is one Claude still has to answer: a
     /// prompt, a tool result, or a reply cut at a tool call or mid-stream.
     pub waiting_on_claude: bool,
+    /// Background tasks started and not yet reported finished, oldest first.
+    pub background: Vec<BackgroundTask>,
     pub usage: UsageTotals,
     pub subagent_usage: UsageTotals,
 }
@@ -75,6 +91,7 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
     let mut prompts = 0u32;
     let mut last_stop_reason: Option<String> = None;
     let mut waiting_on_claude = false;
+    let mut background: Vec<BackgroundTask> = Vec::new();
     let mut saw_message = false;
     // message id -> (usage of its last row, is sidechain)
     let mut usage_by_id: HashMap<String, (UsageTotals, bool)> = HashMap::new();
@@ -91,6 +108,12 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
             "ai-title" => {
                 if let Some(t) = rec.get("aiTitle").and_then(Value::as_str) {
                     ai_title = Some(t.to_string());
+                }
+            }
+            "attachment" => {
+                // A notice queued for Claude also says which task finished.
+                if let Some(p) = rec.pointer("/attachment/prompt").and_then(Value::as_str) {
+                    finish_background(&mut background, p);
                 }
             }
             "session-owner" => {
@@ -111,6 +134,55 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                 }
                 let sidechain = rec.get("isSidechain").and_then(Value::as_bool).unwrap_or(false);
                 let message = rec.get("message");
+                if kind == "user" && !sidechain {
+                    if let Some(text) = message.and_then(prompt_text) {
+                        finish_background(&mut background, &text);
+                    }
+                }
+                if kind == "user" && !sidechain {
+                    // The result of a background start carries the task's id.
+                    if let Some(task) = rec.pointer("/toolUseResult/backgroundTaskId").and_then(Value::as_str) {
+                        if let Some(Value::Array(blocks)) = message.and_then(|m| m.get("content")) {
+                            for b in blocks {
+                                let id = b.get("tool_use_id").and_then(Value::as_str);
+                                if let Some(t) = background.iter_mut().find(|t| Some(t.tool_use_id.as_str()) == id) {
+                                    t.task_id = Some(task.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+                if kind == "assistant" && !sidechain {
+                    if let Some(Value::Array(blocks)) = message.and_then(|m| m.get("content")) {
+                        for b in blocks {
+                            // TaskStop ends a task by its id.
+                            if b.get("name").and_then(Value::as_str) == Some("TaskStop") {
+                                let input = b.get("input");
+                                let stopped = input
+                                    .and_then(|i| i.get("task_id").or_else(|| i.get("shell_id")))
+                                    .and_then(Value::as_str);
+                                if let Some(id) = stopped {
+                                    background.retain(|t| t.task_id.as_deref() != Some(id));
+                                }
+                            }
+                            let input = b.get("input");
+                            let bg = input.and_then(|i| i.get("run_in_background")).and_then(Value::as_bool).unwrap_or(false);
+                            if b.get("type").and_then(Value::as_str) != Some("tool_use") || !bg {
+                                continue;
+                            }
+                            let name = b.get("name").and_then(Value::as_str).unwrap_or("");
+                            let text = |k: &str| input.and_then(|i| i.get(k)).and_then(Value::as_str).unwrap_or("").to_string();
+                            let description = Some(text("description")).filter(|d| !d.is_empty()).unwrap_or_else(|| text("command"));
+                            background.push(BackgroundTask {
+                                tool_use_id: b.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
+                                task_id: None,
+                                kind: if name == "Agent" || name == "Task" { "agent" } else { "command" }.to_string(),
+                                description,
+                                started_at: timestamp(&rec),
+                            });
+                        }
+                    }
+                }
                 if kind == "user" {
                     let meta = rec.get("isMeta").and_then(Value::as_bool).unwrap_or(false);
                     if !sidechain && !meta {
@@ -188,6 +260,7 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
         prompts,
         last_stop_reason,
         waiting_on_claude,
+        background,
         usage,
         subagent_usage,
     })
@@ -201,6 +274,25 @@ fn timestamp(rec: &Value) -> Option<DateTime<Utc>> {
 }
 
 /// The text of a user prompt, or None for tool results and other non-prompt content.
+/// A task notification names the finished task by its tool call
+/// (`<tool-use-id>`) and/or its task id (`<task-id>`).
+fn finish_background(background: &mut Vec<BackgroundTask>, text: &str) {
+    if !text.contains("<task-notification>") {
+        return;
+    }
+    for (tag, by_task) in [("tool-use-id", false), ("task-id", true)] {
+        let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+        let mut rest = text;
+        while let Some(start) = rest.find(&open) {
+            let after = &rest[start + open.len()..];
+            let Some(end) = after.find(&close) else { break };
+            let id = after[..end].trim();
+            background.retain(|b| if by_task { b.task_id.as_deref() != Some(id) } else { b.tool_use_id != id });
+            rest = &after[end..];
+        }
+    }
+}
+
 /// A user line Claude will answer: a tool result or a typed prompt. Local
 /// slash commands (`/login`, `/usage`) and their output get no reply.
 fn awaits_reply(message: &Value) -> bool {
@@ -218,6 +310,21 @@ fn awaits_reply(message: &Value) -> bool {
         }
         None => false,
     }
+}
+
+/// Background tasks end with Claude Code itself, without a notice. They are
+/// shown while the session's Ezzio tab runs, or, for sessions Ezzio didn't
+/// start, while the session was active in the last BACKGROUND_HOURS.
+pub const BACKGROUND_HOURS: i64 = 12;
+
+pub fn background_visible(last_activity: Option<DateTime<Utc>>, now: DateTime<Utc>, in_live_tab: bool, in_exited_tab: bool) -> bool {
+    if in_live_tab {
+        return true;
+    }
+    if in_exited_tab {
+        return false;
+    }
+    last_activity.is_some_and(|t| now - t < chrono::Duration::hours(BACKGROUND_HOURS))
 }
 
 /// Running: Claude still owes a reply and the file changed recently. A session

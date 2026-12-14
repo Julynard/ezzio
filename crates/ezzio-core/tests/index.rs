@@ -17,6 +17,7 @@ fn session(id: &str, path: &str, stamp: FileStamp) -> IndexedSession {
         last_activity: Some(Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap()),
         prompts: 3,
         waiting_on_claude: false,
+        background: vec![],
         stamp,
     }
 }
@@ -43,7 +44,14 @@ fn fts5_is_available() {
 fn upsert_then_list_round_trips() {
     let (_tmp, index) = open();
     let now = Utc::now();
-    let s = session("a", "/p/a.jsonl", FileStamp { mtime_ms: 5, size: 10 });
+    let mut s = session("a", "/p/a.jsonl", FileStamp { mtime_ms: 5, size: 10 });
+    s.background = vec![ezzio_core::session::BackgroundTask {
+        tool_use_id: "tu-1".into(),
+        task_id: Some("b1".into()),
+        kind: "command".into(),
+        description: "Start the dev server".into(),
+        started_at: Some(Utc.with_ymd_and_hms(2026, 12, 1, 9, 5, 0).unwrap()),
+    }];
     index.upsert_session(&s, now).unwrap();
     assert_eq!(index.list().unwrap(), vec![s]);
 }
