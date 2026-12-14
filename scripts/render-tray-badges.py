@@ -13,23 +13,24 @@ SRC = ROOT / "assets/brand/src"
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/brand/tray/badges"
 
 # The bell shrinks into the top-left so it stays recognisable, and the badge
-# sits bottom-right, big enough for the count to read at 16 px.
+# sits bottom-right in red (notification red, white count), big enough to
+# read at 16 px.
 BELL_SCALE = 0.72
 BADGE = (
-    '<circle cx="184" cy="184" r="72" fill="#E8964A" stroke="{ring}" stroke-width="12"/>'
+    '<circle cx="184" cy="184" r="72" fill="#E5484D" stroke="{ring}" stroke-width="12"/>'
     '<text x="184" y="188" text-anchor="middle" dominant-baseline="central" '
     'font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="{size}" '
-    'fill="#1A1208">{label}</text>'
+    'fill="#FFFFFF">{label}</text>'
 )
 
 # Taskbar overlay (bottom-right of the taskbar button, drawn by Windows):
 # the count badge alone, filling its square.
 OVERLAY = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">'
-    '<circle cx="128" cy="128" r="120" fill="#E8964A" stroke="#1A1208" stroke-width="8"/>'
+    '<circle cx="128" cy="128" r="120" fill="#E5484D" stroke="#1A1208" stroke-width="8"/>'
     '<text x="128" y="134" text-anchor="middle" dominant-baseline="central" '
     'font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="{size}" '
-    'fill="#1A1208">{label}</text></svg>'
+    'fill="#FFFFFF">{label}</text></svg>'
 )
 
 
