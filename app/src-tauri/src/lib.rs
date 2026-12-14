@@ -21,6 +21,7 @@ use ezzio_core::session::{session_status, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
+use ezzio_core::launch::is_default_linux_config_dir;
 use ezzio_core::organize::{resume_command, Group};
 use ezzio_core::sources::wsl_linux_path;
 use ezzio_core::trash::{deletable, move_to_trash, wsl_distro};
@@ -221,9 +222,7 @@ fn resume_command_for(app: AppHandle, id: String) -> Result<String, String> {
         return Err("Claude Code deleted this transcript, so it can't be resumed.".into());
     }
     let linux = wsl_linux_path(&s.config_dir);
-    let default_dir = linux.as_deref().is_some_and(|p| {
-        p == "/root/.claude" || (p.starts_with("/home/") && p.ends_with("/.claude") && p.matches('/').count() == 3)
-    });
+    let default_dir = linux.as_deref().is_some_and(is_default_linux_config_dir);
     let config = if default_dir { None } else { linux };
     Ok(resume_command(s.cwd.as_deref(), &s.id, config.as_deref()))
 }
