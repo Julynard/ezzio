@@ -11,7 +11,7 @@ use chrono::Utc;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use ezzio_core::index::Index;
-use ezzio_core::scan::{scan_dir_with, scan_statuslines};
+use ezzio_core::scan::{scan_dir_with, scan_history_only, scan_statuslines};
 
 use crate::state::AppState;
 
@@ -38,7 +38,15 @@ fn scan_once<R: Runtime>(app: &AppHandle<R>, index: &Index, archive_root: &PathB
     let mut ok = true;
     let mut last_emit = Instant::now();
     let mut pending = false;
+    let linked = app.state::<AppState>().linked.lock().map(|l| l.clone()).unwrap_or_default();
     for dir in &dirs {
+        if linked.contains(&dir.path) {
+            // Its sessions are the linked folder's; only its own history is read.
+            if scan_history_only(index, dir).unwrap_or(false) {
+                pending = true;
+            }
+            continue;
+        }
         let mut on_parsed = || {
             pending = true;
             if last_emit.elapsed() >= PROGRESS_EVERY {

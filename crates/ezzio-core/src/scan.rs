@@ -102,6 +102,12 @@ pub fn scan_dir_with(
     Ok(report)
 }
 
+/// Only the prompt history of a folder whose sessions are read through
+/// another folder (a shared, linked `projects/`).
+pub fn scan_history_only(index: &Index, dir: &ConfigDir) -> Result<bool, CoreError> {
+    scan_history(index, dir, &dir.path.to_string_lossy())
+}
+
 fn scan_history(index: &Index, dir: &ConfigDir, dir_text: &str) -> Result<bool, CoreError> {
     let path = dir.path.join("history.jsonl");
     let path_text = path.to_string_lossy().into_owned();

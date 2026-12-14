@@ -130,7 +130,8 @@ export default function App() {
     <AccountsProvider>
     <TermContext.Provider value={{ open, openSessions: tabs.filter((t) => t.alive && t.sessionId).map((t) => t.sessionId!), addAccount: () => setAddAccount(true), resumeAs: async (sid, org) => {
       try {
-        const info = await api.resumeAsAccount(sid, org, 120, 32);
+        const { tab: info, note } = await api.resumeAsAccount(sid, org, 120, 32);
+        if (note) setError(note);
         entry(info.id);
         setTabs((t) => (t.some((x) => x.id === info.id) ? t : [...t, toTab(info)]));
         setView(info.id);

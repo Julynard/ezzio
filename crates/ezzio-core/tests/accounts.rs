@@ -168,6 +168,24 @@ mod store {
     }
 
     #[test]
+    fn email_like_org_names_are_not_used() {
+        let (_t, index) = open();
+        let logins = vec![("/h/.claude".to_string(), id("org-p1234", "someone@example.com's Organization"))];
+        let a = index.accounts(&logins).unwrap().remove(0);
+        assert_eq!(a.name, "Account org-");
+        assert!(!a.name.contains('@'));
+    }
+
+    #[test]
+    fn pending_name_does_not_rename_an_account_that_already_had_a_login() {
+        let (_t, index) = open();
+        index.set_pending_account_name("/h/.claude-work", "Work").unwrap();
+        // The new folder signed in to the same org as the existing one.
+        let logins = vec![("/h/.claude".to_string(), id("org-p", "Home")), ("/h/.claude-work".to_string(), id("org-p", "Home"))];
+        assert_eq!(index.accounts(&logins).unwrap()[0].name, "Home");
+    }
+
+    #[test]
     fn default_falls_back_when_its_login_is_gone() {
         let (_t, index) = open();
         let both = vec![("/h/.claude".to_string(), id("org-p", "P")), ("/h/.claude-work".to_string(), id("org-w", "W"))];
@@ -183,7 +201,7 @@ mod add {
 
     fn plan(name: &str, setup: bool, sessions: bool, existing: &[&str]) -> ezzio_core::accounts::AddPlan {
         let existing: Vec<String> = existing.iter().map(|s| s.to_string()).collect();
-        add_account_plan("/home/dev", "/home/dev/.claude", &existing, &AddAccount { name: name.into(), share_setup: setup, share_sessions: sessions }, &["skills", "CLAUDE.md"]).unwrap()
+        add_account_plan("/home/dev", "/home/dev/.claude", &existing, &AddAccount { name: name.into(), share_setup: setup, share_sessions: sessions }, &["skills", "CLAUDE.md", "settings.json"]).unwrap()
     }
 
     #[test]
@@ -211,6 +229,7 @@ mod add {
                 vec!["mkdir", "-p", "/home/dev/.claude-work"],
                 vec!["ln", "-s", "/home/dev/.claude/skills", "/home/dev/.claude-work/skills"],
                 vec!["ln", "-s", "/home/dev/.claude/CLAUDE.md", "/home/dev/.claude-work/CLAUDE.md"],
+                vec!["cp", "-n", "/home/dev/.claude/settings.json", "/home/dev/.claude-work/settings.json"],
                 vec!["ln", "-s", "/home/dev/.claude/projects", "/home/dev/.claude-work/projects"],
             ]
         );
@@ -251,5 +270,25 @@ mod resume {
         fs::write(&src, "changed").unwrap();
         assert!(copy_for_resume(&src, &to).is_err(), "an existing copy is never overwritten");
         assert_eq!(fs::read_to_string(&to).unwrap(), "original");
+    }
+}
+
+mod copies {
+    use std::fs;
+    use std::time::{Duration, SystemTime};
+
+    use ezzio_core::accounts::copy_is_stale;
+
+    #[test]
+    fn an_older_copy_is_stale() {
+        let t = tempfile::tempdir().unwrap();
+        let (orig, copy) = (t.path().join("o.jsonl"), t.path().join("c.jsonl"));
+        fs::write(&orig, "a").unwrap();
+        fs::write(&copy, "a").unwrap();
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        fs::File::options().write(true).open(&copy).unwrap().set_modified(old).unwrap();
+        assert!(copy_is_stale(&orig, &copy));
+        fs::File::options().write(true).open(&orig).unwrap().set_modified(old - Duration::from_secs(60)).unwrap();
+        assert!(!copy_is_stale(&orig, &copy));
     }
 }

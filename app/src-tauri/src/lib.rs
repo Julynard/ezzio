@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 use ezzio_core::hooks::{apply_approved, plan_connect, plan_uninstall};
 use ezzio_core::session::{background_visible, session_status, BackgroundTask, SessionStatus};
 use ezzio_core::history::HistoryPrompt;
-use ezzio_core::accounts::{add_account_plan, copy_for_resume, login_identity, resume_as, Account, AddAccount, AddPlan, Identity, ResumeAs};
+use ezzio_core::accounts::{add_account_plan, copy_for_resume, copy_is_stale, login_identity, resume_as, Account, AddAccount, AddPlan, Identity, ResumeAs};
 use ezzio_core::commands::SlashCommand;
 use ezzio_core::error::CoreError;
 use ezzio_core::index::{Index, IndexedSession, SearchHit};
@@ -300,10 +300,15 @@ fn delete_sessions(app: AppHandle, ids: Vec<String>) -> Result<DeleteReport, Str
         }
         match with_index(&app, |i| i.get(&id))? {
             Some(s) if is_running(&s, &in_tabs) => report.refused_running.push(id),
-            Some(s) if !s.from_archive => match move_to_trash(Path::new(&s.path), Utc::now()) {
-                Ok(_) => gone.push(id),
-                Err(e) => report.failed.push((id, e.to_string())),
-            },
+            Some(s) if !s.from_archive => {
+                // Every copy (Resume as makes one per account), or it comes back.
+                let paths = with_index(&app, |i| i.paths_for(&s.id))?;
+                let failed = paths.iter().find_map(|p| move_to_trash(Path::new(p), Utc::now()).err());
+                match failed {
+                    None => gone.push(id),
+                    Some(e) => report.failed.push((id, e.to_string())),
+                }
+            }
             // Already only in Ezzio (archived copy or history prompts).
             _ => gone.push(id),
         }
@@ -382,7 +387,14 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
                 }
             };
             let title = s.title.clone();
-            let spec = LaunchSpec { config_dir: s.config_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new() };
+            // Open it in the folder of the account that last owned it (a shared
+            // sessions folder indexes every account's sessions under one folder).
+            let owner_dir = s
+                .org_ids
+                .last()
+                .and_then(|o| logins(&app).ok()?.into_iter().find(|(_, i)| &i.org == o).map(|(d, _)| d))
+                .unwrap_or(s.config_dir.clone());
+            let spec = LaunchSpec { config_dir: owner_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new() };
             (spec, Some(session_id.clone()), title, Some(session_id))
         }
         TabTarget::ResumeIn { session_id, config_dir } => {
@@ -694,13 +706,18 @@ fn list_accounts(app: AppHandle) -> Result<Vec<Account>, String> {
 
 #[tauri::command(async)]
 fn set_account(app: AppHandle, org: String, name: String, color: String) -> Result<(), String> {
-    with_index(&app, |i| i.set_account(&org, &name, &color))
+    with_index(&app, |i| i.set_account(&org, &name, &color))?;
+    let _ = app.emit("accounts-changed", ());
+    Ok(())
 }
 
 #[tauri::command(async)]
 fn set_default_account(app: AppHandle, org: String) -> Result<(), String> {
     let l = logins(&app)?;
-    with_index(&app, |i| i.set_default_account(&org, &l))
+    with_index(&app, |i| i.set_default_account(&org, &l))?;
+    // The tray popover and the main window each show the default.
+    let _ = app.emit("accounts-changed", ());
+    Ok(())
 }
 
 /// Where a new account goes: next to the first WSL account's folder.
@@ -736,11 +753,9 @@ fn add_account_apply(app: AppHandle, account: AddAccount) -> Result<String, Stri
     let (distro, home, first, existing, present) = add_account_context(&app)?;
     let plan = add_account_plan(&home, &first, &existing, &account, &present).map_err(|e| e.to_string())?;
     for step in &plan.steps {
-        let out = std::process::Command::new("wsl.exe")
-            .args(["-d", &distro, "-e"])
-            .args(&step.argv)
-            .output()
-            .map_err(|e| e.to_string())?;
+        let mut args: Vec<&str> = vec!["-d", &distro, "-e"];
+        args.extend(step.argv.iter().map(String::as_str));
+        let out = discover::wsl(&args).ok_or_else(|| format!("{}: WSL didn't answer.", step.label))?;
         if !out.status.success() {
             return Err(format!("{} failed: {}", step.label, String::from_utf8_lossy(&out.stderr).trim()));
         }
@@ -754,33 +769,65 @@ fn add_account_apply(app: AppHandle, account: AddAccount) -> Result<String, Stri
             dirs.push(ezzio_core::sources::ConfigDir { label: format!("WSL {distro} ~/{}", plan.dir.rsplit('/').next().unwrap_or("")), path });
         }
     }
+    if account.share_sessions {
+        app.state::<AppState>().linked.lock().map_err(|e| e.to_string())?.insert(PathBuf::from(&unc));
+    }
     with_index(&app, |i| i.set_pending_account_name(&unc, &account.name))?;
     let _ = app.emit("dirs-ready", ());
+    let _ = app.emit("accounts-changed", ());
     Ok(unc)
+}
+
+#[derive(Serialize)]
+struct ResumeAsResult {
+    tab: TabInfo,
+    /// Shown to the user, e.g. that a copy was made (§11.1).
+    note: Option<String>,
 }
 
 /// Resume as another account: copies the transcript into that account's
 /// folder when needed (never overwriting), then opens it there.
 #[tauri::command(async)]
-fn resume_as_account(app: AppHandle, session_id: String, org: String, cols: u16, rows: u16) -> Result<TabInfo, String> {
-    let target = logins(&app)?.into_iter().find(|(_, i)| i.org == org).map(|(d, _)| d).ok_or("That account has no signed-in folder.")?;
+fn resume_as_account(app: AppHandle, session_id: String, org: String, cols: u16, rows: u16) -> Result<ResumeAsResult, String> {
+    let l = logins(&app)?;
+    let target = l.iter().find(|(_, i)| i.org == org).map(|(d, _)| d.clone()).ok_or("That account has no signed-in folder.")?;
+    let name = with_index(&app, |i| i.accounts(&l))?.into_iter().find(|a| a.org == org).map(|a| a.name).unwrap_or_default();
     let s = with_index(&app, |i| i.get(&session_id))?.ok_or("This session is no longer in Ezzio.")?;
-    let file = if s.from_archive { s.archive_path.clone().unwrap_or_default() } else { s.path.clone() };
-    if file.ends_with(".gz") {
+    if s.from_archive {
         return Err("Claude Code deleted this transcript, so it can't be resumed.".into());
     }
-    if let ResumeAs::CopyFirst { from, to } = resume_as(Path::new(&file), &s.project, Path::new(&target)) {
-        copy_for_resume(&from, &to).map_err(|e| e.to_string())?;
+    let linked = app.state::<AppState>().linked.lock().map_err(|e| e.to_string())?.contains(&PathBuf::from(&target));
+    let mut note = None;
+    // A shared (linked) sessions folder already has the file; Claude Code then
+    // offers "Copy to <account> and continue" itself.
+    if !linked {
+        match resume_as(Path::new(&s.path), &s.project, Path::new(&target)) {
+            ResumeAs::CopyFirst { from, to } => {
+                copy_for_resume(&from, &to).map_err(|e| e.to_string())?;
+                note = Some(format!("Copied this session into {name}'s folder to resume it there. The original is unchanged."));
+            }
+            ResumeAs::Direct => {
+                let copy = Path::new(&target).join("projects").join(&s.project).join(format!("{}.jsonl", s.id));
+                if copy_is_stale(Path::new(&s.path), &copy) {
+                    return Err(format!(
+                        "{name} already has an earlier copy of this session, without the turns made since. Ezzio won't overwrite it; open that copy from {name}'s sessions, or continue here."
+                    ));
+                }
+            }
+        }
     }
-    open_tab(app, TabTarget::ResumeIn { session_id, config_dir: target }, cols, rows)
+    let tab = open_tab(app, TabTarget::ResumeIn { session_id, config_dir: target }, cols, rows)?;
+    Ok(ResumeAsResult { tab, note })
 }
 
 /// Looks for Claude Code folders again (after an account was added).
 #[tauri::command(async)]
 fn rediscover(app: AppHandle) -> Result<(), String> {
     let dirs = discover::config_dirs();
+    *app.state::<AppState>().linked.lock().map_err(|e| e.to_string())? = discover::linked_projects(&dirs);
     *app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())? = dirs;
     let _ = app.emit("dirs-ready", ());
+    let _ = app.emit("accounts-changed", ());
     Ok(())
 }
 
@@ -970,6 +1017,7 @@ pub fn run() {
                 dirs: Mutex::new(Vec::new()),
                 live: std::sync::atomic::AtomicBool::new(false),
                 ptys: pty::PtyManager::default(),
+                linked: Mutex::new(std::collections::HashSet::new()),
             });
 
             tray::create(app.handle())?;
@@ -993,6 +1041,10 @@ pub fn run() {
             let archive_root = data_dir.join("archive");
             std::thread::spawn(move || {
                 let dirs = discover::config_dirs();
+                let linked = discover::linked_projects(&dirs);
+                if let Ok(mut l) = handle.state::<AppState>().linked.lock() {
+                    *l = linked;
+                }
                 if let Ok(mut d) = handle.state::<AppState>().dirs.lock() {
                     *d = dirs;
                 }

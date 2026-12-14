@@ -48,7 +48,7 @@ fn candidate_roots() -> Vec<PathBuf> {
 }
 
 #[cfg(windows)]
-fn wsl(args: &[&str]) -> Option<std::process::Output> {
+pub(crate) fn wsl(args: &[&str]) -> Option<std::process::Output> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut cmd = Command::new("wsl.exe");
@@ -86,4 +86,26 @@ pub fn hook_command(dir: &ConfigDir) -> String {
     let s = dir.path.to_string_lossy();
     let linux = ezzio_core::sources::wsl_linux_path(&s).unwrap_or_else(|| s.into_owned());
     format!("sh \"{linux}/ezzio/{}\"", ezzio_core::hooks::HOOK_MARKER)
+}
+
+/// Folders whose `projects/` is a link inside WSL. Windows can't follow WSL
+/// links, so their sessions are read through the folder the link points to
+/// (checked with `readlink -f` inside WSL).
+pub fn linked_projects(dirs: &[ConfigDir]) -> std::collections::HashSet<PathBuf> {
+    let mut out = std::collections::HashSet::new();
+    #[cfg(windows)]
+    for d in dirs {
+        let s = d.path.to_string_lossy();
+        let (Some(distro), Some(linux)) = (ezzio_core::trash::wsl_distro(&d.path), ezzio_core::sources::wsl_linux_path(&s)) else { continue };
+        let own = format!("{linux}/projects");
+        if let Some(o) = wsl(&["-d", &distro, "-e", "readlink", "-f", &own]) {
+            let real = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if o.status.success() && !real.is_empty() && real != own {
+                out.insert(d.path.clone());
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = dirs;
+    out
 }

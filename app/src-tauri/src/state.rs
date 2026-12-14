@@ -19,4 +19,6 @@ pub struct AppState {
     pub live: AtomicBool,
     /// Terminal tabs.
     pub ptys: PtyManager,
+    /// Config folders whose projects/ is a WSL link (see discover::linked_projects).
+    pub linked: Mutex<std::collections::HashSet<std::path::PathBuf>>,
 }

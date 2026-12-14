@@ -337,18 +337,25 @@ impl Index {
         Ok(self
             .conn
             .query_row(
-                "SELECT * FROM sessions WHERE id = ?1 ORDER BY from_archive ASC, last_activity DESC LIMIT 1",
+                "SELECT * FROM sessions WHERE id = ?1 ORDER BY from_archive ASC, last_activity DESC, path ASC LIMIT 1",
                 params![id],
                 from_row,
             )
             .optional()?)
     }
 
+    /// Every file Ezzio has for a session id (one per config dir it was seen in).
+    pub fn paths_for(&self, id: &str) -> Result<Vec<String>, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT path FROM sessions WHERE id = ?1 AND from_archive = 0 ORDER BY path")?;
+        let rows = stmt.query_map(params![id], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// One row per session id: a live file wins over an archived copy, then
     /// the newest activity. Newest sessions first.
     pub fn list(&self) -> Result<Vec<IndexedSession>, CoreError> {
         let mut stmt = self.conn.prepare(
-            "SELECT * FROM sessions ORDER BY id, from_archive ASC, last_activity DESC",
+            "SELECT * FROM sessions ORDER BY id, from_archive ASC, last_activity DESC, path ASC",
         )?;
         let all: Vec<IndexedSession> = stmt.query_map([], from_row)?.collect::<Result<_, _>>()?;
         let mut seen = HashSet::new();

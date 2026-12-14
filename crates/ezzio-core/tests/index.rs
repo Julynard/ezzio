@@ -111,3 +111,15 @@ fn index_from_before_search_is_reindexed_once() {
     let index = Index::open(&db).unwrap();
     assert!(!index.needs_update("/p/a.jsonl", &stamp, Utc::now()).unwrap(), "only once");
 }
+
+#[test]
+fn every_file_of_a_session_is_found() {
+    let (_tmp, index) = open();
+    let now = Utc::now();
+    index.upsert_session(&session("a", "/one/a.jsonl", FileStamp { mtime_ms: 1, size: 1 }), now).unwrap();
+    index.upsert_session(&session("a", "/two/a.jsonl", FileStamp { mtime_ms: 1, size: 1 }), now).unwrap();
+    index.upsert_session(&session("b", "/one/b.jsonl", FileStamp { mtime_ms: 1, size: 1 }), now).unwrap();
+    assert_eq!(index.paths_for("a").unwrap(), vec!["/one/a.jsonl", "/two/a.jsonl"]);
+    // Equal activity: the same row every time.
+    assert_eq!(index.get("a").unwrap().unwrap().path, "/one/a.jsonl");
+}

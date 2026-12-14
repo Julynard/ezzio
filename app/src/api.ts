@@ -134,7 +134,8 @@ export const api = {
   setDefaultAccount: (org: string) => invoke<void>("set_default_account", { org }),
   addAccountPreview: (account: AddAccount) => invoke<AddPlan>("add_account_preview", { account }),
   addAccountApply: (account: AddAccount) => invoke<string>("add_account_apply", { account }),
-  resumeAsAccount: (sessionId: string, org: string, cols: number, rows: number) => invoke<TabInfo>("resume_as_account", { sessionId, org, cols, rows }),
+  resumeAsAccount: (sessionId: string, org: string, cols: number, rows: number) =>
+    invoke<{ tab: TabInfo; note: string | null }>("resume_as_account", { sessionId, org, cols, rows }),
   rediscover: () => invoke<void>("rediscover"),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
@@ -180,3 +181,5 @@ export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("ta
 export const onQuitRequested = (cb: () => void): Promise<UnlistenFn> => listen("quit-requested", () => cb());
 
 export const onUsageChanged = (cb: () => void): Promise<UnlistenFn> => listen("usage-changed", () => cb());
+
+export const onAccountsChanged = (cb: () => void): Promise<UnlistenFn> => listen("accounts-changed", () => cb());

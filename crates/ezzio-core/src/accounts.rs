@@ -119,9 +119,12 @@ impl Index {
                 .query_row("SELECT name, color FROM accounts WHERE org = ?1", params![org], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()?;
             let (mut name, color) = stored.unwrap_or((None, None));
-            if name.is_none() {
-                // A name typed in Add account, waiting for that folder's sign-in.
-                for d in logins.iter().filter(|(_, i)| &i.org == org).map(|(d, _)| d) {
+            // A name typed in Add account, waiting for that folder's sign-in;
+            // only when that folder is the account's only login, so signing in
+            // to an existing account never renames it.
+            let org_dirs: Vec<&String> = logins.iter().filter(|(_, i)| &i.org == org).map(|(d, _)| d).collect();
+            if name.is_none() && org_dirs.len() == 1 {
+                for d in org_dirs {
                     let pending: Option<String> = self
                         .conn
                         .query_row("SELECT name FROM pending_account_names WHERE dir = ?1", params![d], |r| r.get(0))
@@ -136,7 +139,12 @@ impl Index {
                 }
             }
             let dirs: Vec<String> = logins.iter().filter(|(_, i)| &i.org == org).map(|(d, _)| d.clone()).collect();
-            let org_name = logins.iter().find(|(_, i)| &i.org == org).and_then(|(_, i)| i.org_name.clone());
+            // Personal plans are named "<e-mail>'s Organization": never show an e-mail.
+            let org_name = logins
+                .iter()
+                .find(|(_, i)| &i.org == org)
+                .and_then(|(_, i)| i.org_name.clone())
+                .filter(|n| !n.contains('@'));
             let name = name.or(org_name).unwrap_or_else(|| format!("Account {}", org.chars().take(4).collect::<String>()));
             out.push(Account {
                 org: org.clone(),
@@ -253,7 +261,16 @@ pub fn add_account_plan(home: &str, first_dir: &str, existing: &[String], a: &Ad
     };
     if a.share_setup {
         for what in SHAREABLE.iter().filter(|w| present.contains(w)) {
-            steps.push(link(what, format!("Share {what} from {first_dir}")));
+            if *what == "settings.json" {
+                // Copied, not linked: Windows can't follow WSL links, and Ezzio
+                // reads this file to connect the new folder.
+                steps.push(Step {
+                    label: format!("Copy settings.json from {first_dir}"),
+                    argv: vec!["cp".into(), "-n".into(), format!("{first_dir}/settings.json"), format!("{dir}/settings.json")],
+                });
+            } else {
+                steps.push(link(what, format!("Share {what} from {first_dir}")));
+            }
         }
     }
     if a.share_sessions {
@@ -289,4 +306,11 @@ pub fn copy_for_resume(from: &Path, to: &Path) -> Result<(), CoreError> {
     let mut out = fs::OpenOptions::new().write(true).create_new(true).open(to)?;
     std::io::copy(&mut fs::File::open(from)?, &mut out)?;
     Ok(())
+}
+
+/// An earlier Resume as copy that is older than the original (it lacks the
+/// turns made since).
+pub fn copy_is_stale(original: &Path, copy: &Path) -> bool {
+    let m = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    matches!((m(original), m(copy)), (Some(o), Some(c)) if o > c)
 }
