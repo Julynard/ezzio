@@ -9,6 +9,7 @@ export type HubRow = {
   aiTitle: string | null;
   project: string;
   lastActivity: string | null;
+  startedAt: string | null;
   orgIds: string[];
   status: Status;
   unreadN: number | null;
@@ -22,7 +23,7 @@ export type HubRow = {
 };
 
 export const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: "All sessions" },
   { id: "unread", label: "Done · unread" },
   { id: "running", label: "Running" },
   { id: "background", label: "Background tasks" },
@@ -155,4 +156,97 @@ export function recentProjects(rows: HubRow[]): { project: string; count: number
   return [...m]
     .sort((a, b) => b[1].last.localeCompare(a[1].last) || a[0].localeCompare(b[0]))
     .map(([project, v]) => ({ project, count: v.count }));
+}
+
+// --- Sorting, date groups and the list's own filters ---
+
+export type SortBy = "updated" | "created";
+export type When = "any" | "today" | "7d" | "30d";
+export type ListFilters = { org: string | null; when: When };
+
+export const WHEN: { id: When; label: string }[] = [
+  { id: "any", label: "Any time" },
+  { id: "today", label: "Today" },
+  { id: "7d", label: "Last 7 days" },
+  { id: "30d", label: "Last 30 days" },
+];
+
+export function rowDate(r: HubRow, by: SortBy): string | null {
+  return by === "created" ? r.startedAt : r.lastActivity;
+}
+
+// Newest first; sessions without a date last.
+export function sortRows(rows: HubRow[], by: SortBy): HubRow[] {
+  const time = (r: HubRow) => { const d = rowDate(r, by); return d ? new Date(d).getTime() : -Infinity; };
+  return [...rows].sort((a, b) => { const [x, y] = [time(a), time(b)]; return x === y ? 0 : y > x ? 1 : -1; });
+}
+
+// Local midnight, `days` away from the day `d` falls on.
+function day(d: Date, days = 0): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
+}
+
+export function narrowRows(rows: HubRow[], f: ListFilters, by: SortBy, now = new Date()): HubRow[] {
+  const from = f.when === "any" ? null : day(now, f.when === "today" ? 0 : f.when === "7d" ? -6 : -29);
+  return rows.filter((r) => {
+    if (f.org !== null && !r.orgIds.includes(f.org)) return false;
+    if (!from) return true;
+    const d = rowDate(r, by);
+    return d !== null && new Date(d) >= from;
+  });
+}
+
+// Today, Yesterday, This week, Last week (weeks start on Monday), then months.
+export function dateLabel(iso: string | null, now = new Date()): string {
+  if (!iso) return "No date";
+  const d = new Date(iso);
+  if (d >= day(now)) return "Today";
+  if (d >= day(now, -1)) return "Yesterday";
+  const sinceMonday = (now.getDay() + 6) % 7;
+  if (d >= day(now, -sinceMonday)) return "This week";
+  if (d >= day(now, -sinceMonday - 7)) return "Last week";
+  return d.toLocaleDateString("en", d.getFullYear() === now.getFullYear() ? { month: "long" } : { month: "long", year: "numeric" });
+}
+
+export type DateGroup = { label: string; rows: HubRow[] };
+
+// Splits rows already sorted by `by` into date groups.
+export function groupByDate(rows: HubRow[], by: SortBy, now = new Date()): DateGroup[] {
+  const out: DateGroup[] = [];
+  for (const r of rows) {
+    const label = dateLabel(rowDate(r, by), now);
+    const last = out[out.length - 1];
+    if (last?.label === label) last.rows.push(r);
+    else out.push({ label, rows: [r] });
+  }
+  return out;
+}
+
+// "Dec 14, 9:49 PM"; the year only when it isn't this one.
+export function dateTime(iso: string | null, now = new Date()): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+
+export type SkillGroup = { plugin: string | null; skills: string[] };
+
+// "superpowers:brainstorming" and "superpowers:writing-plans" go together
+// under "superpowers". Skills without a plugin, and a plugin's skill of the
+// same name ("logo-design:logo-design"), share one unnamed group, last.
+export function groupSkills(names: string[]): SkillGroup[] {
+  const plugins = new Map<string, string[]>();
+  const loose: string[] = [];
+  for (const n of new Set(names)) {
+    const at = n.indexOf(":");
+    const [plugin, skill] = at > 0 ? [n.slice(0, at), n.slice(at + 1)] : [n, n];
+    if (plugin === skill) loose.push(skill);
+    else plugins.set(plugin, [...(plugins.get(plugin) ?? []), skill]);
+  }
+  const out: SkillGroup[] = [...plugins].map(([plugin, skills]) => ({ plugin, skills }));
+  if (loose.length) out.push({ plugin: null, skills: loose });
+  return out;
 }

@@ -12,9 +12,9 @@ export function AccountSwitch({ onAdd }: { onAdd?: () => void }) {
         const c = badgeColors(a.color);
         return (
           <button key={a.org} className={a.is_default ? "acct on" : "acct"} aria-pressed={a.is_default}
-            style={a.is_default ? { borderColor: c.border, background: c.bg } : undefined}
+            style={a.is_default ? { borderColor: c.border, background: c.bg, color: c.fg } : undefined}
             onClick={() => api.setDefaultAccount(a.org).then(refresh)}>
-            <span className="badge" style={{ color: c.fg, background: c.bg, borderColor: c.border }}>{a.letter}</span>{a.name}
+            <span aria-hidden="true">{a.letter}</span>{a.name}
           </button>
         );
       })}

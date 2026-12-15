@@ -34,8 +34,8 @@ export function StorageSettings() {
       <p className="meta">
         Ezzio keeps its data in <span className="mono">{info.data_dir}</span> ({mb(info.size)}).
       </p>
-      <div className="row-line wrap">
-        <input className="field clickable" readOnly value={target} placeholder="Pick a new folder…" onClick={browse} aria-label="New data folder" />
+      <div className="inline-form">
+        <input className="field clickable grow-field" readOnly value={target} placeholder="Pick a new folder…" onClick={browse} aria-label="New data folder" />
         <button className="btn" onClick={browse} disabled={busy}>Browse…</button>
         {info.drives.map((d) => (
           <span key={d.root} className="meta">{d.root} {gb(d.free)} free</span>

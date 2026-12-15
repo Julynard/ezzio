@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { api, onAccountsChanged, type FolderRule } from "../api";
 import { useAccounts } from "./context";
 
-// "Folder rules": new sessions in a folder (or below it) use a given account.
+// Settings › Folder rules: new sessions in a folder (or below it) use a given account.
 export function FolderRules() {
   const { accounts, byOrg } = useAccounts();
   const withLogin = accounts.filter((a) => a.login_dir);
   const [rules, setRules] = useState<FolderRule[]>([]);
-  const [adding, setAdding] = useState(false);
   const [folder, setFolder] = useState("");
   const [org, setOrg] = useState("");
   const [error, setError] = useState("");
@@ -24,7 +23,6 @@ export function FolderRules() {
     try {
       await api.setFolderRule(folder, chosen);
       setFolder("");
-      setAdding(false);
       setError("");
     } catch (e) {
       setError(String(e));
@@ -33,30 +31,27 @@ export function FolderRules() {
 
   if (withLogin.length < 2 && rules.length === 0) return null;
   return (
-    <div className="folder-rules">
-      <div className="row-line">
-        <span className="cap">Folder rules</span>
-        <button className="icon-mini" aria-label="New folder rule" onClick={() => { setAdding(!adding); setError(""); }}>+</button>
-      </div>
-      {rules.map((r) => (
-        <div key={r.folder} className="row-line rule">
-          <span className="meta"><span className="mono">{r.folder}</span> uses {byOrg(r.org)?.name ?? r.org.slice(0, 4)}</span>
-          <button className="icon-mini" aria-label={`Remove the rule for ${r.folder}`} onClick={() => api.removeFolderRule(r.folder).catch((e) => setError(String(e)))}>×</button>
+    <section className="screen-section">
+      <h2>Folder rules</h2>
+      <span className="meta">New sessions started in a folder, or anywhere below it, use the account you pick here.</span>
+      {rules.length > 0 && (
+        <div className="card">
+          {rules.map((r) => (
+            <div key={r.folder} className="row-line">
+              <span><span className="mono">{r.folder}</span> <span className="meta">uses</span> {byOrg(r.org)?.name ?? r.org.slice(0, 4)}</span>
+              <button className="linkish danger" aria-label={`Remove the rule for ${r.folder}`} onClick={() => api.removeFolderRule(r.folder).catch((e) => setError(String(e)))}>Remove</button>
+            </div>
+          ))}
         </div>
-      ))}
-      {adding && (
-        <>
-          <input className="field" autoFocus placeholder="~/projects" value={folder} onChange={(e) => setFolder(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") add(); if (e.key === "Escape") setAdding(false); }} />
-          <div className="row-line">
-            <select className="field" value={org || withLogin[0]?.org || ""} onChange={(e) => setOrg(e.target.value)}>
-              {withLogin.map((a) => <option key={a.org} value={a.org}>{a.name}</option>)}
-            </select>
-            <button className="btn" onClick={add} disabled={!folder.trim()}>Add</button>
-          </div>
-        </>
       )}
-      {error && <span className="error">{error}</span>}
-    </div>
+      <form className="inline-form" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input className="field grow-field" aria-label="Folder" placeholder="~/projects" value={folder} onChange={(e) => setFolder(e.target.value)} />
+        <select className="field" aria-label="Account" value={org || withLogin[0]?.org || ""} onChange={(e) => setOrg(e.target.value)}>
+          {withLogin.map((a) => <option key={a.org} value={a.org}>{a.name}</option>)}
+        </select>
+        <button className="btn" disabled={!folder.trim()}>Add rule</button>
+      </form>
+      {error && <span className="error" role="alert">{error}</span>}
+    </section>
   );
 }

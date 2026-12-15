@@ -7,7 +7,7 @@ const unread = (n: number, id: string, title: string): NumberedUnread => ({
 });
 
 const row = (id: string, over: Partial<SessionRow> = {}): SessionRow => ({
-  id, title: id, project: "shop", cwd: null, last_activity: "2026-12-01T10:00:00Z", org_ids: [], prompts: 1,
+  id, title: id, project: "shop", cwd: null, last_activity: "2026-12-01T10:00:00Z", started_at: null, org_ids: [], prompts: 1,
   running: false, from_archive: false, gone: false, ai_title: null, archived: false, pinned: false, hidden: false,
   group_ids: [], background: [], unread_n: null, ...over,
 });

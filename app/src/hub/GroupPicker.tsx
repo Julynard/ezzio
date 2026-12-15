@@ -3,7 +3,7 @@ import { api, type Group } from "../api";
 import { GROUP_COLORS } from "./model";
 
 // "+ Add to group": pick an existing group or make a new one.
-export function GroupPicker({ groups, ids, onDone }: { groups: Group[]; ids: string[]; onDone: () => void }) {
+export function GroupPicker({ groups, ids, onDone, small }: { groups: Group[]; ids: string[]; onDone: () => void; small?: boolean }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [color, setColor] = useState(GROUP_COLORS[groups.length % GROUP_COLORS.length]);
@@ -28,7 +28,7 @@ export function GroupPicker({ groups, ids, onDone }: { groups: Group[]; ids: str
     }
   };
 
-  if (!open) return <button className="btn" onClick={() => { setOpen(true); setError(""); }}>+ Add to group</button>;
+  if (!open) return <button className={small ? "chip-add" : "btn"} onClick={() => { setOpen(true); setError(""); }}>+ Add to group</button>;
   return (
     <div className="card picker">
       {groups.map((g) => (

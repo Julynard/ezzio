@@ -9,53 +9,154 @@ import { useAccounts } from "../accounts/context";
 import { useTerm } from "../term/context";
 import { canOpenInTerminal } from "../term/keys";
 import { useLive } from "../usage/useLive";
-import { statusLabel, type HubRow } from "./model";
+import { badgeColors } from "../accounts/model";
+import { Menu, type MenuItem } from "./Menu";
+import { dateTime, groupSkills, statusLabel, type HubRow } from "./model";
 
-export function Detail({ row, prompts, background, groups, onChanged }: { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void }) {
-  const [renaming, setRenaming] = useState(false);
-  useEffect(() => setRenaming(false), [row?.id]);
+type DetailProps = { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void };
+
+// Top: what the session is. Middle: its transcript. Bottom, always in view:
+// opening it again. Everything else is in the "⋯" menu.
+export function Detail({ row, prompts, background, groups, onChanged }: DetailProps) {
   if (!row) return <section className="detail"><p className="meta">Pick a session to see it here.</p></section>;
   return (
-    <section className="detail" aria-label="Session detail">
-      <div className="chips">
-        {row.orgIds.map((o) => <AccountChip key={o} org={o} />)}
-        <span className={`status ${row.status}`}>{statusLabel(row.status)}</span>
-        {row.archived && <span className="pill">Archived</span>}
-        {row.hidden && <span className="pill">Hidden</span>}
+    <section className="detail split" aria-label="Session detail">
+      <div className="detail-body" key={row.id}>
+        <Head row={row} prompts={prompts} groups={groups} onChanged={onChanged} />
+        {background.length > 0 && (
+          <div className="card">
+            <div className="cap">Background · {background.length} still running</div>
+            {background.map((b) => (
+              <div key={b.tool_use_id} className="row-line">
+                <span className="clip"><i className="spin" aria-hidden="true" /> {b.description || (b.kind === "agent" ? "Sub-agent" : "Command")}</span>
+                <span className="meta nowrap">{b.started_at ? relativeTime(b.started_at) : ""}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {row.status === "gone" ? <GoneCard id={row.id} /> : <TranscriptPane id={row.id} version={row.lastActivity} />}
+      </div>
+      <Continue row={row} />
+    </section>
+  );
+}
+
+function Head({ row, prompts, groups, onChanged }: { row: HubRow; prompts: number | null; groups: Group[]; onChanged: () => void }) {
+  const [renaming, setRenaming] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState("");
+  const run = (f: () => Promise<unknown>) => { f().then(onChanged, (e) => setNote(String(e))); };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(await api.resumeCommand(row.id));
+      setNote("Command copied");
+    } catch (e) {
+      setNote(String(e));
+    }
+    setTimeout(() => setNote(""), 2500);
+  };
+  const items: MenuItem[] = [
+    { label: "Rename", run: () => setRenaming(true) },
+    { label: row.pinned ? "Unpin" : "Pin", run: () => run(() => api.setPinned(row.id, !row.pinned)) },
+  ];
+  if (row.status === "unread") items.push({ label: "Mark read", run: () => run(() => api.markRead(row.id)) });
+  if (row.status !== "gone") items.push({ label: "Copy resume command", run: copy });
+  items.push(
+    "line",
+    { label: row.archived ? "Unarchive" : "Archive", run: () => run(() => api.setArchived([row.id], !row.archived)) },
+    { label: row.hidden ? "Unhide" : "Hide", run: () => run(() => api.setHidden([row.id], !row.hidden)) },
+  );
+  if (row.status !== "running") items.push("line", { label: "Delete…", danger: true, run: () => setConfirm(true) });
+
+  return (
+    <>
+      <div className="row-line">
+        <div className="chips">
+          {row.orgIds.map((o) => <AccountChip key={o} org={o} />)}
+          <span className={`tag status ${row.status}`}>{statusLabel(row.status)}</span>
+          {row.pinned && <span className="tag">Pinned</span>}
+          {row.archived && <span className="tag">Archived</span>}
+          {row.hidden && <span className="tag">Hidden</span>}
+        </div>
+        <span className="chips nowrap">
+          {note && <span className="meta" role="status">{note}</span>}
+          <Menu label="More actions" items={items} />
+        </span>
       </div>
       <Title row={row} editing={renaming} setEditing={setRenaming} onChanged={onChanged} />
-      <div className="meta">
-        {row.project} · {relativeTime(row.lastActivity)}
-        {prompts !== null && ` · ${prompts} ${prompts === 1 ? "turn" : "turns"}`}
-      </div>
-      <SessionUsageLine id={row.id} />
+      <Facts row={row} prompts={prompts} />
       <div className="chips">
         {row.groupIds.map((gid) => {
           const g = groups.find((x) => x.id === gid);
           if (!g) return null;
           return (
-            <span key={gid} className="chip group-chip" style={{ borderColor: g.color }}>
+            <span key={gid} className="tag">
               <i className="swatch" style={{ background: g.color }} />{g.name}
-              <button className="x" aria-label={`Remove from ${g.name}`} onClick={() => api.removeFromGroup(gid, [row.id]).then(onChanged)}>×</button>
+              <button className="x" aria-label={`Remove from ${g.name}`} onClick={() => run(() => api.removeFromGroup(gid, [row.id]))}>×</button>
             </span>
           );
         })}
-        <GroupPicker groups={groups} ids={[row.id]} onDone={onChanged} />
+        <GroupPicker small groups={groups} ids={[row.id]} onDone={onChanged} />
       </div>
-      <Actions row={row} onRename={() => setRenaming(true)} onChanged={onChanged} />
-      {background.length > 0 && (
-        <div className="card">
-          <div className="cap">Background · {background.length} still running</div>
-          {background.map((b) => (
-            <div key={b.tool_use_id} className="row-line">
-              <span><i className="spin" aria-hidden="true" /> <span className="pill">{b.kind === "agent" ? "Sub-agent" : "Command"}</span> {b.description}</span>
-              <span className="meta">{b.started_at ? `started ${relativeTime(b.started_at)}` : ""}</span>
+      {confirm && <DeleteDialog ids={[row.id]} title={row.title} onClose={() => setConfirm(false)} onDone={onChanged} />}
+    </>
+  );
+}
+
+// One line of facts, then the skills used, grouped by plugin.
+function Facts({ row, prompts }: { row: HubRow; prompts: number | null }) {
+  const u = useLive(() => api.sessionUsage(row.id), [row.id]);
+  const facts = [row.project, dateTime(row.lastActivity)];
+  if (prompts !== null) facts.push(`${prompts} ${prompts === 1 ? "turn" : "turns"}`);
+  if (u && u.share !== null) facts.push(`~${u.share}% of a 5-hour window`);
+  const hint = [
+    `Last updated ${dateTime(row.lastActivity) || "unknown"}`,
+    `Created ${dateTime(row.startedAt) || "unknown"}`,
+    u?.range ? `Sessions here usually use ${u.range[0]}–${u.range[1]}% of a 5-hour window` : "",
+  ].filter(Boolean).join("\n");
+  const skills = groupSkills(u?.skills_used ?? []);
+  return (
+    <>
+      <div className="meta facts" title={hint}>{facts.filter(Boolean).join(" · ")}</div>
+      {skills.length > 0 && (
+        <div className="skills">
+          <span className="cap">Skills used</span>
+          {skills.map((g) => (
+            <div key={g.plugin ?? ""} className="skillgroup">
+              {skills.length > 1 || g.plugin ? <span className="meta">{g.plugin ?? "Other"}</span> : null}
+              <span className="chips">{g.skills.map((s) => <span key={s} className="tag mono">{s}</span>)}</span>
             </div>
           ))}
         </div>
       )}
-      {row.status === "gone" ? <GoneCard id={row.id} /> : <TranscriptPane id={row.id} version={row.lastActivity} />}
-    </section>
+    </>
+  );
+}
+
+// Opening the session again, as its own account or another one.
+function Continue({ row }: { row: HubRow }) {
+  const term = useTerm();
+  const { accounts } = useAccounts();
+  const isOpen = term.openSessions.includes(row.id);
+  if (!canOpenInTerminal(row.status, isOpen, !!row.fromArchive)) {
+    if (row.status !== "running") return null;
+    return <div className="detail-foot"><span className="meta">Running in another terminal. Open it here once it's closed there.</span></div>;
+  }
+  const others = isOpen ? [] : accounts.filter((a) => a.login_dir && !row.orgIds.includes(a.org));
+  return (
+    <div className="detail-foot">
+      <button className="btn primary big" onClick={() => term.open({ kind: "Resume", session_id: row.id })}>
+        {isOpen ? "Go to its terminal tab" : "Open in Ezzio terminal"}
+      </button>
+      {others.map((a) => {
+        const c = badgeColors(a.color);
+        return (
+          <button key={a.org} className="btn big" style={{ color: c.fg, background: c.bg, borderColor: c.border }} onClick={() => term.resumeAs(row.id, a.org)}>
+            Resume as {a.name}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -88,50 +189,6 @@ function Title({ row, editing, setEditing, onChanged }: TitleProps) {
     <div>
       <h2>{row.title}</h2>
       {row.aiTitle && <div className="subtitle-line">{row.aiTitle}</div>}
-    </div>
-  );
-}
-
-function Actions({ row, onRename, onChanged }: { row: HubRow; onRename: () => void; onChanged: () => void }) {
-  const [copied, setCopied] = useState("");
-  const [confirm, setConfirm] = useState(false);
-  useEffect(() => setConfirm(false), [row.id]);
-  const term = useTerm();
-  const { accounts } = useAccounts();
-  const run = (f: () => Promise<unknown>) => f().then(onChanged);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(await api.resumeCommand(row.id));
-      setCopied("Copied");
-    } catch (e) {
-      setCopied(String(e));
-    }
-    setTimeout(() => setCopied(""), 2500);
-  };
-  return (
-    <div className="actions">
-      {canOpenInTerminal(row.status, term.openSessions.includes(row.id), !!row.fromArchive) && (
-        <button className="btn primary" onClick={() => term.open({ kind: "Resume", session_id: row.id })}>
-          {term.openSessions.includes(row.id) ? "Go to its terminal tab" : "Open in Ezzio terminal"}
-        </button>
-      )}
-      {canOpenInTerminal(row.status, term.openSessions.includes(row.id), !!row.fromArchive) &&
-        !term.openSessions.includes(row.id) &&
-        accounts.filter((a) => a.login_dir && !row.orgIds.includes(a.org)).map((a) => (
-          <button key={a.org} className="btn" onClick={() => term.resumeAs(row.id, a.org)}>Resume as {a.name}</button>
-        ))}
-      {row.status === "running" && !term.openSessions.includes(row.id) && (
-        <span className="meta">Running in another terminal. Open it here once it's closed there.</span>
-      )}
-      {row.status === "unread" && <button className="btn" onClick={() => run(() => api.markRead(row.id))}>Mark read</button>}
-      <button className="btn" onClick={() => run(() => api.setPinned(row.id, !row.pinned))}>{row.pinned ? "Unpin" : "Pin"}</button>
-      <button className="btn" onClick={() => run(() => api.setArchived([row.id], !row.archived))}>{row.archived ? "Unarchive" : "Archive"}</button>
-      <button className="btn" onClick={() => run(() => api.setHidden([row.id], !row.hidden))}>{row.hidden ? "Unhide" : "Hide"}</button>
-      <button className="btn" onClick={onRename}>Rename</button>
-      {row.status !== "gone" && <button className="btn" onClick={copy}>Copy command</button>}
-      {copied && <span className="meta">{copied}</span>}
-      {row.status !== "running" && <button className="btn" onClick={() => setConfirm(true)}>Delete…</button>}
-      {confirm && <DeleteDialog ids={[row.id]} title={row.title} onClose={() => setConfirm(false)} onDone={onChanged} />}
     </div>
   );
 }
@@ -238,22 +295,6 @@ function SubagentPanel({ id, detail, onClose }: { id: string; detail: SessionDet
       {open !== null && error && <p className="meta">Couldn't read this run: {error}</p>}
       {open !== null && !error && !turns && <p className="meta">Reading…</p>}
       {open !== null && turns?.map((t, i) => <TurnView key={i} turn={t} />)}
-    </>
-  );
-}
-
-function SessionUsageLine({ id }: { id: string }) {
-  const u = useLive(() => api.sessionUsage(id), [id]);
-  if (!u) return null;
-  const parts: string[] = [];
-  if (u.share !== null) parts.push(`used ~${u.share}% of a 5-hour window`);
-  if (u.range) parts.push(`sessions here usually use ${u.range[0]}–${u.range[1]}%`);
-  return (
-    <>
-      {parts.length > 0 && <div className="meta">{parts.join(" · ")}</div>}
-      {u.skills_used.length > 0 && (
-        <div className="chips"><span className="meta">Skills used:</span>{u.skills_used.map((s) => <span key={s} className="chip mono skillchip">{s}</span>)}</div>
-      )}
     </>
   );
 }

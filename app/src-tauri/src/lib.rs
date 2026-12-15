@@ -46,6 +46,7 @@ struct SessionRow {
     project: String,
     cwd: Option<String>,
     last_activity: Option<DateTime<Utc>>,
+    started_at: Option<DateTime<Utc>>,
     org_ids: Vec<String>,
     prompts: u32,
     running: bool,
@@ -123,6 +124,7 @@ fn list_sessions(app: AppHandle) -> Result<Vec<SessionRow>, String> {
         title,
         cwd: s.cwd,
         last_activity: s.last_activity,
+        started_at: s.started_at,
         org_ids: s.org_ids,
     }
     };

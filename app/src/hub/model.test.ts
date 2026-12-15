@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCounts, filterRows, orgBadge, projectCounts, statusLabel, type HubRow } from "./model";
+import { dateLabel, groupByDate, groupSkills, narrowRows, sortRows, filterCounts, filterRows, orgBadge, projectCounts, statusLabel, type HubRow } from "./model";
 
 const row = (id: string, over: Partial<HubRow> = {}): HubRow => ({
   id,
@@ -7,6 +7,7 @@ const row = (id: string, over: Partial<HubRow> = {}): HubRow => ({
   aiTitle: null,
   project: "shop",
   lastActivity: null,
+  startedAt: null,
   orgIds: [],
   status: "done",
   unreadN: null,
@@ -154,6 +155,61 @@ describe("recentProjects", () => {
       { project: "mid", count: 1 },
       { project: "old", count: 2 },
       { project: "none", count: 1 },
+    ]);
+  });
+});
+
+describe("date groups", () => {
+  // A Wednesday, local time.
+  const now = new Date(2026, 11, 16, 15, 0);
+  const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).toISOString();
+
+  it("names today, yesterday, weeks from Monday, then months", () => {
+    expect(dateLabel(at(2026, 12, 16, 0), now)).toBe("Today");
+    expect(dateLabel(at(2026, 12, 15, 23), now)).toBe("Yesterday");
+    expect(dateLabel(at(2026, 12, 14, 0), now)).toBe("This week");
+    expect(dateLabel(at(2026, 12, 13, 23), now)).toBe("Last week");
+    expect(dateLabel(at(2026, 12, 7, 0), now)).toBe("Last week");
+    expect(dateLabel(at(2026, 12, 6, 23), now)).toBe("December");
+    expect(dateLabel(at(2026, 10, 30), now)).toBe("October");
+    expect(dateLabel(at(2025, 12, 30), now)).toBe("December 2025");
+    expect(dateLabel(null, now)).toBe("No date");
+  });
+  it("on a Monday, Sunday is Yesterday and not Last week", () => {
+    expect(dateLabel(at(2026, 12, 13), new Date(2026, 11, 14, 9))).toBe("Yesterday");
+  });
+  it("sorts by the chosen date, undated last, and groups in that order", () => {
+    const list = [
+      row("none"),
+      row("old-but-used", { startedAt: at(2026, 10, 1), lastActivity: at(2026, 12, 16) }),
+      row("new", { startedAt: at(2026, 12, 15), lastActivity: at(2026, 12, 15) }),
+    ];
+    expect(sortRows(list, "updated").map((r) => r.id)).toEqual(["old-but-used", "new", "none"]);
+    const created = sortRows(list, "created");
+    expect(created.map((r) => r.id)).toEqual(["new", "old-but-used", "none"]);
+    expect(groupByDate(created, "created", now).map((g) => [g.label, g.rows.length])).toEqual([["Yesterday", 1], ["October", 1], ["No date", 1]]);
+  });
+  it("narrows by account and by time", () => {
+    const list = [
+      row("a", { orgIds: ["w"], lastActivity: at(2026, 12, 16) }),
+      row("b", { orgIds: ["p"], lastActivity: at(2026, 12, 10) }),
+      row("c", { orgIds: ["w", "p"], lastActivity: at(2026, 12, 9) }),
+      row("d", { orgIds: ["w"] }),
+    ];
+    const ids = (org: string | null, when: "any" | "today" | "7d" | "30d") => narrowRows(list, { org, when }, "updated", now).map((r) => r.id);
+    expect(ids(null, "any")).toEqual(["a", "b", "c", "d"]);
+    expect(ids("w", "any")).toEqual(["a", "c", "d"]);
+    expect(ids(null, "today")).toEqual(["a"]);
+    expect(ids(null, "7d")).toEqual(["a", "b"]);
+    expect(ids("p", "30d")).toEqual(["b", "c"]);
+  });
+});
+
+describe("groupSkills", () => {
+  it("puts a plugin's skills together and the rest last", () => {
+    expect(groupSkills(["superpowers:brainstorming", "logo-design:logo-design", "superpowers:writing-plans", "deploy", "superpowers:brainstorming"])).toEqual([
+      { plugin: "superpowers", skills: ["brainstorming", "writing-plans"] },
+      { plugin: null, skills: ["logo-design", "deploy"] },
     ]);
   });
 });

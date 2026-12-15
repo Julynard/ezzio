@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, onDirsReady, onIndexChanged, onUnreadChanged, type Group, type SearchHit, type SessionRow } from "../api";
 import { Detail } from "./Detail";
-import { FILTERS, filterCounts, filterRows, nextSelection, recentProjects, type Filter, type HubRow, type Selection } from "./model";
+import { FILTERS, filterCounts, filterRows, narrowRows, nextSelection, recentProjects, sortRows, type Filter, type HubRow, type ListFilters, type Selection, type SortBy } from "./model";
+import { ListTools } from "./ListTools";
 import { SelectionBar } from "./SelectionBar";
 import { SessionList } from "./SessionList";
 import { Sidebar } from "./Sidebar";
@@ -15,6 +16,7 @@ function toHubRow(s: SessionRow): HubRow {
     aiTitle: s.ai_title,
     project: s.project,
     lastActivity: s.last_activity,
+    startedAt: s.started_at,
     orgIds: s.org_ids,
     status: s.gone ? "gone" : s.running ? "running" : s.unread_n ? "unread" : "done",
     unreadN: s.unread_n,
@@ -66,6 +68,8 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
   const [filter, setFilter] = useState<Filter>("all");
   const [groupId, setGroupId] = useState<number | null>(null);
   const [project, setProject] = useState<string | null>(null);
+  const [narrow, setNarrow] = useState<ListFilters>({ org: null, when: "any" });
+  const [sort, setSort] = useState<SortBy>(() => (localStorage.getItem("ezzio.sort") === "created" ? "created" : "updated"));
   const [sel, setSel] = useState<Selection>({ ids: [], anchor: null });
 
   const refresh = async () => {
@@ -92,6 +96,7 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
     setFilter("all");
     setProject(null);
     setGroupId(null);
+    setNarrow({ org: null, when: "any" });
     setSel({ ids: [focus.id], anchor: focus.id });
   }, [focus?.at]);
 
@@ -108,14 +113,15 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
   }, [q, sessions]);
 
   const visible = useMemo(() => {
-    if (!q) return filterRows(rows, groupId !== null || project !== null ? "all" : filter, groupId, project);
+    if (!q) return sortRows(narrowRows(filterRows(rows, filter, groupId, project), narrow, sort), sort);
     if (!hits) return [];
     // Search covers archived and deleted sessions too; hidden ones never show.
     const byId = new Map(rows.map((r) => [r.id, r]));
-    return hits
+    const found = hits
       .map((h) => byId.get(h.session_id))
       .filter((r): r is HubRow => !!r && !r.hidden && (groupId === null || r.groupIds.includes(groupId)) && (project === null || r.project === project));
-  }, [rows, filter, groupId, project, q, hits]);
+    return narrowRows(found, narrow, sort);
+  }, [rows, filter, groupId, project, narrow, sort, q, hits]);
   const snippets = useMemo(() => new Map((hits ?? []).map((h) => [h.session_id, h.snippet])), [hits]);
 
   const selectedIds = sel.ids.filter((id) => visible.some((r) => r.id === id));
@@ -123,7 +129,8 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
   const group = groups.find((g) => g.id === groupId) ?? null;
   const title = q
     ? `Results for “${q}”`
-    : group?.name ?? project ?? FILTERS.find((f) => f.id === filter)?.label ?? "All";
+    : group?.name ?? (filter === "all" ? project ?? "Recent sessions" : FILTERS.find((f) => f.id === filter)?.label ?? "");
+  const projects = useMemo(() => recentProjects(filterRows(rows, "all", null, null)), [rows]);
 
   const onDrop = useCallback((group: number, ids: string[]) => {
     api.addToGroup(group, ids).then(refresh);
@@ -147,20 +154,25 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
       <Sidebar
         filter={filter}
         counts={filterCounts(rows)}
-        onFilter={(f) => { setFilter(f); setProject(null); setGroupId(null); }}
+        onFilter={(f) => { setFilter(f); setGroupId(null); }}
         groups={groups}
         groupId={groupId}
-        onGroup={(id) => { setGroupId(id); setProject(null); }}
+        onGroup={(id) => { setGroupId(id); setProject(null); setFilter("all"); }}
         onGroupsChanged={refresh}
-        projects={recentProjects(filterRows(rows, "all", null, null))}
+        projects={projects}
         project={project}
-        onProject={(p) => { setProject(p); setGroupId(null); }}
+        onProject={(p) => { setProject(p); setGroupId(null); setFilter("all"); }}
         dropGroup={rowDrag.overGroup}
       />
       <SessionList
         title={title}
         actions={group && !q ? <GroupActions group={group} onChanged={refresh} onDeleted={() => { setGroupId(null); refresh(); }} /> : undefined}
         rows={visible}
+        by={sort}
+        tools={
+          <ListTools filters={narrow} onFilters={setNarrow} project={project} projects={projects.map((p) => p.project)} onProject={setProject}
+            sort={sort} onSort={(v) => { setSort(v); localStorage.setItem("ezzio.sort", v); }} searching={!!q} />
+        }
         snippets={q ? snippets : undefined}
         selected={selectedIds.length ? selectedIds : primary ? [primary.id] : []}
         onClick={onClick}
