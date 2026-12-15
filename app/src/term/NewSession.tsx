@@ -1,57 +1,122 @@
-import { useEffect, useState } from "react";
-import { api, type ConfigDirInfo } from "../api";
+import { useEffect, useMemo, useState } from "react";
+import { api, type ConfigDirInfo, type Project } from "../api";
 import type { TabTarget } from "./tabs";
 import { useAccounts } from "../accounts/context";
 import { Dropdown } from "../ui/Dropdown";
 import { newSessionDir } from "../accounts/model";
+import { shortPath } from "../projects/model";
+import { defaultParent, homeOf, isTypedPath, pickProjects } from "./newSession";
+
+const DEFAULT_NAME = "ezzio-project";
 
 export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => void; onCancel: () => void }) {
   const [dirs, setDirs] = useState<ConfigDirInfo[]>([]);
-  const [recent, setRecent] = useState<[string, string][]>([]);
+  const [projects, setProjects] = useState<Project[] | null>(null);
   const { accounts } = useAccounts();
+  const [mode, setMode] = useState<"existing" | "new">("existing");
   const [dir, setDir] = useState("");
-  const [cwd, setCwd] = useState("");
+  const [query, setQuery] = useState("");
+  const [name, setName] = useState(DEFAULT_NAME);
+  const [parent, setParent] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ path: string | null; error: string }>({ path: null, error: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   // An account picked by hand always wins over a folder rule.
   const [picked, setPicked] = useState(false);
   const [byRule, setByRule] = useState(false);
   useEffect(() => {
     api.configDirs().then(setDirs);
-    api.recentFolders().then(setRecent);
+    api.listProjects().then((l) => setProjects(l.projects.filter((p) => p.exists)), () => setProjects([]));
   }, []);
   const ruleDir = (org: string | null) => (org ? accounts.find((a) => a.org === org)?.login_dir ?? null : null);
-  // Until an account is picked by hand: the folder rule's account for the
-  // typed folder, else the default.
+  const typed = mode === "existing" && isTypedPath(query) ? query.trim() : "";
+  // Until an account is picked by hand: the folder rule's account for a typed
+  // folder, else the default.
   useEffect(() => {
     if (picked) return;
     let live = true;
-    const folder = cwd.trim();
-    (folder ? api.accountForFolder(folder) : Promise.resolve(null)).then((org) => {
+    (typed ? api.accountForFolder(typed) : Promise.resolve(null)).then((org) => {
       if (!live) return;
       const d = ruleDir(org);
       setByRule(!!d);
       setDir(d || newSessionDir(accounts, null) || dirs[0]?.path || "");
     }, () => {});
     return () => { live = false; };
-  }, [cwd, picked, accounts, dirs]);
+  }, [typed, picked, accounts, dirs]);
+
+  // A new folder goes where most of this account's projects are, until edited.
+  const account = accounts.find((a) => a.login_dir === dir || a.extra_dirs.includes(dir));
+  const accountDirs = account ? [account.login_dir, ...account.extra_dirs].filter(Boolean) as string[] : [dir];
+  const suggested = useMemo(() => (dir && projects ? defaultParent(projects.filter((p) => accountDirs.includes(p.config_dir)).map((p) => p.path), homeOf(dir)) : ""),
+    [dir, projects, accountDirs.join("\n")]);
+  const where = parent ?? suggested;
+  useEffect(() => {
+    if (mode !== "new" || !dir || !where.trim() || !name.trim()) { setPreview({ path: null, error: "" }); return; }
+    let live = true;
+    const t = setTimeout(() => api.projectFolderPreview(dir, where, name).then(
+      (path) => live && setPreview({ path, error: "" }), (e) => live && setPreview({ path: null, error: String(e) })), 200);
+    return () => { live = false; clearTimeout(t); };
+  }, [mode, dir, where, name]);
+
+  const list = useMemo(() => pickProjects(projects ?? [], typed ? "" : query), [projects, query, typed]);
   const start = (configDir: string, folder: string) => onStart({ kind: "New", config_dir: configDir, cwd: folder.trim() || null });
-  const startRecent = async (d: string, c: string) => {
-    const org = picked ? null : await api.accountForFolder(c).catch(() => null);
-    start(ruleDir(org) || dir || d, c);
+  const startProject = async (p: Project) => {
+    const org = picked ? null : await api.accountForFolder(p.path).catch(() => null);
+    start(ruleDir(org) || (picked ? dir : p.config_dir) || dir, p.path);
   };
+  const create = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const path = await api.createProjectFolder(dir, where, name);
+      start(dir, path);
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+    }
+  };
+  const go = () => {
+    if (mode === "new") { if (preview.path) create(); return; }
+    if (typed) start(dir, typed);
+    else if (list[0]) startProject(list[0]);
+  };
+  const canGo = !!dir && !busy && (mode === "new" ? !!preview.path : !!typed || list.length > 0);
+  const keys = (e: React.KeyboardEvent) => { if (e.key === "Enter" && canGo) go(); if (e.key === "Escape") onCancel(); };
+
   return (
     <div className="modal-back" onClick={onCancel}>
       <div className="card modal" role="dialog" aria-label="New session" onClick={(e) => e.stopPropagation()}>
         <h2>New session</h2>
-        <div className="cap">Recent folders</div>
-        {recent.length === 0 && <span className="meta">No folders yet.</span>}
-        {recent.map(([d, c]) => (
-          <button key={d + c} className="side-item" onClick={() => startRecent(d, c)}>
-            <span className="mono">{c}</span>
-          </button>
-        ))}
-        <div className="cap">Other folder</div>
-        <input className="field" placeholder="/home/you/project (blank: home folder)" value={cwd} onChange={(e) => setCwd(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && dir) start(dir, cwd); if (e.key === "Escape") onCancel(); }} />
+        <div className="seg" role="tablist" aria-label="Project">
+          <button role="tab" aria-selected={mode === "existing"} className={mode === "existing" ? "on" : ""} onClick={() => setMode("existing")}>Existing project</button>
+          <button role="tab" aria-selected={mode === "new"} className={mode === "new" ? "on" : ""} onClick={() => setMode("new")}>New project</button>
+        </div>
+        {mode === "existing" ? (
+          <>
+            <input className="field" autoFocus aria-label="Search projects or type a folder" placeholder="Search projects, or type a folder path"
+              value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={keys} />
+            <div className="picklist">
+              {typed && <button className="side-item" onClick={() => start(dir, typed)}><span>Start in <span className="mono">{typed}</span></span></button>}
+              {!typed && projects === null && <span className="meta">Reading projects…</span>}
+              {!typed && projects && list.length === 0 && <span className="meta">{query.trim() ? "No project matches. Type a folder path to use any folder." : "No projects yet."}</span>}
+              {!typed && list.map((p) => (
+                <button key={p.path} className="side-item pick" onClick={() => startProject(p)}>
+                  <span className="pickname">{p.name}{p.made && <span className="madetag">Made by Ezzio</span>}</span>
+                  <span className="mono meta">{shortPath(p.path)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <label className="fieldrow"><span className="meta">Name</span>
+              <input className="field mono" autoFocus aria-label="Folder name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={keys} /></label>
+            <label className="fieldrow"><span className="meta">Create in</span>
+              <input className="field mono" aria-label="Create in" value={where} onChange={(e) => setParent(e.target.value)} onKeyDown={keys} /></label>
+            {preview.path && <span className="meta">Creates <span className="mono">{preview.path}</span>, marked as made by Ezzio.</span>}
+            {preview.error && <span className="meta warn">{preview.error}</span>}
+          </>
+        )}
         <div className="row-line">
           <span className="meta">Account</span>
           <Dropdown field label="Account" value={dir} onChange={(v) => { setDir(v); setPicked(true); setByRule(false); }}
@@ -63,9 +128,10 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
             ]} />
         </div>
         {byRule && <span className="meta">Picked by a folder rule.</span>}
+        {error && <p className="notice" role="alert">{error}</p>}
         <div className="actions">
           <button className="btn" onClick={onCancel}>Cancel</button>
-          <button className="btn primary" disabled={!dir} onClick={() => start(dir, cwd)}>Start</button>
+          <button className="btn primary" disabled={!canGo} onClick={go}>{mode === "new" ? (busy ? "Creating…" : "Create and start") : "Start"}</button>
         </div>
       </div>
     </div>

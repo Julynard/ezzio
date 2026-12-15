@@ -425,3 +425,14 @@ h2 .madetag { vertical-align: middle; margin-left: 8px; }
 .warncard { background: #2a1e12; border: 1px solid #4a3a22; border-radius: 10px; padding: 12px; font-size: 13px; line-height: 1.5; color: #f5c08e; display: flex; flex-direction: column; gap: 8px; }
 .link-text { color: var(--blue); overflow-wrap: anywhere; }
 .cmdline { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* New session: existing or new project */
+.seg { display: flex; gap: 4px; background: var(--panel); padding: 4px; border-radius: 10px; align-self: flex-start; }
+.seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--dim); font-weight: 600; }
+.seg button.on { background: var(--sel); color: #fff; }
+.picklist { display: flex; flex-direction: column; gap: 2px; max-height: 340px; overflow-y: auto; }
+.side-item.pick { flex-direction: column; align-items: flex-start; gap: 2px; }
+.side-item.pick:hover, .picklist .side-item:hover { background: var(--sel); }
+.pickname { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; }
+.fieldrow { display: flex; flex-direction: column; gap: 4px; }
+.warn { color: #f5c08e; }
