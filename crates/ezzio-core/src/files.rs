@@ -17,6 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::CoreError;
 use crate::index::Index;
+use crate::vault::{Guard, Hits};
 use crate::transcript::{clean_prompt, is_human, open_lines, patch_counts, time};
 
 pub(crate) const SCHEMA: &str = "
@@ -53,7 +54,9 @@ CREATE TABLE IF NOT EXISTS file_scans (path TEXT PRIMARY KEY, mtime_ms INTEGER N
 /// A session that keeps changing is read again at most this often.
 const RESCAN: Duration = Duration::seconds(60);
 /// Text kept for search, per file.
-const TEXT_LIMIT: usize = 40_000;
+pub(crate) const TEXT_LIMIT: usize = 40_000;
+/// Characters kept of the message a file came with.
+pub(crate) const MESSAGE_LIMIT: usize = 400;
 
 /// `photo`, `doc`, `paste` or `edited`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -67,7 +70,8 @@ pub struct NewFile {
     pub origin: Option<String>,
     pub added: u32,
     pub removed: u32,
-    /// The message it came with.
+    /// The message it came with. This and `text` are whole here; only the
+    /// start of each is kept.
     pub message: String,
     pub at: Option<DateTime<Utc>>,
     /// Searchable text. None for photos until they are read (OCR).
@@ -89,7 +93,7 @@ pub struct Extracted {
     pub links: Vec<NewLink>,
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub(crate) fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -205,7 +209,7 @@ impl Reader {
         for t in &typed {
             self.text_links(t, "you", at);
         }
-        let message = cut(&without_marks(&typed.join(" ")), 400);
+        let message = without_marks(&typed.join(" "));
         let mut photos = Vec::new();
         for b in blocks {
             let kind = b.get("type").and_then(Value::as_str);
@@ -338,7 +342,7 @@ impl Reader {
                     content: Some((text.as_bytes().to_vec(), ext.to_lowercase())),
                     origin: Some(path.into()),
                     at,
-                    text: Some(cut(text, TEXT_LIMIT)),
+                    text: Some(text.into()),
                     ..Default::default()
                 });
             }
@@ -461,7 +465,7 @@ pub fn extract_pastes(config_dir: &Path) -> Result<Vec<(String, NewFile)>, CoreE
         let Ok(rec) = serde_json::from_slice::<Value>(&raw?) else { continue };
         let (Some(session), Some(pastes)) = (rec.get("sessionId").and_then(Value::as_str), rec.get("pastedContents").and_then(Value::as_object)) else { continue };
         let at = rec.get("timestamp").and_then(Value::as_i64).and_then(DateTime::from_timestamp_millis);
-        let message = cut(&without_marks(rec.get("display").and_then(Value::as_str).unwrap_or("")), 400);
+        let message = without_marks(rec.get("display").and_then(Value::as_str).unwrap_or(""));
         for p in pastes.values() {
             if p.get("type").and_then(Value::as_str) != Some("text") {
                 continue;
@@ -488,7 +492,7 @@ pub fn extract_pastes(config_dir: &Path) -> Result<Vec<(String, NewFile)>, CoreE
                     name: format!("Pasted text · {lines} {}", if lines == 1 { "line" } else { "lines" }),
                     message: message.clone(),
                     at,
-                    text: Some(cut(&text, TEXT_LIMIT)),
+                    text: Some(text.clone()),
                     content: Some((text.into_bytes(), "txt".into())),
                     ..Default::default()
                 },
@@ -513,6 +517,8 @@ pub struct FileRow {
     pub group_ids: Vec<i64>,
     /// With a search: what matched, in words.
     pub why: Option<String>,
+    /// Encrypted whole: only shown with the PIN.
+    pub locked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -527,6 +533,11 @@ pub struct LinkRow {
 /// The saved copies, inside the data folder.
 pub fn store_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("attachments").join("files")
+}
+
+/// A saved copy's path, from its relative name.
+pub(crate) fn stored_path(data_dir: &Path, stored: &str) -> PathBuf {
+    stored.split('/').fold(store_dir(data_dir), |d, p| d.join(p))
 }
 
 /// Saves content once: `<aa>/<hash>.<ext>`. Returns that relative name.
@@ -566,7 +577,13 @@ impl Index {
     /// Adds what a session holds. A file already listed keeps the user's
     /// name; a deleted one stays deleted.
     pub fn save_files(&self, data_dir: &Path, session: &str, files: &[NewFile]) -> Result<(), CoreError> {
+        let guard = self.guard()?;
         for f in files {
+            let masked = match &guard {
+                Some(g) => self.masked_file(g, session, f)?,
+                None => None,
+            };
+            let f = masked.as_ref().unwrap_or(f);
             let gone: Option<bool> = self
                 .conn
                 .query_row("SELECT deleted FROM files WHERE session_id = ?1 AND kind = ?2 AND key = ?3", params![session, f.kind, f.key], |r| r.get(0))
@@ -574,13 +591,17 @@ impl Index {
             if gone == Some(true) {
                 continue;
             }
-            let stored = match &f.content {
-                Some((bytes, ext)) => Some(store(data_dir, &f.key, bytes, ext)?),
-                None => None,
+            // Encrypted whole already: never saved in the open again.
+            let sealed: Option<String> =
+                self.conn.query_row("SELECT stored FROM files WHERE key = ?1 AND stored LIKE '%.sealed' LIMIT 1", params![f.key], |r| r.get(0)).optional()?;
+            let stored = match (&f.content, sealed) {
+                (Some(_), Some(s)) => Some(s),
+                (Some((bytes, ext)), None) => Some(store(data_dir, &f.key, bytes, ext)?),
+                (None, _) => None,
             };
             // The same photo in another session was read already.
             let known: Option<String> = match f.text {
-                Some(_) => f.text.clone(),
+                Some(_) => f.text.as_ref().map(|t| cut(t, TEXT_LIMIT)),
                 None => self.conn.query_row("SELECT text FROM files WHERE key = ?1 AND text IS NOT NULL LIMIT 1", params![f.key], |r| r.get(0)).optional()?,
             };
             self.conn.execute(
@@ -588,15 +609,51 @@ impl Index {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT (session_id, kind, key) DO UPDATE SET
                     name = excluded.name, origin = coalesce(excluded.origin, origin), added = excluded.added,
-                    removed = excluded.removed, message = excluded.message, at = excluded.at",
-                params![session, f.kind, f.key, f.name, stored, f.origin, f.content.as_ref().map_or(0, |(b, _)| b.len() as i64), f.added, f.removed, f.message, when(f.at), known],
+                    removed = excluded.removed, message = excluded.message, at = excluded.at, stored = coalesce(stored, excluded.stored)",
+                params![session, f.kind, f.key, f.name, stored, f.origin, f.content.as_ref().map_or(0, |(b, _)| b.len() as i64), f.added, f.removed, cut(&f.message, MESSAGE_LIMIT), when(f.at), known],
             )?;
         }
         Ok(())
     }
 
+    /// The file with its secrets taken out, or None when it has none.
+    fn masked_file(&self, g: &Guard, session: &str, f: &NewFile) -> Result<Option<NewFile>, CoreError> {
+        if f.kind == "edited" {
+            return Ok(None);
+        }
+        let place = if f.kind == "paste" { "paste" } else { "doc" };
+        let mut hits = Hits::default();
+        let content = f.content.as_ref().filter(|_| f.kind != "photo").and_then(|(b, ext)| Some((g.mask(std::str::from_utf8(b).ok()?, place, &mut hits)?, b, ext)));
+        let text = f.text.as_ref().and_then(|t| g.mask(t, place, &mut hits));
+        let message = g.mask(&f.message, "prompt", &mut hits);
+        let name = g.mask_cut(&f.name, "title", usize::MAX, &mut hits);
+        self.save_hits(g, &hits, session, f.at)?;
+        if content.is_none() && text.is_none() && message.is_none() && name.is_none() {
+            return Ok(None);
+        }
+        let mut out = NewFile { text: text.or_else(|| f.text.clone()), message: message.unwrap_or_else(|| f.message.clone()), name: name.unwrap_or_else(|| f.name.clone()), ..f.clone() };
+        if let Some((masked, bytes, ext)) = content {
+            let key = g.file_key(bytes);
+            // Known under its plain hash until now, perhaps as a deleted file.
+            self.conn.execute("UPDATE OR IGNORE files SET key = ?4 WHERE session_id = ?1 AND kind = ?2 AND key = ?3 AND deleted = 1", params![session, f.kind, f.key, key])?;
+            out.content = Some((masked.into_bytes(), ext.clone()));
+            out.key = key;
+        }
+        Ok(Some(out))
+    }
+
     pub fn save_links(&self, session: &str, links: &[NewLink]) -> Result<(), CoreError> {
+        let guard = self.guard()?;
         for l in links {
+            let mut masked = l.clone();
+            if let Some(g) = &guard {
+                let mut hits = Hits::default();
+                let (url, title) = (g.mask(&l.url, "link", &mut hits), g.mask(&l.title, "link", &mut hits));
+                self.save_hits(g, &hits, session, l.at)?;
+                masked.url = url.unwrap_or(masked.url);
+                masked.title = title.unwrap_or(masked.title);
+            }
+            let l = &masked;
             self.conn.execute(
                 "INSERT INTO links (session_id, url, title, source, at) VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT (session_id, url) DO UPDATE SET title = excluded.title, source = excluded.source, at = excluded.at",
@@ -693,8 +750,8 @@ impl Index {
         }
         // The text is only read when searching: it is most of the table.
         let mut stmt = self.conn.prepare(
-            "SELECT id, session_id, kind, coalesce(renamed, name), origin, size, added, removed, message, at, CASE WHEN ?1 THEN coalesce(text, '') ELSE '' END
-             FROM files WHERE deleted = 0 AND (?2 IS NULL OR session_id = ?2) ORDER BY at DESC, id DESC",
+            "SELECT id, session_id, kind, coalesce(renamed, name), origin, size, added, removed, message, at, CASE WHEN ?1 THEN coalesce(text, '') ELSE '' END, coalesce(stored, '') LIKE '%.sealed'
+             FROM files WHERE deleted = 0 AND (kind = 'edited' OR stored IS NOT NULL) AND (?2 IS NULL OR session_id = ?2) ORDER BY at DESC, id DESC",
         )?;
         let rows = stmt.query_map(params![!words.is_empty(), session], |r| {
             Ok((
@@ -711,6 +768,7 @@ impl Index {
                     at: parse(r.get(9)?),
                     group_ids: Vec::new(),
                     why: None,
+                    locked: r.get(11)?,
                 },
                 r.get::<_, String>(10)?,
             ))
@@ -765,7 +823,7 @@ impl Index {
                 let stored: Option<String> = r.get(1)?;
                 Ok(FilePlace {
                     session_id: r.get(0)?,
-                    saved: stored.map(|s| s.split('/').fold(store_dir(data_dir), |d, p| d.join(p))),
+                    saved: stored.map(|s| stored_path(data_dir, &s)),
                     origin: r.get(2)?,
                     name: r.get(3)?,
                 })
@@ -804,7 +862,7 @@ impl Index {
         }
         tx.commit()?;
         for c in unused {
-            match fs::remove_file(c.split('/').fold(store_dir(data_dir), |d, p| d.join(p))) {
+            match fs::remove_file(stored_path(data_dir, &c)) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
                 _ => {}
             }
@@ -881,18 +939,37 @@ impl Index {
 
     /// The next photo whose text hasn't been read: its key and saved copy.
     pub fn next_unread_photo(&self, data_dir: &Path) -> Result<Option<(String, PathBuf)>, CoreError> {
+        // Between a forgotten PIN and a new one, a photo with a secret
+        // couldn't be encrypted: photos wait.
+        if self.guard()?.is_some() && !self.vault_state()?.has_pin {
+            return Ok(None);
+        }
         Ok(self
             .conn
-            .query_row("SELECT key, stored FROM files WHERE kind = 'photo' AND text IS NULL AND stored IS NOT NULL AND deleted = 0 ORDER BY at DESC LIMIT 1", [], |r| {
+            .query_row("SELECT key, stored FROM files WHERE kind = 'photo' AND text IS NULL AND stored IS NOT NULL AND stored NOT LIKE '%.sealed' AND deleted = 0 ORDER BY at DESC LIMIT 1", [], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
             })
             .optional()?
-            .map(|(k, s)| (k, s.split('/').fold(store_dir(data_dir), |d, p| d.join(p)))))
+            .map(|(k, s)| (k, stored_path(data_dir, &s))))
     }
 
     /// Saves the text read from a photo, for every session that has it.
-    pub fn set_photo_text(&self, key: &str, text: &str) -> Result<(), CoreError> {
-        self.conn.execute("UPDATE files SET text = ?2 WHERE kind = 'photo' AND key = ?1 AND deleted = 0", params![key, cut(text, TEXT_LIMIT)])?;
+    /// One with a secret in it is encrypted whole.
+    pub fn set_photo_text(&self, data_dir: &Path, key: &str, text: &str) -> Result<(), CoreError> {
+        let mut hits = Hits::default();
+        let guard = self.guard()?;
+        let masked = guard.as_ref().and_then(|g| g.mask(text, "photo", &mut hits));
+        if let (Some(g), false) = (&guard, hits.is_empty()) {
+            let mut stmt = self.conn.prepare("SELECT id, session_id, at FROM files WHERE kind = 'photo' AND key = ?1 AND deleted = 0 AND stored IS NOT NULL")?;
+            let rows: Vec<(i64, String, Option<String>)> = stmt.query_map(params![key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+            for (_, session, at) in &rows {
+                self.save_hits(g, &hits, session, parse(at.clone()))?;
+            }
+            if let Some((id, ..)) = rows.first() {
+                self.seal_file(data_dir, *id)?;
+            }
+        }
+        self.conn.execute("UPDATE files SET text = ?2 WHERE kind = 'photo' AND key = ?1 AND deleted = 0", params![key, cut(masked.as_deref().unwrap_or(text), TEXT_LIMIT)])?;
         Ok(())
     }
 

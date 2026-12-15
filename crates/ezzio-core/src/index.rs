@@ -123,6 +123,8 @@ fn cut(text: &str, max: usize) -> &str {
 
 pub struct Index {
     pub(crate) conn: Connection,
+    /// See [`Index::guard`].
+    pub(crate) guard: std::cell::RefCell<Option<std::sync::Arc<crate::vault::Guard>>>,
 }
 
 const SCHEMA: &str = "
@@ -233,13 +235,15 @@ impl Index {
         let conn = Connection::open(path)?;
         // WAL lets the UI read while the scanner writes from its own connection.
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        // Long enough to wait out the rewrite after secrets were taken out.
+        conn.busy_timeout(std::time::Duration::from_secs(30))?;
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(crate::organize::SCHEMA)?;
         conn.execute_batch(crate::usage::SCHEMA)?;
         conn.execute_batch(crate::accounts::SCHEMA)?;
         conn.execute_batch(crate::files::SCHEMA)?;
-        let index = Index { conn };
+        conn.execute_batch(crate::vault::SCHEMA)?;
+        let index = Index { conn, guard: Default::default() };
         index.migrate_meta()?;
         index.migrate()?;
         Ok(index)
@@ -388,6 +392,7 @@ impl Index {
 
     /// Replaces every history prompt read from one config dir.
     pub fn replace_history(&self, config_dir: &str, prompts: &[HistoryPrompt]) -> Result<(), CoreError> {
+        let guard = self.guard()?;
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("DELETE FROM history_prompts WHERE config_dir = ?1", params![config_dir])?;
         {
@@ -395,7 +400,12 @@ impl Index {
                 "INSERT INTO history_prompts (config_dir, session_id, project, text, at) VALUES (?1, ?2, ?3, ?4, ?5)",
             )?;
             for p in prompts {
-                stmt.execute(params![config_dir, p.session_id, p.project, p.text, time_text(&Some(p.at))])?;
+                let mut hits = crate::vault::Hits::default();
+                let masked = guard.as_ref().and_then(|g| g.mask(&p.text, "prompt", &mut hits));
+                if let Some(g) = &guard {
+                    self.save_hits(g, &hits, &p.session_id, Some(p.at))?;
+                }
+                stmt.execute(params![config_dir, p.session_id, p.project, masked.as_ref().unwrap_or(&p.text), time_text(&Some(p.at))])?;
             }
         }
         // History prompts are searchable too, so deleted sessions can be found.

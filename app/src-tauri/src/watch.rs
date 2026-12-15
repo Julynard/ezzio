@@ -51,7 +51,15 @@ fn poll_once<R: Runtime>(app: &AppHandle<R>) {
             })
             .collect();
         // Reading transcripts is slow over WSL: do it without holding the lock.
-        let entries = decide_alerts(&events);
+        let mut entries = decide_alerts(&events);
+        // A title can hold a secret: the alert and the unread list show its label.
+        if let Some(guard) = state.index.lock().ok().and_then(|i| i.guard().ok().flatten()) {
+            for e in &mut entries {
+                if let Some(t) = guard.mask_cut(&e.title, "title", usize::MAX, &mut Default::default()) {
+                    e.title = t;
+                }
+            }
+        }
         let Ok(store) = state.store.lock() else { return };
         let Ok(alerts) = record_alerts(&store, &entries) else { continue };
         let _ = store.set_offset(&key, next);

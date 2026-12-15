@@ -8,13 +8,14 @@ use std::time::UNIX_EPOCH;
 
 use chrono::{DateTime, Utc};
 
-use crate::archive::archive_copy;
+use crate::archive::{archive_copy, archive_path, write_copy};
 use crate::error::CoreError;
 use crate::history::read_history;
 use crate::index::{FileStamp, Index, IndexedSession};
 use crate::session::parse_session;
 use crate::transcript::{read_transcript, search_texts, TextKind};
 use crate::sources::{try_list_session_files, ConfigDir};
+use crate::vault::Hits;
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct ScanReport {
@@ -55,16 +56,50 @@ pub fn scan_dir_with(
             continue;
         }
         // A file that can't be read or has no messages yet is tried again next pass.
-        let Ok(summary) = parse_session(&path) else { continue };
-        let archive = archive_copy(&path, archive_root, &summary.project_dir, &summary.id).ok();
-        let archive_ok = archive.is_some();
+        let Ok(mut summary) = parse_session(&path) else { continue };
+        let guard = index.guard()?;
+        let mut hits = Hits::default();
         let mut texts = vec![("title".to_string(), summary.title.clone())];
         if let Ok(turns) = read_transcript(&path) {
             for (kind, text) in search_texts(&turns) {
                 let k = if kind == TextKind::Prompt { "prompt" } else { "reply" };
-                texts.push((k.to_string(), text));
+                // Secrets are taken out before anything is kept.
+                let masked = guard.as_ref().and_then(|g| g.mask(&text, k, &mut hits));
+                texts.push((k.to_string(), masked.unwrap_or(text)));
             }
         }
+        if let Some(g) = &guard {
+            // After the prompts: a title is often one cut short.
+            if let Some(t) = g.mask_cut(&summary.title, "title", usize::MAX, &mut hits) {
+                texts[0].1 = t.clone();
+                summary.title = t;
+            }
+            for b in &mut summary.background {
+                if let Some(d) = g.mask(&b.description, "session", &mut hits) {
+                    b.description = d;
+                }
+            }
+        }
+        let archive = match &guard {
+            None => archive_copy(&path, archive_root, &summary.project_dir, &summary.id).ok(),
+            Some(g) => {
+                let dest = archive_path(archive_root, &summary.project_dir, &summary.id);
+                let dest_text = dest.to_string_lossy().into_owned();
+                let same = index.archive_is_masked(&dest_text)? && stamp(&dest).map(|s| s.mtime_ms) == Some(st.mtime_ms);
+                if same || write_copy(&path, &dest, Some((g, &mut hits))).is_ok() {
+                    if !same {
+                        index.archive_swept(&dest_text, g.epoch)?;
+                    }
+                    Some(dest)
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some(g) = &guard {
+            index.save_hits(g, &hits, &summary.id, None)?;
+        }
+        let archive_ok = archive.is_some();
         index.replace_search(&summary.id, &texts)?;
         let summary_id = summary.id.clone();
         index.upsert_session(

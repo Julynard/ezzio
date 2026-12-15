@@ -65,7 +65,7 @@ pub fn start<R: Runtime>(app: AppHandle<R>, data: PathBuf) {
                 while let Ok(Some((key, path))) = index.next_unread_photo(&data) {
                     // A picture Windows can't read counts as one without text.
                     let text = fs::read(&path).ok().and_then(|b| reader.read(&b).ok()).unwrap_or_default();
-                    if index.set_photo_text(&key, &text).is_err() {
+                    if index.set_photo_text(&data, &key, &text).is_err() {
                         break;
                     }
                     pending = true;
@@ -83,7 +83,7 @@ fn data<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 }
 
 /// `ezzio-file://localhost/<id>`: one saved photo.
-pub fn serve<R: Runtime>(app: &AppHandle<R>, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+pub fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let photo = || -> Option<(Vec<u8>, &'static str)> {
         let id: i64 = request.uri().path().trim_matches('/').parse().ok()?;
         let dir = data_dir(app)?;
@@ -92,18 +92,21 @@ pub fn serve<R: Runtime>(app: &AppHandle<R>, request: &Request<Vec<u8>>) -> Resp
             let index = state.index.lock().ok()?;
             index.file_place(&dir, id).ok()?.saved?
         };
-        let mime = match file.extension()?.to_str()? {
+        let name = file.to_string_lossy().trim_end_matches(".sealed").to_string();
+        let mime = match name.rsplit('.').next()? {
             "png" => "image/png",
             "jpg" => "image/jpeg",
             "gif" => "image/gif",
             "webp" => "image/webp",
             _ => return None,
         };
-        Some((fs::read(file).ok()?, mime))
+        // A protected photo only while the section is open.
+        let bytes = crate::vault_cmds::maybe_key(app, |i, k| i.file_content(&file, k)).ok()?;
+        Some((bytes, mime))
     };
     let reply = Response::builder().header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     match photo() {
-        Some((bytes, mime)) => reply.header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "private, max-age=86400").body(bytes),
+        Some((bytes, mime)) => reply.header(header::CONTENT_TYPE, mime).header(header::CACHE_CONTROL, "no-store").body(bytes),
         None => reply.status(StatusCode::NOT_FOUND).body(Vec::new()),
     }
     .unwrap_or_default()
@@ -130,7 +133,7 @@ pub fn can_read_photos() -> bool {
 pub fn file_text(app: AppHandle, id: i64) -> Result<String, String> {
     let dir = data(&app)?;
     let file = with_index(&app, |i| i.file_place(&dir, id))?.saved.ok_or("That file isn't saved in Ezzio.")?;
-    let bytes = fs::read(file).map_err(|e| e.to_string())?;
+    let bytes = crate::vault_cmds::maybe_key(&app, |i, k| i.file_content(&file, k))?;
     Ok(String::from_utf8_lossy(&bytes[..bytes.len().min(200_000)]).into_owned())
 }
 
@@ -139,7 +142,7 @@ pub fn file_text(app: AppHandle, id: i64) -> Result<String, String> {
 pub fn file_bytes(app: AppHandle, id: i64) -> Result<tauri::ipc::Response, String> {
     let dir = data(&app)?;
     let file = with_index(&app, |i| i.file_place(&dir, id))?.saved.ok_or("That file isn't saved in Ezzio.")?;
-    fs::read(file).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+    crate::vault_cmds::maybe_key(&app, |i, k| i.file_content(&file, k)).map(tauri::ipc::Response::new)
 }
 
 /// Opens a file, or shows it in its folder. Returns false when a file that
@@ -155,6 +158,10 @@ pub fn open_file(app: AppHandle, id: i64, in_folder: bool) -> Result<bool, Strin
     };
     if !file.is_file() {
         return Err("That file isn't there any more.".into());
+    }
+    if file.to_string_lossy().ends_with(".sealed") {
+        // Opening it elsewhere would mean writing it to disk in the open.
+        return Err("This file is protected: it's only shown inside Ezzio.".into());
     }
     let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let view = !in_folder && VIEWABLE.contains(&ext.as_str());

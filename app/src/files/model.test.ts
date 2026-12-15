@@ -3,7 +3,7 @@ import { groupLinks, isText, linkTitle, narrowFiles, NO_FILTERS, siteOf, sizeTex
 
 const now = new Date(2026, 11, 15, 12);
 const file = (id: number, session_id: string, over: Partial<FileRow> = {}): FileRow => ({
-  id, session_id, kind: "photo", name: "a.png", origin: null, size: 1, added: 0, removed: 0, message: "", at: now.toISOString(), group_ids: [], why: null, ...over,
+  id, session_id, kind: "photo", name: "a.png", origin: null, size: 1, added: 0, removed: 0, message: "", at: now.toISOString(), group_ids: [], why: null, locked: false, ...over,
 });
 const info = (over: Partial<SessionInfo> = {}): SessionInfo => ({ title: "t", project: "shop", orgIds: ["w"], hidden: false, groupIds: [], ...over });
 const sessions = new Map([["a", info()], ["b", info({ orgIds: ["p"], project: "web", groupIds: [7] })], ["h", info({ hidden: true })]]);

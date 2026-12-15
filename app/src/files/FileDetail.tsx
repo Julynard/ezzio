@@ -6,23 +6,26 @@ import { dateTime } from "../hub/model";
 import { useTerm } from "../term/context";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { act } from "../ui/notify";
+import { Lock } from "./Files";
 import { canCopy, copyFile, openFile, photoUrl } from "./actions";
 import { isText, KIND_LABEL, sizeText, type FileRow, type SessionInfo } from "./model";
 
-type Props = { file: FileRow; session: SessionInfo | undefined; groups: Group[]; onChanged: () => void; onAttach: () => void; onDelete: () => void };
+type Props = { open: boolean; file: FileRow; session: SessionInfo | undefined; groups: Group[]; onChanged: () => void; onAttach: () => void; onDelete: () => void };
 
-export function FileDetail({ file: f, session, groups, onChanged, onAttach, onDelete }: Props) {
+export function FileDetail({ open, file: f, session, groups, onChanged, onAttach, onDelete }: Props) {
   const term = useTerm();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(f.name);
   const edited = f.kind === "edited";
   const save = async () => { if (await act(() => api.renameFile(f.id, name), "File renamed")) { setRenaming(false); onChanged(); } };
-  const items: MenuItem[] = [{ label: "Show in folder", run: () => openFile(f, true) }];
+  const items: MenuItem[] = f.locked ? [] : [{ label: "Show in folder", run: () => openFile(f, true) }];
   if (!edited) items.push({ label: "Rename", run: () => { setName(f.name); setRenaming(true); } });
+  if (!edited && !f.locked) items.push({ label: "Protect this file", run: () => act(() => api.protectFile(f.id), f.kind === "photo" ? "Photo protected" : "Protected: Ezzio is taking its text out of search") });
+  if (f.locked && open) items.push({ label: "Stop protecting", run: () => act(() => api.unprotectFile(f.id), "No longer protected") });
   items.push({ label: "Attach to another session…", run: onAttach }, "line", { label: edited ? "Remove from this list…" : "Delete…", danger: true, run: onDelete });
   return (
     <section className="detail" aria-label="File detail">
-      <Preview file={f} />
+      {f.locked && !open ? <div className="preview lockthumb"><Lock /> Protected. Enter your PIN under Protected to see it.</div> : <Preview file={f} />}
       <div className="row-line">
         <span className="cap">{KIND_LABEL[f.kind]}</span>
         <Menu label="More actions" items={items} />
@@ -54,10 +57,10 @@ export function FileDetail({ file: f, session, groups, onChanged, onAttach, onDe
         <GroupPicker small groups={groups} n={1} noun="file" add={(g) => api.addFilesToGroup(g, [f.id])} onDone={onChanged} />
       </div>
       <div className="actions">
-        <button className="btn primary big" onClick={() => openFile(f)}>Open</button>
-        {canCopy(f) && <button className="btn big" onClick={() => copyFile(f)}>{f.kind === "photo" ? "Copy photo" : "Copy text"}</button>}
+        {!f.locked && <button className="btn primary big" onClick={() => openFile(f)}>Open</button>}
+        {canCopy(f) && (!f.locked || open) && <button className="btn big" onClick={() => copyFile(f)}>{f.kind === "photo" ? "Copy photo" : "Copy text"}</button>}
       </div>
-      <span className="meta para">{edited ? "Ezzio only lists this file. It stays in your project as it is." : "Rename and Delete change Ezzio's saved copy only. Files in your projects are never touched."}</span>
+      <span className="meta para">{f.locked ? "Protected: encrypted, and only shown inside Ezzio with your PIN." : edited ? "Ezzio only lists this file. It stays in your project as it is." : "Rename and Delete change Ezzio's saved copy only. Files in your projects are never touched."}</span>
     </section>
   );
 }
@@ -67,6 +70,7 @@ function Preview({ file }: { file: FileRow }) {
   useEffect(() => {
     if (isText(file)) api.fileText(file.id).then(setText, () => setText(""));
   }, [file.id]);
+  if (file.kind === "photo" && file.locked) return <div className="preview"><img src={photoUrl(file.id)} alt="" /></div>;
   if (file.kind === "photo")
     return <button className="preview" aria-label={`Open ${file.name}`} onClick={() => openFile(file)}><img src={photoUrl(file.id)} alt="" /></button>;
   if (text) return <pre className="preview textpreview">{text.slice(0, 4000)}</pre>;

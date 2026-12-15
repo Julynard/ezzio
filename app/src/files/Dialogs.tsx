@@ -4,7 +4,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { act, count } from "../ui/notify";
 import { sizeText } from "./model";
 
-function Dialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   return (
     <div className="modal-back" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
       <div className="card modal" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>{children}</div>

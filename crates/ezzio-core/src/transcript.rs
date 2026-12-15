@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::error::CoreError;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Item {
     Prompt { text: String, images: u32, at: Option<DateTime<Utc>> },
@@ -27,7 +27,7 @@ pub enum Item {
     Reply { text: String },
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Turn {
     pub prompt: Option<Item>,
     pub items: Vec<Item>,

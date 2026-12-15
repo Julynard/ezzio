@@ -57,6 +57,7 @@ pub fn start_background<R: Runtime>(app: &AppHandle<R>) {
     app.state::<Setup>().started.call_once(move || {
         crate::scanner::start(app2.clone(), dir.join("ezzio.db"), dir.join("archive"));
         crate::files_cmds::start(app2.clone(), dir.clone());
+        crate::vault_cmds::start(app2.clone(), dir.clone());
         crate::watch::start(app2);
     });
 }

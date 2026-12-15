@@ -8,6 +8,7 @@ import { photoUrl } from "./actions";
 import { AttachDialog, CleanUpDialog, DeleteFilesDialog } from "./Dialogs";
 import { FileDetail } from "./FileDetail";
 import { Links } from "./Links";
+import { Protected, useVault } from "./Protected";
 import { byDate, KIND_LABEL, KINDS, narrowFiles, NO_FILTERS, sizeText, type FileFilters, type FileRow, type Kind, type LinkRow, type SessionInfo } from "./model";
 
 // Cards drawn at once; "Show more" adds another batch.
@@ -28,6 +29,7 @@ export function Files({ query, session }: { query: string; session: string | nul
   const [limit, setLimit] = useState(BATCH);
   const [dialog, setDialog] = useState<{ kind: "attach" | "delete"; ids: number[] } | { kind: "clean" } | null>(null);
   const q = query.trim();
+  const vault = useVault();
 
   const loadSessions = () => {
     api.listSessions().then(setRows, () => {});
@@ -56,7 +58,7 @@ export function Files({ query, session }: { query: string; session: string | nul
   const picked = shown.filter((f) => ticked.has(f.id));
   const file = shown.find((f) => f.id === current) ?? shown[0] ?? null;
   const saved = (files ?? []).reduce((n, f) => n + f.size, 0);
-  const number = (k: Kind) => (k === "all" ? inFilters.length : k === "links" ? shownLinks.length : inFilters.filter((f) => f.kind === k).length);
+  const number = (k: Kind) => (k === "all" ? inFilters.length : k === "links" ? shownLinks.length : k === "protected" ? vault?.count || "" : inFilters.filter((f) => f.kind === k).length);
   const tick = (ids: number[], on: boolean) => setTicked((t) => { const n = new Set(t); for (const id of ids) if (on) n.add(id); else n.delete(id); return n; });
   const done = () => { setTicked(new Set()); load(); loadSessions(); };
   const set = (f: Partial<FileFilters>) => setFilters({ ...filters, ...f });
@@ -69,7 +71,7 @@ export function Files({ query, session }: { query: string; session: string | nul
         <nav className="kinds" aria-label="File types">
           {KINDS.map((k) => (
             <button key={k.id} className={kind === k.id ? "side-item on" : "side-item"} aria-current={kind === k.id ? "page" : undefined} onClick={() => setKind(k.id)}>
-              <span>{k.label}</span><span className="count">{files ? number(k.id) : ""}</span>
+              <span>{k.label}</span><span className="count">{k.id === "protected" && vault && !vault.open && vault.has_pin ? <Lock /> : null}{files ? number(k.id) : ""}</span>
             </button>
           ))}
         </nav>
@@ -83,9 +85,11 @@ export function Files({ query, session }: { query: string; session: string | nul
 
       <main className="listpane">
         <div className="listhead">
-          <h1>{q ? `Results for “${q}”` : KINDS.find((k) => k.id === kind)!.label}</h1>
-          <span className="meta">{kind === "links" ? `${shownLinks.length} links` : `${shown.length} ${shown.length === 1 ? "file" : "files"}`}</span>
+          <h1>{q && kind !== "protected" ? `Results for “${q}”` : KINDS.find((k) => k.id === kind)!.label}</h1>
+          {kind !== "protected" && <span className="meta">{kind === "links" ? `${shownLinks.length} links` : `${shown.length} ${shown.length === 1 ? "file" : "files"}`}</span>}
         </div>
+        {kind === "protected" && <div className="filerows"><Protected status={vault} /></div>}
+        {kind !== "protected" && <>
         <div className="listtools" role="group" aria-label="Filter files">
           {filters.session !== null && (
             <button className="dd on" aria-label="Stop showing only one session" onClick={() => set({ session: null })}><span className="clip">{sessions.get(filters.session)?.title ?? "One session"}</span><span aria-hidden="true">×</span></button>
@@ -113,7 +117,7 @@ export function Files({ query, session }: { query: string; session: string | nul
                   <div key={f.id} className={`filecard${f === file ? " sel" : ""}${ticked.has(f.id) ? " ticked" : ""}`}>
                     <label className="tick"><input type="checkbox" aria-label={`Select ${f.name}`} checked={ticked.has(f.id)} onChange={(e) => tick([f.id], e.target.checked)} /></label>
                     <button aria-pressed={f === file} onClick={() => setCurrent(f.id)}>
-                      <span className={`thumb k-${f.kind}`}>{f.kind === "photo" ? <img src={photoUrl(f.id)} alt="" loading="lazy" decoding="async" /> : <span>{KIND_LABEL[f.kind]}{f.kind === "edited" && <> · <span className="add">+{f.added}</span> <span className="del">−{f.removed}</span></>}</span>}</span>
+                      <span className={`thumb k-${f.kind}`}>{f.locked && !vault?.open ? <span className="lockthumb"><Lock /> Protected</span> : f.kind === "photo" ? <img src={photoUrl(f.id)} alt="" loading="lazy" decoding="async" /> : <span>{KIND_LABEL[f.kind]}{f.kind === "edited" && <> · <span className="add">+{f.added}</span> <span className="del">−{f.removed}</span></>}</span>}</span>
                       <b className="clip">{f.name}</b>
                       <span className="meta clip">{dateTime(f.at).split(",")[0]} · {sessions.get(f.session_id)?.title ?? "Deleted session"}</span>
                       {(f.why || f.message) && <span className="filewhy">{f.why ?? f.message}</span>}
@@ -125,7 +129,8 @@ export function Files({ query, session }: { query: string; session: string | nul
           ))}
           {kind !== "links" && shown.length > limit && <button className="btn center" onClick={() => setLimit(limit + BATCH)}>Show more ({shown.length - limit} left)</button>}
         </div>
-        {picked.length > 0 && kind !== "links" && (
+        </>}
+        {picked.length > 0 && kind !== "links" && kind !== "protected" && (
           <div className="selbar" role="toolbar" aria-label="Ticked files">
             <strong>{picked.length} selected</strong>
             <button className="linkish" onClick={() => setTicked(new Set(shown.map((f) => f.id)))}>Select all {shown.length}</button>
@@ -139,13 +144,21 @@ export function Files({ query, session }: { query: string; session: string | nul
         )}
       </main>
 
-      {kind !== "links" && (file
-        ? <FileDetail key={file.id} file={file} session={sessions.get(file.session_id)} groups={groups} onChanged={done}
+      {kind !== "links" && kind !== "protected" && (file
+        ? <FileDetail key={`${file.id}${vault?.open}`} open={!!vault?.open} file={file} session={sessions.get(file.session_id)} groups={groups} onChanged={done}
             onAttach={() => setDialog({ kind: "attach", ids: [file.id] })} onDelete={() => setDialog({ kind: "delete", ids: [file.id] })} />
         : <section className="detail" />)}
       {dialog?.kind === "attach" && <AttachDialog ids={dialog.ids} sessions={rows.filter((r) => !r.hidden)} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "delete" && <DeleteFilesDialog ids={dialog.ids} listed={listed(dialog.ids)} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "clean" && <CleanUpDialog onClose={() => setDialog(null)} onDone={done} />}
     </div>
+  );
+}
+
+export function Lock() {
+  return (
+    <svg className="lock" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-label="Locked" role="img">
+      <rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
   );
 }

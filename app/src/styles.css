@@ -384,3 +384,14 @@ button.tag:hover { background: #2a303c; color: var(--text); }
 .thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .thumbs .thumb > span { display: flex; flex-direction: column; min-width: 0; width: 100%; }
 .thumbs b { color: var(--text); font-weight: 500; }
+
+/* Protected section */
+.protected { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; max-width: 900px; }
+.pincard { gap: 12px; }
+.pincard h2 { font-size: 16px; }
+.pinfield { display: flex; flex-direction: column; gap: 4px; }
+.pinfield .field { width: 220px; letter-spacing: .2em; }
+.secretvalue { color: var(--soft); user-select: text; }
+.lock { flex: none; vertical-align: -1px; margin-right: 4px; }
+.lockthumb { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; color: var(--soft); font-size: 12px; }
+div.preview.lockthumb { padding: 20px; text-align: center; }

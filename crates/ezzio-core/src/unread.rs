@@ -30,6 +30,7 @@ pub struct UnreadStore {
 impl UnreadStore {
     pub fn open(path: &Path) -> Result<Self, CoreError> {
         let conn = Connection::open(path)?;
+        conn.busy_timeout(std::time::Duration::from_secs(30))?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS unread (
                 session_id TEXT PRIMARY KEY,

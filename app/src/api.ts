@@ -96,6 +96,9 @@ export type ConnectItem = {
   error: string | null;
 };
 
+export type VaultStatus = { has_pin: boolean; unreadable: boolean; count: number; erased: number; working: boolean; open: boolean; wait: number };
+export type SecretRow = { id: string; kind: string; name: string; hint: string; found_at: string | null; places: { session_id: string; place: string; at: string | null }[] };
+
 export const api = {
   listSessions: () => invoke<SessionRow[]>("list_sessions"),
   sessionHistory: (id: string) => invoke<HistoryPrompt[]>("session_history", { id }),
@@ -172,6 +175,18 @@ export const api = {
   resumeAsAccount: (sessionId: string, org: string, cols: number, rows: number) =>
     invoke<{ tab: TabInfo; note: string | null }>("resume_as_account", { sessionId, org, cols, rows }),
   rediscover: () => invoke<void>("rediscover"),
+  vaultStatus: () => invoke<VaultStatus>("vault_status"),
+  setPin: (pin: string) => invoke<void>("set_pin", { pin }),
+  unlockVault: (pin: string) => invoke<void>("unlock_vault", { pin }),
+  lockVault: () => invoke<void>("lock_vault"),
+  changePin: (old: string, next: string) => invoke<void>("change_pin", { old, new: next }),
+  eraseProtected: () => invoke<void>("erase_protected"),
+  listSecrets: () => invoke<SecretRow[]>("list_secrets"),
+  revealSecret: (id: string) => invoke<string>("reveal_secret", { id }),
+  notASecret: (id: string) => invoke<void>("not_a_secret", { id }),
+  protectText: (text: string) => invoke<void>("protect_text", { text }),
+  protectFile: (id: number) => invoke<void>("protect_file", { id }),
+  unprotectFile: (id: number) => invoke<void>("unprotect_file", { id }),
   quitApp: () => invoke<void>("quit_app"),
   isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
@@ -212,6 +227,8 @@ export const onPtyExit = (cb: (id: number, code: number | null) => void): Promis
   listen<{ id: number; code: number | null }>("pty-exit", (e) => cb(e.payload.id, e.payload.code));
 
 export const onFilesChanged = (cb: () => void): Promise<UnlistenFn> => listen("files-changed", () => cb());
+
+export const onVaultChanged = (cb: () => void): Promise<UnlistenFn> => listen("vault-changed", () => cb());
 
 export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("tabs-changed", () => cb());
 

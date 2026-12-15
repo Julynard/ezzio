@@ -14,6 +14,11 @@ pub enum CoreError {
     InvalidSettings(String),
     #[error("settings.json changed since the plan was made")]
     Changed,
+    #[error("That PIN isn't right.")]
+    WrongPin,
+    /// A protected item was asked for while the section is closed.
+    #[error("Enter your PIN to open this.")]
+    Locked,
     /// A request that can't be done, with a message for the person.
     #[error("{0}")]
     Invalid(String),

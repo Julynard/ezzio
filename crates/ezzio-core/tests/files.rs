@@ -160,7 +160,7 @@ fn search_says_why_a_file_matched() {
     index.scan_files(t.path(), 10, now()).unwrap();
     let (key, path) = index.next_unread_photo(t.path()).unwrap().unwrap();
     assert!(path.is_file());
-    index.set_photo_text(&key, "Total  due\n12,400 pesos").unwrap();
+    index.set_photo_text(t.path(), &key, "Total  due\n12,400 pesos").unwrap();
     let why = |q: &str| index.files(q, None).unwrap().into_iter().map(|f| f.why.unwrap()).collect::<Vec<_>>();
     assert_eq!(why("MOBILE"), ["File name"]);
     assert_eq!(why("12,400 due"), ["Text in photo: “Total due 12,400 pesos”"]);

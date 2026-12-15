@@ -16,9 +16,17 @@ sha2 = "0.10"
 thiserror = "2"
 urlencoding = "2"
 base64 = "0.23"
+# The protected section (vault.rs): finding secrets and sealing them.
+regex = "1"
+argon2 = "0.5"
+crypto_box = { version = "0.9", features = ["seal"] }
+crypto_secretbox = "0.1"
+hmac = "0.12"
+zeroize = "1"
 
 [target.'cfg(windows)'.dependencies]
 trash = "5"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -13,3 +13,16 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Reading, masking and key stretching are far too slow unoptimised, and the
+# author runs debug builds every day.
+[profile.dev.package]
+ezzio-core = { opt-level = 2 }
+argon2 = { opt-level = 3 }
+blake2 = { opt-level = 3 }
+sha2 = { opt-level = 3 }
+regex-automata = { opt-level = 3 }
+aho-corasick = { opt-level = 3 }
+memchr = { opt-level = 3 }
+serde_json = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }

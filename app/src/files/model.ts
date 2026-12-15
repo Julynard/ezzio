@@ -14,13 +14,15 @@ export type FileRow = {
   at: string | null;
   group_ids: number[];
   why: string | null;
+  // Encrypted whole: shown only with the PIN.
+  locked: boolean;
 };
 export type LinkRow = { session_id: string; url: string; title: string; source: "you" | "claude" | "web"; at: string | null };
 
 // What a file needs to know about its session.
 export type SessionInfo = { title: string; project: string; orgIds: string[]; hidden: boolean; groupIds: number[] };
 
-export type Kind = "all" | FileRow["kind"] | "links";
+export type Kind = "all" | FileRow["kind"] | "links" | "protected";
 export const KINDS: { id: Kind; label: string }[] = [
   { id: "all", label: "All files" },
   { id: "photo", label: "Photos" },
@@ -28,6 +30,7 @@ export const KINDS: { id: Kind; label: string }[] = [
   { id: "paste", label: "Pastes" },
   { id: "edited", label: "Files Claude edited" },
   { id: "links", label: "Links" },
+  { id: "protected", label: "Protected" },
 ];
 export const KIND_LABEL: Record<FileRow["kind"], string> = { photo: "Photo", doc: "Document", paste: "Paste", edited: "Edited file" };
 export const FROM: Record<LinkRow["source"], string> = { you: "You", claude: "Claude", web: "Web lookup" };

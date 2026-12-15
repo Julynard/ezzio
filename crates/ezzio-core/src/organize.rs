@@ -234,6 +234,7 @@ impl Index {
             tx.execute("INSERT OR IGNORE INTO session_meta (session_id) VALUES (?1)", params![id])?;
             tx.execute("UPDATE session_meta SET deleted = 1, pinned = 0 WHERE session_id = ?1", params![id])?;
         }
+        self.forget_secrets(ids)?;
         tx.commit()?;
         Ok(())
     }

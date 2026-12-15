@@ -11,6 +11,7 @@ mod setup_cmds;
 mod skills_cmds;
 mod state;
 mod tray;
+mod vault_cmds;
 mod watch;
 
 use std::collections::HashMap;
@@ -164,9 +165,20 @@ fn session_file(app: &AppHandle, id: &str) -> Result<(PathBuf, bool), String> {
 #[tauri::command(async)]
 fn get_session(app: AppHandle, id: String) -> Result<SessionDetail, String> {
     let (path, archived) = session_file(&app, &id)?;
-    let turns = read_transcript(&path).map_err(|e| e.to_string())?;
+    let turns = masked(&app, read_transcript(&path).map_err(|e| e.to_string())?)?;
     let subagents = if archived { Vec::new() } else { subagent_runs(&path) };
     Ok(SessionDetail { turns, subagents, archived })
+}
+
+/// Turns as shown: secrets Ezzio knows are replaced by their label. The live
+/// file is Claude Code's and keeps them.
+fn masked(app: &AppHandle, turns: Vec<Turn>) -> Result<Vec<Turn>, String> {
+    let Some(guard) = with_index(app, |i| i.guard())? else { return Ok(turns) };
+    let mut v = serde_json::to_value(&turns).map_err(|e| e.to_string())?;
+    if !guard.mask_json(&mut v, "session", &mut Default::default()) {
+        return Ok(turns);
+    }
+    serde_json::from_value(v).map_err(|e| e.to_string())
 }
 
 /// The transcript of the n-th sub-agent run of a session (as listed by get_session).
@@ -174,10 +186,10 @@ fn get_session(app: AppHandle, id: String) -> Result<SessionDetail, String> {
 fn get_subagent(app: AppHandle, id: String, n: usize) -> Result<Vec<Turn>, String> {
     let (path, _) = session_file(&app, &id)?;
     let run = subagent_runs(&path).into_iter().nth(n).ok_or_else(|| "That sub-agent run is gone.".to_string())?;
-    read_subagent(&run.path).map_err(|e| e.to_string())
+    masked(&app, read_subagent(&run.path).map_err(|e| e.to_string())?)
 }
 
-fn with_index<T>(app: &AppHandle, f: impl FnOnce(&Index) -> Result<T, CoreError>) -> Result<T, String> {
+pub(crate) fn with_index<T>(app: &AppHandle, f: impl FnOnce(&Index) -> Result<T, CoreError>) -> Result<T, String> {
     let state = app.state::<AppState>();
     let index = state.index.lock().map_err(|e| e.to_string())?;
     f(&index).map_err(|e| e.to_string())
@@ -1072,6 +1084,7 @@ pub fn run() {
                 None => PathBuf::from(":memory:"),
             };
             app.manage(setup_cmds::Setup::new(root, config));
+            app.manage(vault_cmds::Session::default());
             let store = UnreadStore::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let index = Index::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let count = store.list().map(|l| l.len() as u32).unwrap_or(0);
@@ -1203,7 +1216,19 @@ pub fn run() {
             skills_cmds::skill_switch_apply,
             skills_cmds::open_skill_file,
             autostart::get_autostart,
-            autostart::set_autostart
+            autostart::set_autostart,
+            vault_cmds::vault_status,
+            vault_cmds::set_pin,
+            vault_cmds::unlock_vault,
+            vault_cmds::lock_vault,
+            vault_cmds::change_pin,
+            vault_cmds::erase_protected,
+            vault_cmds::list_secrets,
+            vault_cmds::reveal_secret,
+            vault_cmds::not_a_secret,
+            vault_cmds::protect_text,
+            vault_cmds::protect_file,
+            vault_cmds::unprotect_file
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ezzio")

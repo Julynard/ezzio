@@ -12,7 +12,7 @@ import { useLive } from "../usage/useLive";
 import { badgeColors } from "../accounts/model";
 import { SessionFiles } from "../files/SessionFiles";
 import { Menu, type MenuItem } from "../ui/Menu";
-import { act } from "../ui/notify";
+import { act, notify } from "../ui/notify";
 import { dateTime, groupSkills, statusLabel, type HubRow } from "./model";
 
 type DetailProps = { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void };
@@ -55,6 +55,12 @@ function Head({ row, prompts, groups, onChanged }: { row: HubRow; prompts: numbe
   ];
   if (row.status === "unread") items.push({ label: "Mark read", run: () => run(() => api.markRead(row.id), "Marked read") });
   if (row.status !== "gone") items.push({ label: "Copy resume command", run: copy });
+  // Text picked in the transcript: kept out of search and Ezzio's copies from now on.
+  items.push({ label: "Protect selected text", run: () => {
+    const text = window.getSelection()?.toString().trim() ?? "";
+    if (!text) notify("Select the key or password in the transcript first.", "error");
+    else act(() => api.protectText(text), "Protected: Ezzio is taking it out of its copies");
+  } });
   items.push(
     "line",
     { label: row.archived ? "Unarchive" : "Archive", run: () => run(() => api.setArchived([row.id], !row.archived), row.archived ? "Session unarchived" : "Session archived") },
