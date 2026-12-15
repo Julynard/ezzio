@@ -450,5 +450,5 @@ h2 .madetag { vertical-align: middle; margin-left: 8px; }
 /* File cards: an icon for documents, pastes and edited files */
 .thumb { position: relative; }
 .thumbs .thumb > .kindicon { position: absolute; inset: 0; width: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
-.kindext { font-family: var(--mono); font-size: 11px; opacity: .85; }
+.kindext { font-family: var(--mono); font-size: 13px; opacity: .85; }
 .k-doc .kindicon { color: #b9a7e6; } .k-paste .kindicon { color: #8fc7a0; } .k-edited .kindicon { color: #e0b35a; }

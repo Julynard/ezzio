@@ -157,7 +157,7 @@ export function Files({ query, session }: { query: string; session: string | nul
 
 // The middle of a file card: what kind of file it is, at a glance.
 function KindIcon({ kind, ext }: { kind: Kind; ext: string }) {
-  const common = { width: 40, height: 40, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  const common = { width: 64, height: 64, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   return (
     <span className="kindicon">
       {kind === "paste" ? (
