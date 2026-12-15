@@ -240,18 +240,22 @@ pub fn email_is_fine(app: AppHandle, path: String) -> Result<(), String> {
 /// The parent folder on disk, and the separator its sessions' paths use.
 fn disk_parent(config_dir: &str, parent: &str) -> Result<(PathBuf, char), String> {
     let parent = parent.trim();
-    if place_of(config_dir) == "native" {
-        let p = PathBuf::from(parent);
-        if !p.is_absolute() {
+    let (disk, sep) = if place_of(config_dir) == "native" {
+        if !PathBuf::from(parent).is_absolute() {
             return Err("Give the full path of the folder to create it in.".into());
         }
-        Ok((p, std::path::MAIN_SEPARATOR))
+        (PathBuf::from(parent), std::path::MAIN_SEPARATOR)
     } else {
         if !parent.starts_with('/') {
             return Err("Give the full path of the folder to create it in, starting with /.".into());
         }
-        Ok((PathBuf::from(unc_for(config_dir, parent).ok_or("Not a WSL folder.")?), '/'))
+        (PathBuf::from(unc_for(config_dir, parent).ok_or("Not a WSL folder.")?), '/')
+    };
+    // Said here, with the path as typed, rather than as Windows reaches it.
+    if !disk.is_dir() {
+        return Err(format!("That folder doesn't exist: {parent}"));
     }
+    Ok((disk, sep))
 }
 
 fn joined(parent: &str, sep: char, name: &str) -> String {
