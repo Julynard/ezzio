@@ -2,11 +2,12 @@ import { useState } from "react";
 import { api } from "../api";
 import { ACCOUNT_COLORS, badgeColors, type Account } from "./model";
 import { useAccounts } from "./context";
+import { useTerm } from "../term/context";
+import { act } from "../ui/toasts";
 
 function Row({ a, onSaved }: { a: Account; onSaved: () => void }) {
   const [name, setName] = useState(a.name);
-  const [error, setError] = useState("");
-  const save = (n: string, color: string) => api.setAccount(a.org, n, color).then(onSaved, (e) => setError(String(e)));
+  const save = (n: string, color: string) => act(() => api.setAccount(a.org, n, color), `Account ${n.trim()} saved`).then((ok) => { if (ok) onSaved(); });
   const c = badgeColors(a.color);
   return (
     <div className="card">
@@ -23,18 +24,19 @@ function Row({ a, onSaved }: { a: Account; onSaved: () => void }) {
       </div>
       <span className="meta mono">{a.login_dir ?? "Not signed in on this PC (seen in older sessions)"}</span>
       {a.extra_dirs.map((d) => <span key={d} className="meta mono">also signed in: {d}</span>)}
-      {error && <span className="error">{error}</span>}
     </div>
   );
 }
 
 export function AccountsSettings() {
   const { accounts, refresh } = useAccounts();
+  const term = useTerm();
   return (
     <section className="screen-section">
       <h2>Accounts</h2>
       <span className="meta">Names and colours are yours to set; badges use the name's first letter.</span>
       {accounts.map((a) => <Row key={a.org} a={a} onSaved={refresh} />)}
+      <div><button className="btn" onClick={term.addAccount}>+ Add account</button></div>
     </section>
   );
 }

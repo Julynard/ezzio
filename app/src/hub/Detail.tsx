@@ -10,7 +10,8 @@ import { useTerm } from "../term/context";
 import { canOpenInTerminal } from "../term/keys";
 import { useLive } from "../usage/useLive";
 import { badgeColors } from "../accounts/model";
-import { Menu, type MenuItem } from "./Menu";
+import { Menu, type MenuItem } from "../ui/Menu";
+import { act } from "../ui/toasts";
 import { dateTime, groupSkills, statusLabel, type HubRow } from "./model";
 
 type DetailProps = { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void };
@@ -44,27 +45,18 @@ export function Detail({ row, prompts, background, groups, onChanged }: DetailPr
 function Head({ row, prompts, groups, onChanged }: { row: HubRow; prompts: number | null; groups: Group[]; onChanged: () => void }) {
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [note, setNote] = useState("");
-  const run = (f: () => Promise<unknown>) => { f().then(onChanged, (e) => setNote(String(e))); };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(await api.resumeCommand(row.id));
-      setNote("Command copied");
-    } catch (e) {
-      setNote(String(e));
-    }
-    setTimeout(() => setNote(""), 2500);
-  };
+  const run = async (f: () => Promise<unknown>, done: string) => { if (await act(f, done)) onChanged(); };
+  const copy = () => act(async () => navigator.clipboard.writeText(await api.resumeCommand(row.id)), "Resume command copied");
   const items: MenuItem[] = [
     { label: "Rename", run: () => setRenaming(true) },
-    { label: row.pinned ? "Unpin" : "Pin", run: () => run(() => api.setPinned(row.id, !row.pinned)) },
+    { label: row.pinned ? "Unpin" : "Pin", run: () => run(() => api.setPinned([row.id], !row.pinned), row.pinned ? "Session unpinned" : "Session pinned") },
   ];
-  if (row.status === "unread") items.push({ label: "Mark read", run: () => run(() => api.markRead(row.id)) });
+  if (row.status === "unread") items.push({ label: "Mark read", run: () => run(() => api.markRead(row.id), "Marked read") });
   if (row.status !== "gone") items.push({ label: "Copy resume command", run: copy });
   items.push(
     "line",
-    { label: row.archived ? "Unarchive" : "Archive", run: () => run(() => api.setArchived([row.id], !row.archived)) },
-    { label: row.hidden ? "Unhide" : "Hide", run: () => run(() => api.setHidden([row.id], !row.hidden)) },
+    { label: row.archived ? "Unarchive" : "Archive", run: () => run(() => api.setArchived([row.id], !row.archived), row.archived ? "Session unarchived" : "Session archived") },
+    { label: row.hidden ? "Unhide" : "Hide", run: () => run(() => api.setHidden([row.id], !row.hidden), row.hidden ? "Session is visible again" : "Session hidden") },
   );
   if (row.status !== "running") items.push("line", { label: "Delete…", danger: true, run: () => setConfirm(true) });
 
@@ -78,10 +70,7 @@ function Head({ row, prompts, groups, onChanged }: { row: HubRow; prompts: numbe
           {row.archived && <span className="tag">Archived</span>}
           {row.hidden && <span className="tag">Hidden</span>}
         </div>
-        <span className="chips nowrap">
-          {note && <span className="meta" role="status">{note}</span>}
-          <Menu label="More actions" items={items} />
-        </span>
+        <Menu label="More actions" items={items} />
       </div>
       <Title row={row} editing={renaming} setEditing={setRenaming} onChanged={onChanged} />
       <Facts row={row} prompts={prompts} />
@@ -92,7 +81,7 @@ function Head({ row, prompts, groups, onChanged }: { row: HubRow; prompts: numbe
           return (
             <span key={gid} className="tag">
               <i className="swatch" style={{ background: g.color }} />{g.name}
-              <button className="x" aria-label={`Remove from ${g.name}`} onClick={() => run(() => api.removeFromGroup(gid, [row.id]))}>×</button>
+              <button className="x" aria-label={`Remove from ${g.name}`} onClick={() => run(() => api.removeFromGroup(gid, [row.id]), `Removed from ${g.name}`)}>×</button>
             </span>
           );
         })}
@@ -166,7 +155,7 @@ function Title({ row, editing, setEditing, onChanged }: TitleProps) {
   const [name, setName] = useState(row.title);
   useEffect(() => setName(row.title), [row.id, row.title, editing]);
   const save = async (value: string | null) => {
-    await api.renameSession(row.id, value);
+    if (!(await act(() => api.renameSession(row.id, value), "Session renamed"))) return;
     setEditing(false);
     onChanged();
   };

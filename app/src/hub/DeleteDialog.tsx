@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type DeletePreview } from "../api";
+import { act, count, notify } from "../ui/toasts";
 import { deleteOutcome, deleteWhere } from "./model";
 
 type Props = { ids: string[]; title: string | null; onClose: () => void; onDone: () => void };
@@ -26,8 +27,9 @@ export function DeleteDialog({ ids, title, onClose, onDone }: Props) {
     try {
       const out = deleteOutcome(await api.deleteSessions(ids));
       if (out.close) {
-        onDone();
         onClose();
+        onDone();
+        notify(`Deleted ${count(ids.length, "session")}`);
         return;
       }
       setChanged(true);
@@ -39,25 +41,27 @@ export function DeleteDialog({ ids, title, onClose, onDone }: Props) {
   };
 
   const hide = async () => {
-    await api.setHidden(ids, true);
-    onDone();
+    if (!(await act(() => api.setHidden(ids, true), `Hid ${count(ids.length, "session")}`))) return;
     onClose();
+    onDone();
   };
 
   return (
-    <div role="alertdialog" aria-label="Delete sessions" className="card confirm">
-      <strong>{ids.length === 1 && title ? `Delete “${title}”?` : `Delete ${ids.length} sessions?`}</strong>
+    <div className="modal-back" onClick={close} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
+    <div role="alertdialog" aria-modal="true" aria-label="Delete sessions" className="card modal confirm" onClick={(e) => e.stopPropagation()}>
+      <strong>{ids.length === 1 && title ? `Delete “${title}”?` : `Delete ${count(ids.length, "session")}?`}</strong>
       <span className="meta">{preview ? `${deleteWhere(preview)} It also leaves Ezzio.` : "Checking…"}</span>
       {preview && preview.running.length > 0 && (
         <span className="error">Running, so it won't be deleted: {preview.running.join(", ")}</span>
       )}
       {message && <span className="error">{message}</span>}
       <div className="actions">
-        <button className="btn" onClick={close}>{changed ? "Close" : "Cancel"}</button>
+        <button className="btn" autoFocus onClick={close}>{changed ? "Close" : "Cancel"}</button>
         <button className="btn" onClick={hide}>Hide from Ezzio only</button>
         <button className="btn danger-btn" disabled={busy || !preview || changed} onClick={del}>{busy ? "Deleting…" : "Delete"}</button>
       </div>
       <span className="meta">Running sessions can't be deleted.</span>
+    </div>
     </div>
   );
 }

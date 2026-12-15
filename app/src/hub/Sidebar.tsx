@@ -1,16 +1,12 @@
 import { useState } from "react";
 import { api, type Group } from "../api";
-import { FILTERS, GROUP_COLORS, type Filter } from "./model";
-import { AccountSwitch } from "../accounts/AccountSwitch";
+import { notify } from "../ui/toasts";
+import { GROUP_COLORS } from "./model";
 import { useAccounts } from "../accounts/context";
-import { useTerm } from "../term/context";
 import { barTone } from "../usage/format";
 import { useLive } from "../usage/useLive";
 
 type Props = {
-  filter: Filter;
-  counts: Record<Filter, number>;
-  onFilter: (f: Filter) => void;
   groups: Group[];
   groupId: number | null;
   onGroup: (id: number | null) => void;
@@ -23,8 +19,6 @@ type Props = {
 };
 
 export function Sidebar(p: Props) {
-  // Hidden appears only when something is hidden, so it never shows as an empty filter.
-  const shown = FILTERS.filter((f) => f.id !== "hidden" || p.counts.hidden > 0);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -41,38 +35,23 @@ export function Sidebar(p: Props) {
       setName("");
       setAdding(false);
       setError("");
+      notify(`Group ${name.trim()} created`);
       p.onGroupsChanged();
     } catch (e) {
       setError(String(e));
     }
   };
 
-  const term = useTerm();
-  const { accounts, byOrg } = useAccounts();
-  const current = accounts.find((a) => a.is_default);
+  const { byOrg } = useAccounts();
   const usage = useLive(() => api.accountUsage(), []) ?? [];
   return (
     <aside className="sidebar">
-      <section className="side-section" aria-label="Accounts">
-        <div className="cap">New sessions use</div>
-        <AccountSwitch onAdd={term.addAccount} />
-        {current && <div className="meta hint-text">New sessions start in {current.name}. Running sessions keep their account.</div>}
-      </section>
       {usage.length > 0 && (
         <section className="side-section plan" aria-label="Plan usage">
           <div className="cap">Plan usage · 5h / weekly</div>
           {usage.map((u) => <PlanLine key={u.org} name={byOrg(u.org)?.name ?? u.org.slice(0, 4)} color={byOrg(u.org)?.color} five={u.five_hour?.pct ?? null} week={u.seven_day?.pct ?? null} />)}
         </section>
       )}
-      <nav className="filters" aria-label="Filters">
-        {shown.map((f) => (
-          <button key={f.id} className={p.filter === f.id && p.groupId === null && (p.project === null || f.id !== "all") ? "filter on" : "filter"} onClick={() => p.onFilter(f.id)}>
-            <span>{f.label}</span>
-            <span className={f.id === "unread" && p.counts.unread ? "count hot" : "count"}>{p.counts[f.id]}</span>
-          </button>
-        ))}
-      </nav>
-
       <section className="side-section" aria-label="Groups">
         <div className="row-line">
           <span className="cap">Groups</span>

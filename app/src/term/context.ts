@@ -5,8 +5,9 @@ import type { TabTarget } from "./tabs";
 type TermCtx = {
   open: (t: TabTarget) => void;
   openSessions: string[];
+  newSession: () => void;
   addAccount: () => void;
   resumeAs: (sessionId: string, org: string) => void;
 };
-export const TermContext = createContext<TermCtx>({ open: () => {}, openSessions: [], addAccount: () => {}, resumeAs: () => {} });
+export const TermContext = createContext<TermCtx>({ open: () => {}, openSessions: [], newSession: () => {}, addAccount: () => {}, resumeAs: () => {} });
 export const useTerm = () => useContext(TermContext);

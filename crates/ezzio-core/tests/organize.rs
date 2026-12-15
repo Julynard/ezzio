@@ -87,7 +87,7 @@ fn rename_group_refuses_a_taken_name() {
 fn archived_pinned_and_hidden_flags_round_trip() {
     let (_tmp, index) = open();
     index.set_archived(&ids(&["s1", "s2"]), true).unwrap();
-    index.set_pinned("s1", true).unwrap();
+    index.set_pinned(&["s1".to_string()], true).unwrap();
     index.set_hidden(&ids(&["s3"]), true).unwrap();
     let m = index.meta().unwrap();
     assert!(m["s1"].archived && m["s1"].pinned && !m["s1"].hidden);

@@ -191,8 +191,8 @@ fn set_archived(app: AppHandle, ids: Vec<String>, on: bool) -> Result<(), String
 }
 
 #[tauri::command(async)]
-fn set_pinned(app: AppHandle, id: String, on: bool) -> Result<(), String> {
-    with_index(&app, |i| i.set_pinned(&id, on))
+fn set_pinned(app: AppHandle, ids: Vec<String>, on: bool) -> Result<(), String> {
+    with_index(&app, |i| i.set_pinned(&ids, on))
 }
 
 #[tauri::command(async)]

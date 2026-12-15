@@ -3,7 +3,6 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { api, onDirsReady, type ConfigDirInfo, type SetupState } from "../api";
 import { useAccounts } from "../accounts/context";
 import { AccountsSettings } from "../accounts/AccountsSettings";
-import { useTerm } from "../term/context";
 import { ConnectIntro, ConnectList, onWindows } from "./Connect";
 
 const STEPS = ["Storage", "Sources", "Accounts", "Connect"];
@@ -194,7 +193,6 @@ function Sources({ state, onChanged }: { state: SetupState; onChanged: () => voi
 
 function Accounts() {
   const { accounts } = useAccounts();
-  const term = useTerm();
   const signedIn = accounts.filter((a) => a.login_dir);
   return (
     <section className="screen-section">
@@ -208,11 +206,6 @@ function Accounts() {
         </p>
       )}
       {signedIn.length > 0 && <AccountsSettings />}
-      {signedIn.length > 0 && (
-        <div className="actions">
-          <button className="btn" onClick={term.addAccount}>+ Add account</button>
-        </div>
-      )}
       {signedIn.length > 0 && <span className="meta">Adding one gives it its own Claude Code folder and opens its sign-in in an Ezzio tab.</span>}
     </section>
   );

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type ConfigDirInfo } from "../api";
 import type { TabTarget } from "./tabs";
 import { useAccounts } from "../accounts/context";
+import { Dropdown } from "../ui/Dropdown";
 import { newSessionDir } from "../accounts/model";
 
 export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => void; onCancel: () => void }) {
@@ -51,15 +52,16 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
         <div className="cap">Other folder</div>
         <input className="field" placeholder="/home/you/project (blank: home folder)" value={cwd} onChange={(e) => setCwd(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && dir) start(dir, cwd); if (e.key === "Escape") onCancel(); }} />
-        <label className="row-line">
+        <div className="row-line">
           <span className="meta">Account</span>
-          <select className="field" value={dir} onChange={(e) => { setDir(e.target.value); setPicked(true); setByRule(false); }}>
-            {accounts.filter((a) => a.login_dir).map((a) => <option key={a.org} value={a.login_dir!}>{a.name}{a.is_default ? " (default)" : ""}</option>)}
-            {dirs.filter((d) => !accounts.some((a) => a.login_dir === d.path)).map((d) => (
-              <option key={d.path} value={d.path}>{d.label}{accounts.some((a) => a.extra_dirs.includes(d.path)) ? " (same account, other folder)" : " (not signed in)"}</option>
-            ))}
-          </select>
-        </label>
+          <Dropdown field label="Account" value={dir} onChange={(v) => { setDir(v); setPicked(true); setByRule(false); }}
+            options={[
+              ...accounts.filter((a) => a.login_dir).map((a) => ({ value: a.login_dir!, label: a.name, color: a.color, hint: a.is_default ? "Default" : undefined })),
+              ...dirs.filter((d) => !accounts.some((a) => a.login_dir === d.path)).map((d) => ({
+                value: d.path, label: d.label, hint: accounts.some((a) => a.extra_dirs.includes(d.path)) ? "Same account, other folder" : "Not signed in",
+              })),
+            ]} />
+        </div>
         {byRule && <span className="meta">Picked by a folder rule.</span>}
         <div className="actions">
           <button className="btn" onClick={onCancel}>Cancel</button>

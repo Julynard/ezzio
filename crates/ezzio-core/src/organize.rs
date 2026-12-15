@@ -105,8 +105,8 @@ impl Index {
         self.set_flag("archived", ids, on)
     }
 
-    pub fn set_pinned(&self, id: &str, on: bool) -> Result<(), CoreError> {
-        self.set_flag("pinned", &[id.to_string()], on)
+    pub fn set_pinned(&self, ids: &[String], on: bool) -> Result<(), CoreError> {
+        self.set_flag("pinned", ids, on)
     }
 
     pub fn set_hidden(&self, ids: &[String], on: bool) -> Result<(), CoreError> {

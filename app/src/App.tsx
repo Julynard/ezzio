@@ -10,6 +10,7 @@ import { Connect } from "./screens/Connect";
 import { Setup } from "./screens/Setup";
 import { Header } from "./shell/Header";
 import "./styles.css";
+import { Toasts } from "./ui/Toasts";
 import { TermContext } from "./term/context";
 import { dispose, entry, startListening } from "./term/host";
 import { NewSession } from "./term/NewSession";
@@ -133,7 +134,7 @@ export default function App() {
 
   return (
     <AccountsProvider>
-    <TermContext.Provider value={{ open, openSessions: tabs.filter((t) => t.alive && t.sessionId).map((t) => t.sessionId!), addAccount: () => setAddAccount(true), resumeAs: async (sid, org) => {
+    <TermContext.Provider value={{ open, openSessions: tabs.filter((t) => t.alive && t.sessionId).map((t) => t.sessionId!), newSession: () => setNewOpen(true), addAccount: () => setAddAccount(true), resumeAs: async (sid, org) => {
       try {
         const { tab: info, note } = await api.resumeAsAccount(sid, org, 120, 32);
         if (note) setError(note);
@@ -144,7 +145,7 @@ export default function App() {
     } }}>
       <div className="app">
         <Header view={view} onView={setView} query={query} onQuery={setQuery} searchRef={searchRef}
-          tabs={tabs} onCloseTab={close} onNewSession={() => setNewOpen(true)} />
+          tabs={tabs} onCloseTab={close} />
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
         {view === "sessions" && setupDone === true && <Hub query={query} focus={focusId} />}
         {view === "sessions" && setupDone === false && <Setup step={setupStep} onStep={setSetupStep} onDone={() => setSetupDone(true)} />}
@@ -156,6 +157,7 @@ export default function App() {
         ))}
         {dropOver && <div className="drop-hint">Drop to type the file's path into the prompt</div>}
         {newOpen && <NewSession onStart={open} onCancel={() => setNewOpen(false)} />}
+        <Toasts />
         {quitAsk && <QuitDialog running={tabs.filter((t) => t.alive).length} onCancel={() => setQuitAsk(false)} />}
         {addAccount && (
           <AddAccountDialog onCancel={() => setAddAccount(false)}

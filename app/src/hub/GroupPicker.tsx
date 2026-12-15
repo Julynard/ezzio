@@ -1,56 +1,50 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { api, type Group } from "../api";
+import { act, count, notify } from "../ui/toasts";
 import { GROUP_COLORS } from "./model";
 
-// "+ Add to group": pick an existing group or make a new one.
-export function GroupPicker({ groups, ids, onDone, small }: { groups: Group[]; ids: string[]; onDone: () => void; small?: boolean }) {
-  const [open, setOpen] = useState(false);
+type Props = { groups: Group[]; ids: string[]; onDone: () => void; small?: boolean };
+
+// "+ Add to group": a panel with the existing groups and a new one to make.
+export function GroupPicker({ groups, ids, onDone, small }: Props) {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [color, setColor] = useState(GROUP_COLORS[groups.length % GROUP_COLORS.length]);
-  const [error, setError] = useState("");
 
-  const add = async (group: number) => {
-    try {
-      await api.addToGroup(group, ids);
-      setOpen(false);
-      onDone();
-    } catch (e) {
-      setError(String(e));
-    }
+  const add = async (group: number, groupName: string) => {
+    panel.current?.hidePopover();
+    if (await act(() => api.addToGroup(group, ids), `Added ${count(ids.length, "session")} to ${groupName}`)) onDone();
   };
   const create = async () => {
+    const made = name.trim();
     try {
-      const id = await api.createGroup(name, color);
+      const group = await api.createGroup(made, color);
       setName("");
-      await add(id);
+      await add(group, made);
     } catch (e) {
-      setError(String(e));
+      notify(String(e), "error");
     }
   };
 
-  if (!open) return <button className={small ? "chip-add" : "btn"} onClick={() => { setOpen(true); setError(""); }}>+ Add to group</button>;
   return (
-    <div className="card picker">
-      {groups.map((g) => (
-        <button key={g.id} className="side-item" onClick={() => add(g.id)}>
-          <span><i className="swatch" style={{ background: g.color }} />{g.name}</span>
-          <span className="count">{g.count}</span>
-        </button>
-      ))}
-      <div className="row-line">
-        <input className="field" placeholder="New group name" value={name} onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) create(); if (e.key === "Escape") setOpen(false); }} />
-      </div>
-      <div className="swatches">
-        {GROUP_COLORS.map((c) => (
-          <button key={c} aria-label={`Colour ${c}`} className={c === color ? "swatch-btn on" : "swatch-btn"} style={{ background: c }} onClick={() => setColor(c)} />
+    <>
+      <button type="button" className={small ? "chip-add" : "btn"} popoverTarget={id}>+ Add to group</button>
+      <div ref={panel} id={id} popover="auto" className="menu picker">
+        {groups.map((g) => (
+          <button key={g.id} type="button" onClick={() => add(g.id, g.name)}><i className="swatch" style={{ background: g.color }} />{g.name}</button>
         ))}
+        {groups.length > 0 && <hr />}
+        <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) create(); }}>
+          <input className="field" aria-label="New group name" placeholder="New group" value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="swatches">
+            {GROUP_COLORS.map((c) => (
+              <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={c === color} className={c === color ? "swatch-btn on" : "swatch-btn"} style={{ background: c }} onClick={() => setColor(c)} />
+            ))}
+          </div>
+          <button className="btn primary" disabled={!name.trim()}>Create and add</button>
+        </form>
       </div>
-      {error && <span className="error">{error}</span>}
-      <div className="actions">
-        <button className="btn" onClick={() => setOpen(false)}>Cancel</button>
-        <button className="btn primary" disabled={!name.trim()} onClick={create}>Create and add</button>
-      </div>
-    </div>
+    </>
   );
 }

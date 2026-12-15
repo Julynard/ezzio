@@ -1,9 +1,10 @@
 import { api } from "../api";
 import { badgeColors } from "./model";
 import { useAccounts } from "./context";
+import { act } from "../ui/toasts";
 
 // "New sessions use": the default account for tabs Ezzio opens.
-export function AccountSwitch({ onAdd }: { onAdd?: () => void }) {
+export function AccountSwitch() {
   const { accounts, refresh } = useAccounts();
   const withLogin = accounts.filter((a) => a.login_dir);
   return (
@@ -13,12 +14,11 @@ export function AccountSwitch({ onAdd }: { onAdd?: () => void }) {
         return (
           <button key={a.org} className={a.is_default ? "acct on" : "acct"} aria-pressed={a.is_default}
             style={a.is_default ? { borderColor: c.border, background: c.bg, color: c.fg } : undefined}
-            onClick={() => api.setDefaultAccount(a.org).then(refresh)}>
+            onClick={() => { if (!a.is_default) act(() => api.setDefaultAccount(a.org), `New sessions use ${a.name}`).then(refresh); }}>
             <span aria-hidden="true">{a.letter}</span>{a.name}
           </button>
         );
       })}
-      {onAdd && <button className="acct add" onClick={onAdd}>+ Add account</button>}
     </div>
   );
 }

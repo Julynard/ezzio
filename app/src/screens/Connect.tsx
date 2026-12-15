@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, onDirsReady, type ConnectItem } from "../api";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 import { FolderRules } from "../accounts/FolderRules";
+import { notify } from "../ui/toasts";
 import { StorageSettings } from "./Storage";
 
 type Pending = { path: string; kind: "connect" | "disconnect"; before: string; after: string };
@@ -120,7 +121,7 @@ export function StartWithWindows() {
   if (!onWindows || on === null) return null;
   const change = (next: boolean) => {
     setError(null);
-    api.setAutostart(next).then(() => setOn(next), (e) => setError(String(e)));
+    api.setAutostart(next).then(() => { setOn(next); notify(next ? "Ezzio will start with Windows" : "Ezzio won't start with Windows"); }, (e) => setError(String(e)));
   };
   return (
     <section className="screen-section">

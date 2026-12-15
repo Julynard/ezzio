@@ -21,7 +21,6 @@ type Props = {
   onView: (v: View) => void;
   tabs: Tab[];
   onCloseTab: (id: number) => void;
-  onNewSession: () => void;
   query: string;
   onQuery: (q: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -79,7 +78,7 @@ function SkipSwitch() {
   );
 }
 
-export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseTab, onNewSession }: Props) {
+export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseTab }: Props) {
   return (
     <header className="header">
       <span className="brand"><Bell /> Ezzio</span>
@@ -94,7 +93,6 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseT
             <button className="x" aria-label={`Close ${t.title}`} onClick={() => onCloseTab(t.id)}>×</button>
           </span>
         ))}
-        <button className="tab" onClick={onNewSession} title="Start Claude Code in a folder">+ New session</button>
       </nav>
       <label className="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A919E" strokeWidth="2" aria-hidden="true">

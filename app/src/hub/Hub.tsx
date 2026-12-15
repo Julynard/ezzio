@@ -7,6 +7,7 @@ import { SelectionBar } from "./SelectionBar";
 import { SessionList } from "./SessionList";
 import { Sidebar } from "./Sidebar";
 import { useRowDrag } from "./drag";
+import { act, count } from "../ui/toasts";
 import { useCallback } from "react";
 
 function toHubRow(s: SessionRow): HubRow {
@@ -33,8 +34,7 @@ function GroupActions({ group, onChanged, onDeleted }: { group: Group; onChanged
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(group.name);
   const [confirm, setConfirm] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => { setRenaming(false); setConfirm(false); setName(group.name); setError(""); }, [group.id, group.name]);
+  useEffect(() => { setRenaming(false); setConfirm(false); setName(group.name); }, [group.id, group.name]);
   if (renaming) {
     return (
       <span className="row-line">
@@ -42,10 +42,9 @@ function GroupActions({ group, onChanged, onDeleted }: { group: Group; onChanged
           onKeyDown={async (e) => {
             if (e.key === "Escape") setRenaming(false);
             if (e.key === "Enter") {
-              try { await api.renameGroup(group.id, name); setRenaming(false); onChanged(); } catch (err) { setError(String(err)); }
+              if (await act(() => api.renameGroup(group.id, name), `Group renamed to ${name.trim()}`)) { setRenaming(false); onChanged(); }
             }
           }} />
-        {error && <span className="error">{error}</span>}
       </span>
     );
   }
@@ -54,8 +53,7 @@ function GroupActions({ group, onChanged, onDeleted }: { group: Group; onChanged
       <button className="linkish" onClick={() => setRenaming(true)}>Rename group</button>
       <button className="linkish danger" onClick={async () => {
         if (!confirm) { setConfirm(true); return; }
-        await api.deleteGroup(group.id);
-        onDeleted();
+        if (await act(() => api.deleteGroup(group.id), `Group ${group.name} deleted`)) onDeleted();
       }}>{confirm ? "Click again to delete (sessions stay)" : "Delete group"}</button>
     </span>
   );
@@ -70,7 +68,9 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
   const [project, setProject] = useState<string | null>(null);
   const [narrow, setNarrow] = useState<ListFilters>({ org: null, when: "any" });
   const [sort, setSort] = useState<SortBy>(() => (localStorage.getItem("ezzio.sort") === "created" ? "created" : "updated"));
-  const [sel, setSel] = useState<Selection>({ ids: [], anchor: null });
+  // The session shown in the detail pane; ticked sessions are separate.
+  const [current, setCurrent] = useState<string | null>(null);
+  const [ticked, setTicked] = useState<Selection>({ ids: [], anchor: null });
 
   const refresh = async () => {
     try {
@@ -97,7 +97,8 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
     setProject(null);
     setGroupId(null);
     setNarrow({ org: null, when: "any" });
-    setSel({ ids: [focus.id], anchor: focus.id });
+    setCurrent(focus.id);
+    setTicked({ ids: [], anchor: null });
   }, [focus?.at]);
 
   const rows = useMemo(() => sessions.map(toHubRow), [sessions]);
@@ -124,25 +125,44 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
   }, [rows, filter, groupId, project, narrow, sort, q, hits]);
   const snippets = useMemo(() => new Map((hits ?? []).map((h) => [h.session_id, h.snippet])), [hits]);
 
-  const selectedIds = sel.ids.filter((id) => visible.some((r) => r.id === id));
-  const primary = visible.find((r) => r.id === (selectedIds.length === 1 ? selectedIds[0] : sel.anchor)) ?? (selectedIds.length === 0 ? visible[0] : undefined) ?? null;
+  // Only what the list shows is ticked: filtered-out sessions are never changed.
+  const checkedRows = useMemo(() => { const t = new Set(ticked.ids); return visible.filter((r) => t.has(r.id)); }, [visible, ticked]);
+  const checked = useMemo(() => new Set(checkedRows.map((r) => r.id)), [checkedRows]);
+  const primary = visible.find((r) => r.id === current) ?? visible[0] ?? null;
   const group = groups.find((g) => g.id === groupId) ?? null;
   const title = q
     ? `Results for “${q}”`
     : group?.name ?? (filter === "all" ? project ?? "Recent sessions" : FILTERS.find((f) => f.id === filter)?.label ?? "");
+  const counts = useMemo(() => filterCounts(rows), [rows]);
   const projects = useMemo(() => recentProjects(filterRows(rows, "all", null, null)), [rows]);
 
   const onDrop = useCallback((group: number, ids: string[]) => {
-    api.addToGroup(group, ids).then(refresh);
+    act(() => api.addToGroup(group, ids), `Added ${count(ids.length, "session")} to the group`).then(refresh);
   }, []);
   const rowDrag = useRowDrag(onDrop);
 
+  const order = () => visible.map((r) => r.id);
+  // Shift adds everything from the last ticked session to this one.
+  const extend = (id: string, from: string | null) => {
+    const range = nextSelection({ ids: [], anchor: from }, id, "range", order());
+    setTicked({ ids: [...new Set([...checked, ...range.ids])], anchor: id });
+  };
+  const onCheck = (ids: string[], on: boolean, range = false) => {
+    if (on && range && ids.length === 1) return extend(ids[0], ticked.anchor);
+    const rest = [...checked].filter((id) => !ids.includes(id));
+    setTicked({ ids: on ? [...rest, ...ids] : rest, anchor: ids[ids.length - 1] ?? null });
+  };
+
+  // A click shows the session; Ctrl and Shift tick, like the checkboxes.
   const onClick = (id: string, mode: "single" | "toggle" | "range") => {
     if (rowDrag.justDragged()) return;
-    setSel((cur) => nextSelection(cur, id, mode, visible.map((r) => r.id)));
+    if (mode === "toggle") return onCheck([id], !checked.has(id));
+    if (mode === "range") return extend(id, ticked.anchor ?? primary?.id ?? null);
+    setCurrent(id);
     const row = rows.find((r) => r.id === id);
-    if (mode === "single" && row?.status === "unread") api.markRead(id).then(refresh);
+    if (row?.status === "unread") api.markRead(id).then(refresh);
   };
+  const clearTicks = () => setTicked({ ids: [], anchor: null });
 
   return (
     <div className={rowDrag.drag ? "panes dragging" : "panes"}>
@@ -152,9 +172,6 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
         </div>
       )}
       <Sidebar
-        filter={filter}
-        counts={filterCounts(rows)}
-        onFilter={(f) => { setFilter(f); setGroupId(null); }}
         groups={groups}
         groupId={groupId}
         onGroup={(id) => { setGroupId(id); setProject(null); setFilter("all"); }}
@@ -170,22 +187,20 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
         rows={visible}
         by={sort}
         tools={
-          <ListTools filters={narrow} onFilters={setNarrow} project={project} projects={projects.map((p) => p.project)} onProject={setProject}
+          <ListTools status={filter} counts={counts} onStatus={setFilter} filters={narrow} onFilters={setNarrow} project={project} projects={projects} onProject={setProject}
             sort={sort} onSort={(v) => { setSort(v); localStorage.setItem("ezzio.sort", v); }} searching={!!q} />
         }
         snippets={q ? snippets : undefined}
-        selected={selectedIds.length ? selectedIds : primary ? [primary.id] : []}
+        current={primary?.id ?? null}
+        checked={checked}
+        onCheck={onCheck}
         onClick={onClick}
         onDragStart={rowDrag.start}
         loading={loading || (!!q && hits === null)}
-        bar={selectedIds.length > 1 ? (
-          <SelectionBar ids={selectedIds} groups={groups} onDone={() => { setSel({ ids: [], anchor: null }); refresh(); }} onClear={() => setSel({ ids: [], anchor: null })} />
-        ) : undefined}
+        bar={checkedRows.length > 0 && <SelectionBar rows={checkedRows} groups={groups} group={group} onDone={() => { clearTicks(); refresh(); }} onClear={clearTicks} />}
       />
-      {selectedIds.length > 1
-        ? <section className="detail"><p className="meta">{selectedIds.length} sessions selected. Use the bar above the list to group, archive or hide them.</p></section>
-        : <Detail row={primary} prompts={primary ? sessions.find((s) => s.id === primary.id)?.prompts ?? null : null}
-            background={primary ? sessions.find((s) => s.id === primary.id)?.background ?? [] : []} groups={groups} onChanged={refresh} />}
+      <Detail row={primary} prompts={primary ? sessions.find((s) => s.id === primary.id)?.prompts ?? null : null}
+        background={primary ? sessions.find((s) => s.id === primary.id)?.background ?? [] : []} groups={groups} onChanged={refresh} />
     </div>
   );
 }
