@@ -238,6 +238,7 @@ impl Index {
         conn.execute_batch(crate::organize::SCHEMA)?;
         conn.execute_batch(crate::usage::SCHEMA)?;
         conn.execute_batch(crate::accounts::SCHEMA)?;
+        conn.execute_batch(crate::files::SCHEMA)?;
         let index = Index { conn };
         index.migrate_meta()?;
         index.migrate()?;

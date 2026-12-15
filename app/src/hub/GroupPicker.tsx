@@ -3,10 +3,18 @@ import { api, type Group } from "../api";
 import { act, count, notify } from "../ui/notify";
 import { GROUP_COLORS } from "./model";
 
-type Props = { groups: Group[]; ids: string[]; onDone: () => void; small?: boolean };
+type Props = {
+  groups: Group[];
+  // How many things are being added, what they are, and how to add them.
+  n: number;
+  noun: string;
+  add: (group: number) => Promise<void>;
+  onDone: () => void;
+  small?: boolean;
+};
 
 // "+ Add to group": a panel with the existing groups and a new one to make.
-export function GroupPicker({ groups, ids, onDone, small }: Props) {
+export function GroupPicker({ groups, n, noun, add: addTo, onDone, small }: Props) {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
@@ -14,7 +22,7 @@ export function GroupPicker({ groups, ids, onDone, small }: Props) {
 
   const add = async (group: number, groupName: string) => {
     panel.current?.hidePopover();
-    if (await act(() => api.addToGroup(group, ids), `Added ${count(ids.length, "session")} to ${groupName}`)) onDone();
+    if (await act(() => addTo(group), `Added ${count(n, noun)} to ${groupName}`)) onDone();
   };
   const create = async () => {
     const made = name.trim();

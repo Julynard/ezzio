@@ -37,7 +37,7 @@ export function SelectionBar({ rows, groups, group, onDone, onClear }: Props) {
       <strong>{ids.length} selected</strong>
       <button className="linkish" onClick={onClear}>Clear</button>
       <span className="selbar-actions">
-        <GroupPicker groups={groups} ids={ids} onDone={onDone} />
+        <GroupPicker groups={groups} n={ids.length} noun="session" add={(g) => api.addToGroup(g, ids)} onDone={onDone} />
         <button className="btn" onClick={() => run(() => api.setArchived(ids, !archived), `${archived ? "Unarchived" : "Archived"} ${n}`)}>{archived ? "Unarchive" : "Archive"}</button>
         <button className="btn danger-line" onClick={() => setConfirm(true)}>Delete…</button>
         <Menu label="More actions for the ticked sessions" items={items} />

@@ -69,7 +69,7 @@ pub fn open_skill_file(path: String, in_folder: bool) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn open(file: &Path, in_folder: bool) -> Result<(), String> {
+pub(crate) fn open(file: &Path, in_folder: bool) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let mut cmd = std::process::Command::new("explorer.exe");
     // explorer reads its own command line: the quotes go around the path only.
@@ -79,7 +79,7 @@ fn open(file: &Path, in_folder: bool) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn open(file: &Path, in_folder: bool) -> Result<(), String> {
+pub(crate) fn open(file: &Path, in_folder: bool) -> Result<(), String> {
     let target = if in_folder { file.parent().unwrap_or(file) } else { file };
     std::process::Command::new("xdg-open").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
 }

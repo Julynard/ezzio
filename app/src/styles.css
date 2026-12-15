@@ -342,3 +342,45 @@ mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
 button.tag { border: 0; }
 button.tag:hover { background: #2a303c; color: var(--text); }
 .change { margin: 0; padding: 10px 12px; max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+
+/* Files, photos & links (mockup Files.dc.html) */
+.kinds { display: flex; flex-direction: column; gap: 2px; }
+.kinds .side-item { height: 40px; }
+.btn.slim { height: 32px; padding: 0 12px; font-size: 13px; }
+.inherit { font-size: inherit; text-align: left; }
+.filerows { container-type: inline-size; flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
+.filehead { padding-left: 0; }
+.filegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+@container (min-width: 640px) { .filegrid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
+.filepanes .detail { flex-basis: 370px; }
+.filecard { position: relative; border: 1px solid var(--line); border-radius: 10px; background: #161a20; }
+.filecard:hover { border-color: #3a4252; }
+.filecard.sel { border-color: var(--blue); }
+.filecard.ticked { background: var(--rowsel); }
+.filecard > button { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; padding: 10px; border: 0; border-radius: 10px; background: none; text-align: left; }
+.filecard b { width: 100%; font-size: 13px; font-weight: 600; }
+.filecard .meta { width: 100%; }
+.filecard .tick { position: absolute; top: 16px; left: 16px; width: 26px; height: 26px; padding: 0; border-radius: 6px; background: rgba(15, 17, 21, .75); opacity: 0; }
+.filecard:hover .tick, .filecard.ticked .tick, .filecard .tick:focus-within { opacity: 1; }
+.filecard .tick input { opacity: 1; }
+.filewhy { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--soft); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.thumb { display: flex; align-items: flex-end; width: 100%; aspect-ratio: 4 / 3; padding: 8px; border: 0; border-radius: 8px; overflow: hidden; color: var(--soft); font-size: 11px; text-align: left; }
+.thumb img { width: calc(100% + 16px); height: calc(100% + 16px); margin: -8px; object-fit: cover; object-position: top left; }
+.k-photo { background: #1f2a3a; } .k-doc { background: #2a2433; } .k-paste { background: #23302a; } .k-edited { background: #33291f; }
+.preview { display: flex; align-items: center; justify-content: center; flex: none; width: 100%; max-height: 300px; min-height: 90px; padding: 0; border: 1px solid var(--line2); border-radius: 10px; background: #1e232c; overflow: hidden; }
+.preview img { max-width: 100%; max-height: 298px; object-fit: contain; }
+.textpreview { display: block; margin: 0; padding: 12px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.filetitle { font-size: 18px; overflow-wrap: anywhere; }
+.linkgroups { display: flex; flex-direction: column; gap: 20px; padding-top: 14px; }
+.linksite { display: flex; flex-direction: column; gap: 6px; }
+.linksite h2 { display: flex; align-items: center; gap: 8px; font-family: var(--sans); font-size: 14px; }
+.linksite .meta { font-weight: 400; }
+.siteletter { border-color: transparent; background: var(--line2); }
+.linkrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #161a20; }
+.linktext { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-weight: 500; }
+.linktext .mono { font-weight: 400; }
+.linkfrom { flex: 0 1 auto; min-width: 0; }
+.sessionfiles { display: flex; flex-direction: column; gap: 8px; }
+.thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.thumbs .thumb > span { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+.thumbs b { color: var(--text); font-weight: 500; }

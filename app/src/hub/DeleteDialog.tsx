@@ -8,6 +8,7 @@ type Props = { ids: string[]; title: string | null; onClose: () => void; onDone:
 // Confirms a delete and says exactly where the files go.
 export function DeleteDialog({ ids, title, onClose, onDone }: Props) {
   const [preview, setPreview] = useState<DeletePreview | null>(null);
+  const [withFiles, setWithFiles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -25,7 +26,7 @@ export function DeleteDialog({ ids, title, onClose, onDone }: Props) {
   const del = async () => {
     setBusy(true);
     try {
-      const out = deleteOutcome(await api.deleteSessions(ids));
+      const out = deleteOutcome(await api.deleteSessions(ids, withFiles));
       if (out.close) {
         onClose();
         onDone();
@@ -53,6 +54,9 @@ export function DeleteDialog({ ids, title, onClose, onDone }: Props) {
       <span className="meta">{preview ? `${deleteWhere(preview)} It also leaves Ezzio.` : "Checking…"}</span>
       {preview && preview.running.length > 0 && (
         <span className="error">Running, so it won't be deleted: {preview.running.join(", ")}</span>
+      )}
+      {preview && preview.files > 0 && (
+        <label className="check"><input type="checkbox" checked={withFiles} onChange={(e) => setWithFiles(e.target.checked)} /> Also delete {ids.length === 1 ? "its" : "their"} {count(preview.files, "file")} and links saved in Ezzio</label>
       )}
       {message && <span className="error">{message}</span>}
       <div className="actions">

@@ -192,7 +192,7 @@ impl Builder {
     }
 }
 
-fn time(rec: &Value) -> Option<DateTime<Utc>> {
+pub(crate) fn time(rec: &Value) -> Option<DateTime<Utc>> {
     rec.get("timestamp")
         .and_then(Value::as_str)
         .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
@@ -216,7 +216,7 @@ fn exit_code(text: &str) -> Option<i32> {
     rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
 }
 
-fn patch_counts(result: &Value) -> (u32, u32) {
+pub(crate) fn patch_counts(result: &Value) -> (u32, u32) {
     if result.get("type").and_then(Value::as_str) == Some("create") {
         let lines = result.get("content").and_then(Value::as_str).map_or(0, |c| c.lines().count());
         return (lines as u32, 0);
@@ -234,7 +234,7 @@ fn patch_counts(result: &Value) -> (u32, u32) {
     (added, removed)
 }
 
-fn is_human(origin: Option<&Value>) -> bool {
+pub(crate) fn is_human(origin: Option<&Value>) -> bool {
     origin.is_none_or(|o| o.get("kind").and_then(Value::as_str) == Some("human"))
 }
 

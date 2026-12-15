@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { SkillList, Switch } from "./skills/model";
+import type { FileRow, LinkRow } from "./files/model";
 
 export type BackgroundTask = { tool_use_id: string; kind: string; description: string; started_at: string | null };
 
@@ -45,7 +46,7 @@ export type SearchHit = { session_id: string; kind: string; snippet: string };
 
 export type Group = { id: number; name: string; color: string; count: number };
 
-export type DeletePreview = { linux_distros: string[]; recycle_bin: boolean; running: string[]; archive_only: number };
+export type DeletePreview = { linux_distros: string[]; recycle_bin: boolean; running: string[]; archive_only: number; files: number };
 export type DeleteReport = { deleted: string[]; refused_running: string[]; failed: [string, string][] };
 
 export type TabInfo = {
@@ -113,7 +114,7 @@ export const api = {
   removeFromGroup: (group: number, ids: string[]) => invoke<void>("remove_from_group", { group, ids }),
   resumeCommand: (id: string) => invoke<string>("resume_command_for", { id }),
   deletePreview: (ids: string[]) => invoke<DeletePreview>("delete_preview", { ids }),
-  deleteSessions: (ids: string[]) => invoke<DeleteReport>("delete_sessions", { ids }),
+  deleteSessions: (ids: string[], withFiles: boolean) => invoke<DeleteReport>("delete_sessions", { ids, withFiles }),
   openTab: (target: import("./term/tabs").TabTarget, cols: number, rows: number) => invoke<TabInfo>("open_tab", { target, cols, rows }),
   writeTab: (id: number, data: string) => invoke<void>("write_tab", { id, data }),
   resizeTab: (id: number, cols: number, rows: number) => invoke<void>("resize_tab", { id, cols, rows }),
@@ -140,6 +141,20 @@ export const api = {
   addSourceFolder: (path: string) => invoke<void>("add_source_folder", { path }),
   removeSourceFolder: (path: string) => invoke<void>("remove_source_folder", { path }),
   finishSetup: () => invoke<void>("finish_setup"),
+  listFiles: (query: string, session: string | null = null) => invoke<FileRow[]>("list_files", { query, session }),
+  listLinks: (query: string, session: string | null = null) => invoke<LinkRow[]>("list_links", { query, session }),
+  canReadPhotos: () => invoke<boolean>("can_read_photos"),
+  fileText: (id: number) => invoke<string>("file_text", { id }),
+  fileBytes: (id: number) => invoke<ArrayBuffer>("file_bytes", { id }),
+  openFile: (id: number, inFolder: boolean) => invoke<boolean>("open_file", { id, inFolder }),
+  renameFile: (id: number, name: string) => invoke<void>("rename_file", { id, name }),
+  deleteFiles: (ids: number[]) => invoke<void>("delete_files", { ids }),
+  attachToSession: (ids: number[], session: string) => invoke<void>("attach_to_session", { ids, session }),
+  attachFiles: (session: string, paths: string[]) => invoke<void>("attach_files", { session, paths }),
+  addFilesToGroup: (group: number, ids: number[]) => invoke<void>("add_files_to_group", { group, ids }),
+  cleanUpPreview: (days: number) => invoke<{ count: number; bytes: number }>("clean_up_preview", { days }),
+  cleanUp: (days: number) => invoke<void>("clean_up", { days }),
+  openLink: (url: string) => invoke<void>("open_link", { url }),
   listSkills: (configDir: string) => invoke<SkillList>("list_skills", { configDir }),
   skillSessions: (configDir: string, names: string[]) => invoke<[string, string | null][]>("skill_sessions", { configDir, names }),
   skillSwitchPreview: (configDir: string, what: Switch, on: boolean) => invoke<{ path: string; before: string; after: string }>("skill_switch_preview", { configDir, what, on }),
@@ -195,6 +210,8 @@ export const onPtyOutput = (cb: (id: number, data: string) => void): Promise<Unl
 
 export const onPtyExit = (cb: (id: number, code: number | null) => void): Promise<UnlistenFn> =>
   listen<{ id: number; code: number | null }>("pty-exit", (e) => cb(e.payload.id, e.payload.code));
+
+export const onFilesChanged = (cb: () => void): Promise<UnlistenFn> => listen("files-changed", () => cb());
 
 export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("tabs-changed", () => cb());
 

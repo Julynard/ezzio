@@ -5,6 +5,7 @@ pub mod alerts;
 pub mod archive;
 pub mod commands;
 pub mod error;
+pub mod files;
 pub mod git;
 pub mod events;
 pub mod history;

@@ -10,6 +10,7 @@ import { useTerm } from "../term/context";
 import { canOpenInTerminal } from "../term/keys";
 import { useLive } from "../usage/useLive";
 import { badgeColors } from "../accounts/model";
+import { SessionFiles } from "../files/SessionFiles";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { act } from "../ui/notify";
 import { dateTime, groupSkills, statusLabel, type HubRow } from "./model";
@@ -36,6 +37,7 @@ export function Detail({ row, prompts, background, groups, onChanged }: DetailPr
           </div>
         )}
         {row.status === "gone" ? <GoneCard id={row.id} /> : <TranscriptPane id={row.id} version={row.lastActivity} />}
+        <SessionFiles id={row.id} />
       </div>
       <Continue row={row} />
     </section>
@@ -85,7 +87,7 @@ function Head({ row, prompts, groups, onChanged }: { row: HubRow; prompts: numbe
             </span>
           );
         })}
-        <GroupPicker small groups={groups} ids={[row.id]} onDone={onChanged} />
+        <GroupPicker small groups={groups} n={1} noun="session" add={(g) => api.addToGroup(g, [row.id])} onDone={onChanged} />
       </div>
       {confirm && <DeleteDialog ids={[row.id]} title={row.title} onClose={() => setConfirm(false)} onDone={onChanged} />}
     </>

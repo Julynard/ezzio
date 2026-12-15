@@ -3,6 +3,8 @@
 mod autostart;
 mod batch;
 mod discover;
+mod files_cmds;
+mod ocr;
 mod pty;
 mod scanner;
 mod setup_cmds;
@@ -254,6 +256,8 @@ struct DeletePreview {
     running: Vec<String>,
     /// Sessions that exist only as Ezzio's archive copy: deleted for good.
     archive_only: u32,
+    /// Files Ezzio saved from these sessions (kept unless asked).
+    files: usize,
 }
 
 #[derive(Serialize)]
@@ -270,7 +274,7 @@ fn is_running(s: &IndexedSession, in_tabs: &std::collections::HashSet<String>) -
 
 #[tauri::command(async)]
 fn delete_preview(app: AppHandle, ids: Vec<String>) -> Result<DeletePreview, String> {
-    let mut out = DeletePreview { linux_distros: Vec::new(), recycle_bin: false, running: Vec::new(), archive_only: 0 };
+    let mut out = DeletePreview { linux_distros: Vec::new(), recycle_bin: false, running: Vec::new(), archive_only: 0, files: with_index(&app, |i| i.file_ids_of(&ids))?.len() };
     let in_tabs = app.state::<AppState>().ptys.alive_sessions();
     for id in &ids {
         let Some(s) = with_index(&app, |i| i.get(id))? else { continue };
@@ -294,7 +298,7 @@ fn delete_preview(app: AppHandle, ids: Vec<String>) -> Result<DeletePreview, Str
 /// Moves session files to the trash (Linux trash for WSL files, Recycle Bin for
 /// Windows files) and removes them from Ezzio. Running sessions are refused.
 #[tauri::command(async)]
-fn delete_sessions(app: AppHandle, ids: Vec<String>) -> Result<DeleteReport, String> {
+fn delete_sessions(app: AppHandle, ids: Vec<String>, with_files: bool) -> Result<DeleteReport, String> {
     let mut report = DeleteReport { deleted: Vec::new(), refused_running: Vec::new(), failed: Vec::new() };
     let mut gone = Vec::new();
     let in_tabs = app.state::<AppState>().ptys.alive_sessions();
@@ -319,6 +323,13 @@ fn delete_sessions(app: AppHandle, ids: Vec<String>) -> Result<DeleteReport, Str
         }
     }
     with_index(&app, |i| i.forget(&gone))?;
+    if let (true, Some(dir)) = (with_files, setup_cmds::data_dir(&app)) {
+        with_index(&app, |i| {
+            i.delete_files(&dir, &i.file_ids_of(&gone)?)?;
+            i.delete_links_of(&gone)
+        })?;
+        let _ = app.emit("files-changed", ());
+    }
     {
         let state = app.state::<AppState>();
         let store = state.store.lock().map_err(|e| e.to_string())?;
@@ -1041,6 +1052,10 @@ pub fn run() {
         // A second start (Start menu, shortcut) shows the running Ezzio instead
         // of opening another copy on the same data.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
+        .register_asynchronous_uri_scheme_protocol(files_cmds::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(files_cmds::serve(&app, &request)));
+        })
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -1168,6 +1183,20 @@ pub fn run() {
             connect_apply,
             disconnect_preview,
             disconnect_apply,
+            files_cmds::list_files,
+            files_cmds::list_links,
+            files_cmds::can_read_photos,
+            files_cmds::file_text,
+            files_cmds::file_bytes,
+            files_cmds::open_file,
+            files_cmds::rename_file,
+            files_cmds::delete_files,
+            files_cmds::attach_to_session,
+            files_cmds::attach_files,
+            files_cmds::add_files_to_group,
+            files_cmds::clean_up_preview,
+            files_cmds::clean_up,
+            files_cmds::open_link,
             skills_cmds::list_skills,
             skills_cmds::skill_sessions,
             skills_cmds::skill_switch_preview,

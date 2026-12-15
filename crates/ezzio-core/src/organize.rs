@@ -139,6 +139,7 @@ impl Index {
     pub fn delete_group(&self, id: i64) -> Result<(), CoreError> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("DELETE FROM group_members WHERE group_id = ?1", params![id])?;
+        tx.execute("DELETE FROM file_groups WHERE group_id = ?1", params![id])?;
         tx.execute("DELETE FROM groups WHERE id = ?1", params![id])?;
         tx.commit()?;
         Ok(())

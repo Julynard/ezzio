@@ -252,6 +252,10 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
 - Actions: Open, Show in folder, Copy, Rename, Attach to another session, Add to
   group, Delete. Rename and Delete act on Ezzio's saved copy only; files in the
   user's projects are never touched.
+- As built (2026-12-15): long pastes come from `history.jsonl`, which also
+  covers sessions Claude Code already deleted. Photos Claude itself took or
+  read are not collected. Scripts and programs are shown in their folder,
+  never opened. Searching files from the Sessions search is not built yet.
 
 ### 5.11 Skills
 - A third main tab, per account (account switch in its header).

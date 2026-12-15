@@ -985,6 +985,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "uuid",
+ "windows",
  "windows-sys 0.61.2",
  "winreg 0.55.0",
 ]
@@ -993,6 +994,7 @@ dependencies = [
 name = "ezzio-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "flate2",
  "rusqlite",
