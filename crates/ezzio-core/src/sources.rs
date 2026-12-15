@@ -102,12 +102,20 @@ pub fn find_config_dirs(roots: &[PathBuf], timeout: Duration) -> Vec<ConfigDir> 
         .collect()
 }
 
-fn label_for(path: &Path) -> String {
+/// How a Claude Code folder is named in lists.
+pub fn label_for(path: &Path) -> String {
     let s = path.to_string_lossy();
     if let Some(rest) = s.strip_prefix(r"\\wsl.localhost\") {
         let distro = rest.split('\\').next().unwrap_or("WSL");
         let folder = rest.rsplit('\\').next().unwrap_or(".claude");
         return format!("WSL {distro} ~/{folder}");
+    }
+    // C:\Users\<name>\.claude → "Windows ~\.claude"
+    let parts: Vec<&str> = s.split('\\').collect();
+    if let [drive, users, _name, folder] = parts.as_slice() {
+        if drive.len() == 2 && drive.ends_with(':') && users.eq_ignore_ascii_case("Users") {
+            return format!("Windows ~\\{folder}");
+        }
     }
     s.into_owned()
 }

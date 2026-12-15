@@ -113,3 +113,12 @@ fn subagent_files_are_not_sessions() {
     let dir = ConfigDir { path: tmp.path().to_path_buf(), label: "test".into() };
     assert_eq!(list_session_files(&dir), vec![project.join("abc.jsonl")]);
 }
+
+#[test]
+fn folder_labels() {
+    use ezzio_core::sources::label_for;
+    use std::path::Path;
+    assert_eq!(label_for(Path::new(r"\\wsl.localhost\Ubuntu\home\dev\.claude-work")), "WSL Ubuntu ~/.claude-work");
+    assert_eq!(label_for(Path::new(r"C:\Users\dev\.claude")), r"Windows ~\.claude");
+    assert_eq!(label_for(Path::new(r"D:\tools\claude")), r"D:\tools\claude");
+}

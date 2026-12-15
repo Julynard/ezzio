@@ -17,7 +17,7 @@ export function StorageSettings() {
   if (!info?.data_dir) return null;
 
   const browse = async () => {
-    const picked = await pickFolder({ directory: true, multiple: false, title: "Move Ezzio's data to…", defaultPath: target || undefined })
+    const picked = await pickFolder({ directory: true, multiple: false, title: "Move Ezzio's data to…", defaultPath: target || info.data_dir || undefined })
       .catch((e) => { setError(String(e)); return null; });
     if (typeof picked === "string") { setTarget(picked); setConfirming(false); setError(""); }
   };

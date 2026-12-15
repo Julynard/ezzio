@@ -101,7 +101,7 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-.screen .title { font-weight: 600; }
+.screen .title { font-weight: 600; margin-right: 0.75em; }
 .live i.off { background: var(--gone); }
 .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .row-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
