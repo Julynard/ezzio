@@ -95,8 +95,8 @@ New session
 [ Existing project | New project ]
  Existing: search box + every project folder, once each, newest first.
            Typing a path (starting / or ~ or a drive) uses that path.
- New:      Name [ezzio-project]   Create in [/home/nardo/personal]
-           -> /home/nardo/personal/ezzio-project
+ New:      Name [ezzio-project]   Create in [/home/you/personal]
+           -> /home/you/personal/ezzio-project
 Account [Work v]                         [Cancel] [Start]
 ```
 
