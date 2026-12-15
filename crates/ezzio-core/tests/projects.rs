@@ -419,3 +419,92 @@ fn stdin_script_gives_lines_as_arguments() {
     let out = ezzio_core::sources::output_with_input(cmd, b"/a b/it's\n[x]*\n".to_vec(), std::time::Duration::from_secs(5)).unwrap();
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "[/a b/it's][[x]*]2");
 }
+
+// ---- Part 2: Connect to ----
+
+use ezzio_core::projects::{connect_steps, new_repo_page, remote_url, secret_files, url_matches, Step, FIRST_FILES};
+
+fn sh_run(script: &str, args: &[String]) -> (bool, String) {
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c").arg(stdin_script(script))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("XDG_CONFIG_HOME", "/nonexistent")
+        .env("GIT_AUTHOR_NAME", "T").env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "T").env("GIT_COMMITTER_EMAIL", "t@example.com");
+    let input: String = args.iter().map(|a| format!("{a}\n")).collect();
+    let out = ezzio_core::sources::output_with_input(cmd, input.into_bytes(), std::time::Duration::from_secs(20)).unwrap();
+    (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[test]
+fn steps_depend_on_what_is_there() {
+    let labels = |s: Vec<Step>| s.iter().map(|x| x.label()).collect::<Vec<_>>();
+    assert_eq!(
+        labels(connect_steps(false, false, Some(("shop".into(), true)), "git@gh-me:me/shop.git")),
+        ["git init -b main", "git add -A && git commit -m \"First commit\"", "gh repo create shop --private", "git remote add origin git@gh-me:me/shop.git", "git push -u origin HEAD"]
+    );
+    assert_eq!(labels(connect_steps(true, false, None, "u")), ["git add -A && git commit -m \"First commit\"", "git remote add origin u", "git push -u origin HEAD"]);
+    assert_eq!(labels(connect_steps(true, true, Some(("x".into(), false)), "u")), ["gh repo create x --public", "git remote add origin u", "git push -u origin HEAD"]);
+}
+
+#[test]
+fn first_files_lists_without_changing_the_folder() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path().join("plain");
+    fs::create_dir_all(d.join("src")).unwrap();
+    fs::write(d.join("src/main.rs"), "x").unwrap();
+    fs::write(d.join(".gitignore"), "target/\n").unwrap();
+    fs::create_dir(d.join("target")).unwrap();
+    fs::write(d.join("target/out"), "x").unwrap();
+    let (ok, out) = sh_run(FIRST_FILES, &[d.display().to_string()]);
+    assert!(ok, "{out}");
+    let mut files: Vec<&str> = out.lines().collect();
+    files.sort();
+    assert_eq!(files, [".gitignore", "src/main.rs"]);
+    assert!(!d.join(".git").exists(), "nothing created");
+
+    let r = t.path().join("repo");
+    fs::create_dir(&r).unwrap();
+    git(&r, &["init", "-q"]);
+    fs::write(r.join("a"), "a").unwrap();
+    let (_, out) = sh_run(FIRST_FILES, &[r.display().to_string()]);
+    assert_eq!(out.lines().collect::<Vec<_>>(), ["a"]);
+}
+
+#[test]
+fn secrets_block_the_first_commit() {
+    let f = |v: &[&str]| secret_files(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(f(&[".env", "a/.env.local", "k.pem", "ssh/id_ed25519", "x.key"]), [".env", "a/.env.local", "k.pem", "ssh/id_ed25519", "x.key"]);
+    assert!(f(&[".env.example", ".env.sample", "id_ed25519.pub", "src/env.rs", "keys.md"]).is_empty());
+}
+
+#[test]
+fn remote_urls_and_pages() {
+    assert_eq!(remote_url(HostKind::GitHub, "ssh:github-personal", "me", "shop"), "git@github-personal:me/shop.git");
+    assert_eq!(remote_url(HostKind::GitHub, "ssh", "me", "shop"), "git@github.com:me/shop.git");
+    assert_eq!(remote_url(HostKind::GitHub, "https", "me", "shop"), "https://github.com/me/shop.git");
+    assert_eq!(new_repo_page(HostKind::GitLab), "https://gitlab.com/projects/new");
+    let s = ssh();
+    assert!(url_matches("git@gitlab-personal:me/x.git", HostKind::GitLab, &s));
+    assert!(!url_matches("git@github-personal:me/x.git", HostKind::GitLab, &s));
+    assert!(url_matches("https://bitbucket.org/me/x.git", HostKind::Bitbucket, &s));
+    assert!(url_matches("ssh://git@company-git:7999/cp/x.git", HostKind::Bitbucket, &s));
+    assert!(!url_matches("/srv/x.git", HostKind::GitHub, &s));
+}
+
+#[test]
+fn connect_steps_run_on_a_folder_with_odd_name() {
+    let t = tempfile::tempdir().unwrap();
+    let remote = t.path().join("remote.git");
+    fs::create_dir(&remote).unwrap();
+    git(&remote, &["init", "--bare", "-q"]);
+    let d = t.path().join("a b'c");
+    fs::create_dir(&d).unwrap();
+    fs::write(d.join("README.md"), "hi").unwrap();
+    for step in connect_steps(false, false, None, remote.to_str().unwrap()) {
+        let (ok, out) = sh_run(step.script(), &step.args(d.to_str().unwrap()));
+        assert!(ok, "{}: {out}", step.label());
+    }
+    let log = Command::new("git").args(["--git-dir", remote.to_str().unwrap(), "log", "--oneline", "main"]).output().unwrap();
+    assert!(String::from_utf8_lossy(&log.stdout).contains("First commit"));
+}

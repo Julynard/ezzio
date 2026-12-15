@@ -713,3 +713,132 @@ impl Index {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 }
+
+// ---- Part 2: Connect to (spec 2026-12-15-ezzio-projects-part2-design.md) ----
+
+/// Files a first commit would hold (args: folder), changing nothing: in a
+/// folder that isn't a repo, read through a throwaway git dir.
+pub const FIRST_FILES: &str = r#"cd "$1" || exit 1
+if git rev-parse --git-dir >/dev/null 2>&1; then
+git ls-files --cached --others --exclude-standard
+else
+t=$(mktemp -d) || exit 1
+git init -q --bare "$t" && git --git-dir="$t" --work-tree=. ls-files --others --exclude-standard
+r=$?
+rm -rf "$t"
+exit $r
+fi
+"#;
+
+/// Files that must not go into a commit: `.env` files (not examples), keys.
+pub fn secret_files(files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|f| {
+            let base = f.rsplit(['/', '\\']).next().unwrap_or(f).to_ascii_lowercase();
+            let env = base == ".env"
+                || (base.starts_with(".env.") && ![".env.example", ".env.sample", ".env.template"].contains(&base.as_str()));
+            let key = (base.ends_with(".pem") || base.ends_with(".key"))
+                || (["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"].iter().any(|k| base.starts_with(k)) && !base.ends_with(".pub"));
+            env || key
+        })
+        .cloned()
+        .collect()
+}
+
+/// One step of "Connect to". Each runs as its own script, folder first.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Init,
+    FirstCommit,
+    GhCreate { name: String, private: bool },
+    AddRemote { url: String },
+    Push,
+}
+
+impl Step {
+    /// The command as shown to the person.
+    pub fn label(&self) -> String {
+        match self {
+            Step::Init => "git init -b main".into(),
+            Step::FirstCommit => "git add -A && git commit -m \"First commit\"".into(),
+            Step::GhCreate { name, private } => format!("gh repo create {name} --{}", if *private { "private" } else { "public" }),
+            Step::AddRemote { url } => format!("git remote add origin {url}"),
+            Step::Push => "git push -u origin HEAD".into(),
+        }
+    }
+
+    /// The script, run through [`stdin_script`]; prints its errors.
+    pub fn script(&self) -> &'static str {
+        match self {
+            Step::Init => r#"git -C "$1" init -q -b main 2>&1"#,
+            Step::FirstCommit => r#"cd "$1" && git add -A 2>&1 && git commit -q -m "First commit" 2>&1"#,
+            Step::GhCreate { .. } => r#"cd "$1" && GH_PROMPT_DISABLED=1 gh repo create "$2" "--$3" 2>&1"#,
+            Step::AddRemote { .. } => r#"git -C "$1" remote add origin "$2" 2>&1"#,
+            Step::Push => r#"export GIT_TERMINAL_PROMPT=0; git -C "$1" push -q -u origin HEAD 2>&1"#,
+        }
+    }
+
+    pub fn args(&self, dir: &str) -> Vec<String> {
+        let mut a = vec![dir.to_string()];
+        match self {
+            Step::GhCreate { name, private } => {
+                a.push(name.clone());
+                a.push(if *private { "private" } else { "public" }.into());
+            }
+            Step::AddRemote { url } => a.push(url.clone()),
+            _ => {}
+        }
+        a
+    }
+}
+
+/// What "Connect to" runs, given what the folder has.
+pub fn connect_steps(git: bool, commits: bool, gh_create: Option<(String, bool)>, url: &str) -> Vec<Step> {
+    let mut s = Vec::new();
+    if !git {
+        s.push(Step::Init);
+    }
+    if !commits {
+        s.push(Step::FirstCommit);
+    }
+    if let Some((name, private)) = gh_create {
+        s.push(Step::GhCreate { name, private });
+    }
+    s.push(Step::AddRemote { url: url.to_string() });
+    s.push(Step::Push);
+    s
+}
+
+fn host_of(kind: HostKind) -> &'static str {
+    match kind {
+        HostKind::GitHub => "github.com",
+        HostKind::GitLab => "gitlab.com",
+        _ => "bitbucket.org",
+    }
+}
+
+/// The remote for a new repo: `via` is `ssh:<alias>`, `ssh` (default key) or `https`.
+pub fn remote_url(kind: HostKind, via: &str, owner: &str, name: &str) -> String {
+    let host = host_of(kind);
+    match via.strip_prefix("ssh:") {
+        Some(alias) => format!("git@{alias}:{owner}/{name}.git"),
+        None if via == "https" => format!("https://{host}/{owner}/{name}.git"),
+        None => format!("git@{host}:{owner}/{name}.git"),
+    }
+}
+
+/// The host's page for creating a repository.
+pub fn new_repo_page(kind: HostKind) -> &'static str {
+    match kind {
+        HostKind::GitHub => "https://github.com/new",
+        HostKind::GitLab => "https://gitlab.com/projects/new",
+        _ => "https://bitbucket.org/repo/create",
+    }
+}
+
+/// Whether a pasted address is a repository on that kind of host.
+pub fn url_matches(url: &str, kind: HostKind, ssh: &[SshHost]) -> bool {
+    let fold = |k: HostKind| if k == HostKind::BitbucketServer { HostKind::Bitbucket } else { k };
+    classify(url, ssh, &[]).is_some_and(|r| fold(r.kind) == fold(kind) && r.path.contains('/'))
+}
