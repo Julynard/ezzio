@@ -1,7 +1,7 @@
 import { api } from "../api";
 import { badgeColors } from "./model";
 import { useAccounts } from "./context";
-import { act } from "../ui/toasts";
+import { act } from "../ui/notify";
 
 // "New sessions use": the default account for tabs Ezzio opens.
 export function AccountSwitch() {

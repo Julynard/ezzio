@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type Group } from "../api";
 import { Menu, type MenuItem } from "../ui/Menu";
-import { act, count } from "../ui/toasts";
+import { act, count } from "../ui/notify";
 import { DeleteDialog } from "./DeleteDialog";
 import { GroupPicker } from "./GroupPicker";
 import type { HubRow } from "./model";

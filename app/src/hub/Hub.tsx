@@ -7,7 +7,7 @@ import { SelectionBar } from "./SelectionBar";
 import { SessionList } from "./SessionList";
 import { Sidebar } from "./Sidebar";
 import { useRowDrag } from "./drag";
-import { act, count } from "../ui/toasts";
+import { act, count } from "../ui/notify";
 import { useCallback } from "react";
 
 function toHubRow(s: SessionRow): HubRow {

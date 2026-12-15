@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type DeletePreview } from "../api";
-import { act, count, notify } from "../ui/toasts";
+import { act, count, notify } from "../ui/notify";
 import { deleteOutcome, deleteWhere } from "./model";
 
 type Props = { ids: string[]; title: string | null; onClose: () => void; onDone: () => void };

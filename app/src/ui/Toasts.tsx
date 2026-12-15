@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { closeToast, currentToasts, onToasts, type Toast } from "./toasts";
+import { closeToast, currentToasts, onToasts, type Toast } from "./notify";
 
 const SHOWN_MS = 5000;
 

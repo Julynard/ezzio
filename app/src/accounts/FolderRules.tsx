@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, onAccountsChanged, type FolderRule } from "../api";
 import { Dropdown } from "../ui/Dropdown";
-import { act, notify } from "../ui/toasts";
+import { act, notify } from "../ui/notify";
 import { useAccounts } from "./context";
 
 // Settings › Folder rules: new sessions in a folder (or below it) use a given account.

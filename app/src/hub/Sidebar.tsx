@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type Group } from "../api";
-import { notify } from "../ui/toasts";
+import { notify } from "../ui/notify";
 import { GROUP_COLORS } from "./model";
 import { useAccounts } from "../accounts/context";
 import { barTone } from "../usage/format";

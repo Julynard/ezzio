@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { matchOptions } from "./match";
-import { act, closeToast, currentToasts, notify } from "./toasts";
+import { act, closeToast, currentToasts, notify } from "./notify";
 
 const opts = ["All projects", "shop-app", "shop-admin", "Finance App"].map((label) => ({ value: label, label }));
 const found = (typed: string) => matchOptions(opts, typed).map((o) => o.label);

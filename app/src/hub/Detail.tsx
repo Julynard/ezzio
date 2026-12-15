@@ -11,7 +11,7 @@ import { canOpenInTerminal } from "../term/keys";
 import { useLive } from "../usage/useLive";
 import { badgeColors } from "../accounts/model";
 import { Menu, type MenuItem } from "../ui/Menu";
-import { act } from "../ui/toasts";
+import { act } from "../ui/notify";
 import { dateTime, groupSkills, statusLabel, type HubRow } from "./model";
 
 type DetailProps = { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void };

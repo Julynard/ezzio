@@ -2,7 +2,7 @@ import { api } from "../api";
 import { useAccounts } from "../accounts/context";
 import { useTerm } from "../term/context";
 import { Dropdown } from "../ui/Dropdown";
-import { act } from "../ui/toasts";
+import { act } from "../ui/notify";
 
 // Top of the Sessions screen: start Claude Code, and the account new
 // sessions use unless a folder rule or the dialog picks another.

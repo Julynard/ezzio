@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, onDirsReady, type ConnectItem } from "../api";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 import { FolderRules } from "../accounts/FolderRules";
-import { notify } from "../ui/toasts";
+import { notify } from "../ui/notify";
 import { StorageSettings } from "./Storage";
 
 type Pending = { path: string; kind: "connect" | "disconnect"; before: string; after: string };

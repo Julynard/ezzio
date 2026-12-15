@@ -3,7 +3,7 @@ import { api } from "../api";
 import { ACCOUNT_COLORS, badgeColors, type Account } from "./model";
 import { useAccounts } from "./context";
 import { useTerm } from "../term/context";
-import { act } from "../ui/toasts";
+import { act } from "../ui/notify";
 
 function Row({ a, onSaved }: { a: Account; onSaved: () => void }) {
   const [name, setName] = useState(a.name);

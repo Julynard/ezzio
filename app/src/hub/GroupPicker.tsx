@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { api, type Group } from "../api";
-import { act, count, notify } from "../ui/toasts";
+import { act, count, notify } from "../ui/notify";
 import { GROUP_COLORS } from "./model";
 
 type Props = { groups: Group[]; ids: string[]; onDone: () => void; small?: boolean };
