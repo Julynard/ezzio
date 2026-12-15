@@ -129,3 +129,9 @@ export function groupLinks(rows: LinkRow[]): { site: string; links: Link[] }[] {
   const rest = (s: string) => Number(s === "Docs & articles");
   return [...sites].map(([site, links]) => ({ site, links })).sort((a, b) => rest(a.site) - rest(b.site) || b.links.length - a.links.length);
 }
+
+/** A file's extension for its card (`.ts`), or "" when it has none or a long one. */
+export function fileExt(name: string): string {
+  const m = name.match(/[^.](\.[A-Za-z0-9]{1,6})$/);
+  return m ? m[1].toLowerCase() : "";
+}

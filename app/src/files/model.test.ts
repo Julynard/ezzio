@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupLinks, isText, linkTitle, narrowFiles, NO_FILTERS, siteOf, sizeText, type FileRow, type LinkRow, type SessionInfo } from "./model";
+import { fileExt, groupLinks, isText, linkTitle, narrowFiles, NO_FILTERS, siteOf, sizeText, type FileRow, type LinkRow, type SessionInfo } from "./model";
 
 const now = new Date(2026, 11, 15, 12);
 const file = (id: number, session_id: string, over: Partial<FileRow> = {}): FileRow => ({
@@ -45,4 +45,18 @@ it("says sizes and knows text files", () => {
   expect([sizeText(12), sizeText(5329), sizeText(18_313_931)]).toEqual(["12 bytes", "5 KB", "17.5 MB"]);
   expect(isText(file(1, "a", { kind: "doc", origin: "/x/notes.md" }))).toBe(true);
   expect(isText(file(1, "a", { kind: "doc", name: "plan.pdf" }))).toBe(false);
+});
+
+describe("fileExt", () => {
+  it("short extensions", () => {
+    expect(fileExt("menu.test.ts")).toBe(".ts");
+    expect(fileExt("0006_plan_period.sql")).toBe(".sql");
+    expect(fileExt("CLAUDE.md")).toBe(".md");
+  });
+  it("none", () => {
+    expect(fileExt("Dockerfile")).toBe("");
+    expect(fileExt(".gitignore")).toBe("");
+    expect(fileExt("Pasted text")).toBe("");
+    expect(fileExt("a.verylongextension")).toBe("");
+  });
 });

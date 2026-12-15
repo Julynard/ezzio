@@ -9,7 +9,7 @@ import { AttachDialog, CleanUpDialog, DeleteFilesDialog } from "./Dialogs";
 import { FileDetail } from "./FileDetail";
 import { Links } from "./Links";
 import { Protected, useVault } from "./Protected";
-import { byDate, KIND_LABEL, KINDS, narrowFiles, NO_FILTERS, sizeText, type FileFilters, type FileRow, type Kind, type LinkRow, type SessionInfo } from "./model";
+import { byDate, fileExt, KIND_LABEL, KINDS, narrowFiles, NO_FILTERS, sizeText, type FileFilters, type FileRow, type Kind, type LinkRow, type SessionInfo } from "./model";
 
 // Cards drawn at once; "Show more" adds another batch.
 const BATCH = 90;
@@ -117,7 +117,7 @@ export function Files({ query, session }: { query: string; session: string | nul
                   <div key={f.id} className={`filecard${f === file ? " sel" : ""}${ticked.has(f.id) ? " ticked" : ""}`}>
                     <label className="tick"><input type="checkbox" aria-label={`Select ${f.name}`} checked={ticked.has(f.id)} onChange={(e) => tick([f.id], e.target.checked)} /></label>
                     <button aria-pressed={f === file} onClick={() => setCurrent(f.id)}>
-                      <span className={`thumb k-${f.kind}`}>{f.locked && !vault?.open ? <span className="lockthumb"><Lock /> Protected</span> : f.kind === "photo" ? <img src={photoUrl(f.id)} alt="" loading="lazy" decoding="async" /> : <span>{KIND_LABEL[f.kind]}{f.kind === "edited" && <> · <span className="add">+{f.added}</span> <span className="del">−{f.removed}</span></>}</span>}</span>
+                      <span className={`thumb k-${f.kind}`}>{f.locked && !vault?.open ? <span className="lockthumb"><Lock /> Protected</span> : f.kind === "photo" ? <img src={photoUrl(f.id)} alt="" loading="lazy" decoding="async" /> : <><KindIcon kind={f.kind} ext={f.kind === "paste" ? "" : fileExt(f.name)} /><span>{KIND_LABEL[f.kind]}{f.kind === "edited" && <> · <span className="add">+{f.added}</span> <span className="del">−{f.removed}</span></>}</span></>}</span>
                       <b className="clip">{f.name}</b>
                       <span className="meta clip">{dateTime(f.at).split(",")[0]} · {sessions.get(f.session_id)?.title ?? "Deleted session"}</span>
                       {(f.why || f.message) && <span className="filewhy">{f.why ?? f.message}</span>}
@@ -152,6 +152,23 @@ export function Files({ query, session }: { query: string; session: string | nul
       {dialog?.kind === "delete" && <DeleteFilesDialog ids={dialog.ids} listed={listed(dialog.ids)} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "clean" && <CleanUpDialog onClose={() => setDialog(null)} onDone={done} />}
     </div>
+  );
+}
+
+// The middle of a file card: what kind of file it is, at a glance.
+function KindIcon({ kind, ext }: { kind: Kind; ext: string }) {
+  const common = { width: 40, height: 40, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  return (
+    <span className="kindicon">
+      {kind === "paste" ? (
+        <svg {...common}><rect x="6" y="4" width="12" height="17" rx="2" /><path d="M9 4.5V3.8A.8.8 0 0 1 9.8 3h4.4a.8.8 0 0 1 .8.8v.7a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1Z" /><path d="M9 10h6M9 13.5h6M9 17h3.5" /></svg>
+      ) : kind === "edited" ? (
+        <svg {...common}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4" /><path d="M14 3v5h5" /><path d="M19 8v2" /><path d="M8.5 12h5M8.5 15.5h2.5" /><path d="m18.6 13.4 2 2-5.1 5.1-2.6.6.6-2.6Z" /></svg>
+      ) : (
+        <svg {...common}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /><path d="M8.5 12.5h7M8.5 16h7" /></svg>
+      )}
+      {ext && <span className="kindext">{ext}</span>}
+    </span>
   );
 }
 
