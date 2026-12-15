@@ -340,3 +340,351 @@ pub fn parse_prs(out: &str) -> HashMap<String, Option<u32>> {
         .map(|(r, n)| (r.to_string(), n.trim().parse().ok()))
         .collect()
 }
+
+// ---- One list of projects from folders and probes ----
+
+use crate::error::CoreError;
+use crate::index::Index;
+use rusqlite::params;
+use std::collections::HashSet;
+use std::path::Path;
+
+pub const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS git_labels (key TEXT PRIMARY KEY, label TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS project_email_ok (path TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS made_projects (path TEXT PRIMARY KEY, config_dir TEXT NOT NULL, created_at TEXT NOT NULL);
+";
+
+/// A folder where Claude Code ran, with its newest session's config dir.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Folder {
+    pub cwd: String,
+    pub config_dir: String,
+    pub last: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Project {
+    /// The repo's top folder, or the folder itself outside git.
+    pub path: String,
+    pub name: String,
+    /// The session folders it stands for, newest first.
+    pub folders: Vec<String>,
+    pub config_dir: String,
+    /// The WSL distro, or `native`.
+    pub place: String,
+    pub last: Option<String>,
+    /// Whether git facts are in yet.
+    pub probed: bool,
+    pub exists: bool,
+    pub git: bool,
+    pub url: Option<String>,
+    pub remote: Option<RemoteInfo>,
+    pub branch: Option<String>,
+    pub upstream: bool,
+    pub ahead: u32,
+    pub behind: u32,
+    pub changed: u32,
+    pub commits: Option<u32>,
+    pub email: Option<String>,
+    pub email_personal: Option<bool>,
+    /// The account's label: `personal` or `work`.
+    pub label: Option<String>,
+    /// `work-personal`: a Work repo commits with a personal email; or `personal-work`.
+    pub mismatch: Option<String>,
+    pub suggest_email: Option<String>,
+    pub ai: [bool; 5],
+    pub made: bool,
+    pub prs: Option<u32>,
+    /// Why `prs` is unknown, when it is.
+    pub prs_note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct GitAccount {
+    pub key: String,
+    pub kind: HostKind,
+    pub name: String,
+    /// `ssh alias github-personal`, `default key · gh login`, …
+    pub via: String,
+    pub label: Option<String>,
+}
+
+pub struct Inputs<'a> {
+    pub folders: &'a [Folder],
+    /// Probe results by place.
+    pub facts: &'a HashMap<String, PlaceFacts>,
+    pub prs: &'a HashMap<String, Option<u32>>,
+    pub labels: &'a HashMap<String, String>,
+    pub email_ok: &'a HashSet<String>,
+    pub made: &'a HashSet<String>,
+}
+
+/// The WSL distro a config dir lives in, or `native`.
+pub fn place_of(config_dir: &str) -> String {
+    crate::trash::wsl_distro(Path::new(config_dir)).unwrap_or_else(|| "native".into())
+}
+
+fn last_part(p: &str) -> String {
+    p.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(p).to_string()
+}
+
+fn host_label(k: HostKind) -> &'static str {
+    match k {
+        HostKind::GitHub => "GitHub",
+        HostKind::GitLab => "GitLab",
+        HostKind::Bitbucket => "Bitbucket",
+        HostKind::BitbucketServer => "Bitbucket Server",
+        HostKind::Other => "this host",
+    }
+}
+
+pub fn assemble(i: &Inputs) -> (Vec<Project>, Vec<GitAccount>) {
+    let mut out: Vec<Project> = Vec::new();
+    for f in i.folders {
+        let place = place_of(&f.config_dir);
+        let facts = i.facts.get(&place);
+        let probe = facts.and_then(|x| x.probes.iter().find(|p| p.dir == f.cwd));
+        let path = probe.and_then(|p| p.top.clone()).unwrap_or_else(|| f.cwd.clone());
+        if let Some(p) = out.iter_mut().find(|p| p.path == path && p.place == place) {
+            p.folders.push(f.cwd.clone());
+            continue;
+        }
+        let remote = probe.and_then(|p| p.url.as_deref()).and_then(|u| classify(u, &facts.unwrap().ssh, &facts.unwrap().gh));
+        let label = remote.as_ref().and_then(|r| i.labels.get(&r.account_key).cloned());
+        let email = probe.and_then(|p| p.email.clone());
+        let (prs, prs_note) = match &remote {
+            None => (None, None),
+            Some(r) => match &r.pr_repo {
+                None => (None, Some(format!("unknown (connect {} to see)", host_label(r.kind)))),
+                Some(repo) => match i.prs.get(repo) {
+                    Some(Some(n)) => (Some(*n), None),
+                    Some(None) => (None, Some("unknown (gh can't see this repo)".into())),
+                    None if facts.is_some_and(|x| !x.gh.iter().any(|(h, _)| h.eq_ignore_ascii_case(&r.hostname))) => {
+                        (None, Some("unknown (sign in with gh to see)".into()))
+                    }
+                    None => (None, Some("checking…".into())),
+                },
+            },
+        };
+        let p = probe.cloned().unwrap_or_default();
+        out.push(Project {
+            name: last_part(&path),
+            made: i.made.contains(&path),
+            folders: vec![f.cwd.clone()],
+            config_dir: f.config_dir.clone(),
+            place,
+            last: f.last.clone(),
+            probed: probe.is_some(),
+            exists: probe.is_none_or(|p| p.exists),
+            git: p.top.is_some(),
+            url: p.url.clone(),
+            remote,
+            branch: p.branch.clone(),
+            upstream: p.upstream,
+            ahead: p.ahead,
+            behind: p.behind,
+            changed: p.changed,
+            commits: p.commits,
+            email_personal: email.as_deref().map(email_is_personal),
+            email,
+            label,
+            mismatch: None,
+            suggest_email: None,
+            ai: p.ai,
+            prs,
+            prs_note,
+            path,
+        });
+    }
+    // The email check, once every project's label and email are known.
+    for n in 0..out.len() {
+        let p = &out[n];
+        let (Some(label), Some(personal)) = (p.label.as_deref(), p.email_personal) else { continue };
+        let mismatch = match (label, personal) {
+            ("work", true) => "work-personal",
+            ("personal", false) => "personal-work",
+            _ => continue,
+        };
+        if i.email_ok.contains(&p.path) {
+            continue;
+        }
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for o in &out {
+            if o.label.as_deref() == Some(label) && o.email_personal == Some(!personal) {
+                *counts.entry(o.email.as_deref().unwrap_or("")).or_default() += 1;
+            }
+        }
+        let best = counts.into_iter().filter(|(e, _)| !e.is_empty()).max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0))).map(|(e, _)| e.to_string());
+        out[n].mismatch = Some(mismatch.into());
+        out[n].suggest_email = best;
+    }
+    (out, accounts(i))
+}
+
+/// Git accounts: SSH aliases for git hosts, gh logins, and every account a
+/// remote uses.
+fn accounts(i: &Inputs) -> Vec<GitAccount> {
+    let mut out: Vec<GitAccount> = Vec::new();
+    let mut add = |a: GitAccount| match out.iter_mut().find(|x| x.key == a.key) {
+        Some(x) => {
+            for part in a.via.split(" · ") {
+                if !x.via.split(" · ").any(|v| v == part) {
+                    x.via = format!("{} · {part}", x.via);
+                }
+            }
+        }
+        None => out.push(a),
+    };
+    let mut facts: Vec<(&String, &PlaceFacts)> = i.facts.iter().collect();
+    facts.sort_by(|a, b| a.0.cmp(b.0));
+    let mut used: HashSet<String> = HashSet::new();
+    for (_, f) in &facts {
+        for p in &f.probes {
+            if let Some(r) = p.url.as_deref().and_then(|u| classify(u, &f.ssh, &f.gh)) {
+                used.insert(r.account_key.clone());
+                let via = if r.account_key.starts_with("ssh:") {
+                    format!("ssh alias {}", r.account_name)
+                } else if r.how.contains("SSH key") {
+                    "default key".to_string()
+                } else {
+                    "HTTPS".to_string()
+                };
+                add(GitAccount { label: i.labels.get(&r.account_key).cloned(), key: r.account_key, kind: r.kind, name: r.account_name, via });
+            }
+        }
+        for h in &f.ssh {
+            let Some(r) = classify(&format!("git@{}:x/y", h.alias), &f.ssh, &f.gh) else { continue };
+            let git_host = r.kind != HostKind::Other;
+            if !r.account_key.starts_with("ssh:") || !(git_host || used.contains(&r.account_key)) {
+                continue;
+            }
+            add(GitAccount { label: i.labels.get(&r.account_key).cloned(), key: r.account_key, kind: r.kind, name: r.account_name.clone(), via: format!("ssh alias {}", r.account_name) });
+        }
+        for (host, user) in &f.gh {
+            let key = format!("default:{}", host.to_ascii_lowercase());
+            let kind = classify(&format!("https://{host}/x/y"), &[], &[]).map(|r| r.kind).unwrap_or(HostKind::Other);
+            add(GitAccount { label: i.labels.get(&key).cloned(), key, kind, name: user.clone(), via: "gh login".into() });
+        }
+    }
+    out.sort_by(|a, b| (a.kind as u8, &a.name).cmp(&(b.kind as u8, &b.name)));
+    out
+}
+
+// ---- New project folders ----
+
+/// One folder level: letters, digits, `.`, `_`, `-`; not `.` or `..`; at most 100.
+pub fn valid_project_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 100
+        && name != "."
+        && name != ".."
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+fn check_new(parent: &Path, name: &str) -> Result<(), CoreError> {
+    if !valid_project_name(name) {
+        return Err(CoreError::Invalid("Use letters, numbers, dots, dashes or underscores for the name.".into()));
+    }
+    if !parent.is_dir() {
+        return Err(CoreError::Invalid(format!("That folder doesn't exist: {}", parent.display())));
+    }
+    Ok(())
+}
+
+fn candidate(name: &str, n: u32) -> String {
+    if n == 1 { name.to_string() } else { format!("{name}-{n}") }
+}
+
+/// The name a new folder would get: `name`, else `name-2`, `name-3`, …
+pub fn next_free_name(parent: &Path, name: &str) -> Result<String, CoreError> {
+    check_new(parent, name)?;
+    (1..1000).map(|n| candidate(name, n)).find(|c| !parent.join(c).exists()).ok_or_else(|| CoreError::Invalid("No free name left.".into()))
+}
+
+/// Creates a new, empty folder in `parent` and returns the name it got. Never
+/// reuses an existing folder.
+pub fn create_project_dir(parent: &Path, name: &str) -> Result<String, CoreError> {
+    check_new(parent, name)?;
+    for n in 1..1000 {
+        let c = candidate(name, n);
+        match std::fs::create_dir(parent.join(&c)) {
+            Ok(()) => return Ok(c),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(CoreError::Invalid("No free name left.".into()))
+}
+
+// ---- Stored choices ----
+
+fn is_temp(cwd: &str) -> bool {
+    let l = cwd.to_ascii_lowercase();
+    l == "/tmp" || l.starts_with("/tmp/") || l.contains(r"\temp\") || l.ends_with(r"\temp")
+}
+
+impl Index {
+    /// Each folder where Claude Code ran, once, newest first, with the config
+    /// dir of its newest session. Temp folders are left out.
+    pub fn project_folders(&self) -> Result<Vec<Folder>, CoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT cwd, config_dir, last_activity FROM sessions
+             WHERE cwd IS NOT NULL AND cwd != ''
+             ORDER BY COALESCE(last_activity, started_at, '') DESC",
+        )?;
+        let rows = stmt.query_map([], |r| Ok(Folder { cwd: r.get(0)?, config_dir: r.get(1)?, last: r.get(2)? }))?;
+        let mut out: Vec<Folder> = Vec::new();
+        for f in rows {
+            let f = f?;
+            if !is_temp(&f.cwd) && !out.iter().any(|o| o.cwd == f.cwd) {
+                out.push(f);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn git_labels(&self) -> Result<HashMap<String, String>, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT key, label FROM git_labels")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// `personal`, `work`, or None to clear.
+    pub fn set_git_label(&self, key: &str, label: Option<&str>) -> Result<(), CoreError> {
+        match label {
+            None => self.conn.execute("DELETE FROM git_labels WHERE key = ?1", params![key])?,
+            Some(l @ ("personal" | "work")) => self.conn.execute(
+                "INSERT INTO git_labels (key, label) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET label = excluded.label",
+                params![key, l],
+            )?,
+            Some(other) => return Err(CoreError::Invalid(format!("Not a label: {other}"))),
+        };
+        Ok(())
+    }
+
+    pub fn set_email_ok(&self, path: &str) -> Result<(), CoreError> {
+        self.conn.execute("INSERT OR IGNORE INTO project_email_ok (path) VALUES (?1)", params![path])?;
+        Ok(())
+    }
+
+    pub fn email_ok(&self) -> Result<HashSet<String>, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT path FROM project_email_ok")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn add_made_project(&self, path: &str, config_dir: &str) -> Result<(), CoreError> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO made_projects (path, config_dir, created_at) VALUES (?1, ?2, ?3)",
+            params![path, config_dir, chrono::Utc::now().to_rfc3339()],
+        )?;
+        Ok(())
+    }
+
+    pub fn made_projects(&self) -> Result<HashSet<String>, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT path FROM made_projects")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+}

@@ -206,3 +206,187 @@ fn probe_real_repos() {
 
     assert!(!f.probes[4].exists);
 }
+
+// ---- Task 2: assembly, database, new folders ----
+
+use chrono::{TimeZone, Utc};
+use ezzio_core::index::{FileStamp, Index, IndexedSession};
+use ezzio_core::projects::{assemble, create_project_dir, next_free_name, valid_project_name, Folder, Inputs, PlaceFacts, Probe};
+use std::collections::{HashMap, HashSet};
+
+const WSL: &str = r"\\wsl.localhost\Ubuntu\home\me\.claude";
+
+fn folder(cwd: &str) -> Folder {
+    Folder { cwd: cwd.into(), config_dir: WSL.into(), last: None }
+}
+
+fn probe(dir: &str, top: Option<&str>, url: Option<&str>, email: Option<&str>) -> Probe {
+    Probe {
+        dir: dir.into(),
+        exists: true,
+        top: top.map(Into::into),
+        url: url.map(Into::into),
+        email: email.map(Into::into),
+        branch: Some("main".into()),
+        ..Default::default()
+    }
+}
+
+fn facts(probes: Vec<Probe>) -> HashMap<String, PlaceFacts> {
+    let ssh = parse_ssh_config(&lines("Host gh-me\n HostName github.com\nHost gh-work\n HostName github.com\nHost box\n HostName 10.0.0.2\n"));
+    let gh = vec![("github.com".to_string(), "worker".to_string())];
+    HashMap::from([("Ubuntu".to_string(), PlaceFacts { probes, home: Some("/home/me".into()), ssh, gh })])
+}
+
+struct Setup {
+    folders: Vec<Folder>,
+    facts: HashMap<String, PlaceFacts>,
+    labels: HashMap<String, String>,
+    ok: HashSet<String>,
+}
+
+impl Setup {
+    fn run(&self) -> (Vec<ezzio_core::projects::Project>, Vec<ezzio_core::projects::GitAccount>) {
+        let (prs, made) = (HashMap::new(), HashSet::from(["/home/me/new".to_string()]));
+        assemble(&Inputs { folders: &self.folders, facts: &self.facts, prs: &prs, labels: &self.labels, email_ok: &self.ok, made: &made })
+    }
+}
+
+fn setup() -> Setup {
+    Setup {
+        folders: vec![folder("/home/me/shop/web"), folder("/home/me/shop"), folder("/home/me/work"), folder("/home/me/work2"), folder("/home/me/new")],
+        facts: facts(vec![
+            probe("/home/me/shop/web", Some("/home/me/shop"), Some("git@gh-me:me/shop.git"), Some("me@gmail.com")),
+            probe("/home/me/shop", Some("/home/me/shop"), Some("git@gh-me:me/shop.git"), Some("me@gmail.com")),
+            probe("/home/me/work", Some("/home/me/work"), Some("git@gh-work:acme/work.git"), Some("me@gmail.com")),
+            probe("/home/me/work2", Some("/home/me/work2"), Some("git@gh-work:acme/work2.git"), Some("me@acme.com")),
+            probe("/home/me/new", None, None, None),
+        ]),
+        labels: HashMap::from([("ssh:gh-me".to_string(), "personal".to_string()), ("ssh:gh-work".to_string(), "work".to_string())]),
+        ok: HashSet::new(),
+    }
+}
+
+#[test]
+fn folders_in_one_repo_merge() {
+    let (p, _) = setup().run();
+    let paths: Vec<&str> = p.iter().map(|x| x.path.as_str()).collect();
+    assert_eq!(paths, ["/home/me/shop", "/home/me/work", "/home/me/work2", "/home/me/new"]);
+    assert_eq!(p[0].name, "shop");
+    assert_eq!(p[0].folders, ["/home/me/shop/web", "/home/me/shop"]);
+    assert_eq!(p[0].place, "Ubuntu");
+    assert!(p[0].probed && p[0].git);
+    assert!(p[3].made && !p[3].git);
+}
+
+#[test]
+fn email_mismatch_both_ways_and_suggestion() {
+    let mut s = setup();
+    let (p, _) = s.run();
+    assert_eq!(p[0].mismatch, None, "personal repo, personal email");
+    assert_eq!(p[1].mismatch.as_deref(), Some("work-personal"));
+    assert_eq!(p[1].suggest_email.as_deref(), Some("me@acme.com"));
+    assert_eq!(p[2].mismatch, None);
+    s.labels.insert("ssh:gh-me".into(), "work".into());
+    s.labels.insert("ssh:gh-work".into(), "personal".into());
+    let (p, _) = s.run();
+    assert_eq!(p[2].mismatch.as_deref(), Some("personal-work"));
+    assert_eq!(p[2].suggest_email.as_deref(), Some("me@gmail.com"));
+    s.ok.insert("/home/me/work2".into());
+    assert_eq!(s.run().0[2].mismatch, None, "It's fine hides it");
+}
+
+#[test]
+fn accounts_found() {
+    let (_, a) = setup().run();
+    let keys: Vec<(&str, Option<&str>)> = a.iter().map(|x| (x.key.as_str(), x.label.as_deref())).collect();
+    assert!(keys.contains(&("ssh:gh-me", Some("personal"))), "{keys:?}");
+    assert!(keys.contains(&("ssh:gh-work", Some("work"))), "{keys:?}");
+    assert!(keys.contains(&("default:github.com", None)), "gh login: {keys:?}");
+    assert!(!keys.iter().any(|(k, _)| *k == "ssh:box"), "not a git host");
+    let login = a.iter().find(|x| x.key == "default:github.com").unwrap();
+    assert_eq!(login.name, "worker");
+    assert_eq!(login.via, "gh login");
+}
+
+#[test]
+fn unprobed_project_still_listed() {
+    let mut s = setup();
+    s.facts.clear();
+    let (p, _) = s.run();
+    assert_eq!(p.len(), 5);
+    assert!(!p[0].probed);
+}
+
+#[test]
+fn new_folder_names() {
+    assert!(valid_project_name("ezzio-project"));
+    assert!(valid_project_name("a.b_c-1"));
+    for bad in ["", ".", "..", "a/b", "a\\b", "a b", &"x".repeat(101)] {
+        assert!(!valid_project_name(bad), "{bad}");
+    }
+    let t = tempfile::tempdir().unwrap();
+    fs::create_dir(t.path().join("ezzio-project")).unwrap();
+    fs::create_dir(t.path().join("ezzio-project-2")).unwrap();
+    assert_eq!(next_free_name(t.path(), "ezzio-project").unwrap(), "ezzio-project-3");
+    assert_eq!(create_project_dir(t.path(), "ezzio-project").unwrap(), "ezzio-project-3");
+    assert!(t.path().join("ezzio-project-3").is_dir());
+    assert_eq!(create_project_dir(t.path(), "fresh").unwrap(), "fresh");
+    assert!(create_project_dir(&t.path().join("nope"), "x").is_err());
+    assert!(create_project_dir(t.path(), "../x").is_err());
+}
+
+fn session(id: &str, cwd: &str, dir: &str, hour: u32) -> IndexedSession {
+    IndexedSession {
+        id: id.into(),
+        config_dir: dir.into(),
+        path: format!("/s/{id}.jsonl"),
+        archive_path: None,
+        from_archive: false,
+        project: "p".into(),
+        cwd: Some(cwd.into()),
+        title: "t".into(),
+        title_is_ai: false,
+        org_ids: vec![],
+        started_at: None,
+        last_activity: Some(Utc.with_ymd_and_hms(2026, 12, 1, hour, 0, 0).unwrap()),
+        prompts: 1,
+        waiting_on_claude: false,
+        background: vec![],
+        current_skill: None,
+        skills_used: vec![],
+        skill_uses: Default::default(),
+        stamp: FileStamp { mtime_ms: 1, size: 1 },
+    }
+}
+
+#[test]
+fn db_folders_once_each_newest_first() {
+    let t = tempfile::tempdir().unwrap();
+    let i = Index::open(&t.path().join("e.db")).unwrap();
+    let now = Utc::now();
+    i.upsert_session(&session("a", "/home/me/repo", "work-dir", 9), now).unwrap();
+    i.upsert_session(&session("b", "/home/me/repo", "personal-dir", 11), now).unwrap();
+    i.upsert_session(&session("c", "/home/me/other", "work-dir", 10), now).unwrap();
+    i.upsert_session(&session("d", "/tmp/claude-1000/x", "work-dir", 12), now).unwrap();
+    i.upsert_session(&session("e", "/tmp", "work-dir", 12), now).unwrap();
+    i.upsert_session(&session("f", r"C:\Users\me\AppData\Local\Temp\x", "w", 12), now).unwrap();
+    let f = i.project_folders().unwrap();
+    let got: Vec<(&str, &str)> = f.iter().map(|x| (x.cwd.as_str(), x.config_dir.as_str())).collect();
+    assert_eq!(got, [("/home/me/repo", "personal-dir"), ("/home/me/other", "work-dir")]);
+}
+
+#[test]
+fn db_labels_ok_and_made() {
+    let t = tempfile::tempdir().unwrap();
+    let i = Index::open(&t.path().join("e.db")).unwrap();
+    i.set_git_label("ssh:a", Some("work")).unwrap();
+    i.set_git_label("ssh:b", Some("personal")).unwrap();
+    i.set_git_label("ssh:b", None).unwrap();
+    assert!(i.set_git_label("ssh:c", Some("boss")).is_err());
+    assert_eq!(i.git_labels().unwrap(), HashMap::from([("ssh:a".to_string(), "work".to_string())]));
+    i.set_email_ok("/home/me/w").unwrap();
+    assert!(i.email_ok().unwrap().contains("/home/me/w"));
+    i.add_made_project("/home/me/new", WSL).unwrap();
+    assert!(i.made_projects().unwrap().contains("/home/me/new"));
+}
