@@ -97,6 +97,18 @@ export type ConnectItem = {
 };
 
 export type VaultStatus = { has_pin: boolean; unreadable: boolean; count: number; erased: number; working: boolean; open: boolean; wait: number };
+export type HostKind = "github" | "gitlab" | "bitbucket" | "bitbucketserver" | "other";
+export type RemoteInfo = { kind: HostKind; hostname: string; path: string; account_key: string; account_name: string; how: string; web_url: string | null; pr_repo: string | null };
+export type Project = {
+  path: string; name: string; folders: string[]; config_dir: string; place: string; last: string | null;
+  probed: boolean; exists: boolean; git: boolean; url: string | null; remote: RemoteInfo | null;
+  branch: string | null; upstream: boolean; ahead: number; behind: number; changed: number; commits: number | null;
+  email: string | null; email_personal: boolean | null; label: "personal" | "work" | null;
+  mismatch: "work-personal" | "personal-work" | null; suggest_email: string | null;
+  ai: boolean[]; made: boolean; prs: number | null; prs_note: string | null;
+};
+export type GitAccount = { key: string; kind: HostKind; name: string; via: string; label: "personal" | "work" | null };
+export type ProjectList = { projects: Project[]; accounts: GitAccount[]; busy: boolean; notes: string[] };
 export type SecretRow = { id: string; kind: string; name: string; hint: string; found_at: string | null; places: { session_id: string; place: string; at: string | null }[] };
 
 export const api = {
@@ -158,6 +170,14 @@ export const api = {
   cleanUpPreview: (days: number) => invoke<{ count: number; bytes: number }>("clean_up_preview", { days }),
   cleanUp: (days: number) => invoke<void>("clean_up", { days }),
   openLink: (url: string) => invoke<void>("open_link", { url }),
+  listProjects: () => invoke<ProjectList>("list_projects"),
+  refreshProjects: () => invoke<void>("refresh_projects"),
+  fetchProject: (place: string, path: string) => invoke<void>("fetch_project", { place, path }),
+  setRepoEmail: (place: string, path: string, email: string) => invoke<void>("set_repo_email", { place, path, email }),
+  setGitLabel: (key: string, label: "personal" | "work" | null) => invoke<void>("set_git_label", { key, label }),
+  emailIsFine: (path: string) => invoke<void>("email_is_fine", { path }),
+  projectFolderPreview: (configDir: string, parent: string, name: string) => invoke<string>("project_folder_preview", { configDir, parent, name }),
+  createProjectFolder: (configDir: string, parent: string, name: string) => invoke<string>("create_project_folder", { configDir, parent, name }),
   listSkills: (configDir: string) => invoke<SkillList>("list_skills", { configDir }),
   skillSessions: (configDir: string, names: string[]) => invoke<[string, string | null][]>("skill_sessions", { configDir, names }),
   skillSwitchPreview: (configDir: string, what: Switch, on: boolean) => invoke<{ path: string; before: string; after: string }>("skill_switch_preview", { configDir, what, on }),
@@ -228,6 +248,7 @@ export const onPtyExit = (cb: (id: number, code: number | null) => void): Promis
 
 export const onFilesChanged = (cb: () => void): Promise<UnlistenFn> => listen("files-changed", () => cb());
 
+export const onProjectsChanged = (cb: () => void): Promise<UnlistenFn> => listen("projects-changed", () => cb());
 export const onVaultChanged = (cb: () => void): Promise<UnlistenFn> => listen("vault-changed", () => cb());
 
 export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("tabs-changed", () => cb());

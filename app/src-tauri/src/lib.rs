@@ -5,6 +5,7 @@ mod batch;
 mod discover;
 mod files_cmds;
 mod ocr;
+mod projects_cmds;
 mod pty;
 mod scanner;
 mod setup_cmds;
@@ -1085,6 +1086,7 @@ pub fn run() {
             };
             app.manage(setup_cmds::Setup::new(root, config));
             app.manage(vault_cmds::Session::default());
+            app.manage(projects_cmds::Projects::default());
             let store = UnreadStore::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let index = Index::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let count = store.list().map(|l| l.len() as u32).unwrap_or(0);
@@ -1210,6 +1212,14 @@ pub fn run() {
             files_cmds::clean_up_preview,
             files_cmds::clean_up,
             files_cmds::open_link,
+            projects_cmds::list_projects,
+            projects_cmds::refresh_projects,
+            projects_cmds::fetch_project,
+            projects_cmds::set_repo_email,
+            projects_cmds::set_git_label,
+            projects_cmds::email_is_fine,
+            projects_cmds::project_folder_preview,
+            projects_cmds::create_project_folder,
             skills_cmds::list_skills,
             skills_cmds::skill_sessions,
             skills_cmds::skill_switch_preview,
