@@ -842,3 +842,64 @@ pub fn url_matches(url: &str, kind: HostKind, ssh: &[SshHost]) -> bool {
     let fold = |k: HostKind| if k == HostKind::BitbucketServer { HostKind::Bitbucket } else { k };
     classify(url, ssh, &[]).is_some_and(|r| fold(r.kind) == fold(kind) && r.path.contains('/'))
 }
+
+// ---- Part 2: Add missing pieces ----
+
+/// `scripts/check` as Ezzio writes it: runs the tests of the stacks it finds.
+pub const CHECK_TEMPLATE: &str = r#"#!/bin/sh
+# One command to run before saying "done": format, lint, types, tests.
+# Made by Ezzio (see docs/ai-project-structure.md). Replace or extend these
+# lines with this project's real checks.
+set -e
+cd "$(dirname "$0")/.."
+ran=0
+if [ -f package.json ]; then npm test --if-present; ran=1; fi
+if [ -f Cargo.toml ]; then cargo test; ran=1; fi
+if [ -f composer.json ] && grep -q '"test"' composer.json; then composer test; ran=1; fi
+if [ -f pyproject.toml ] || [ -f pytest.ini ]; then python3 -m pytest; ran=1; fi
+if [ -f go.mod ]; then go test ./...; ran=1; fi
+[ "$ran" = 1 ] || echo "scripts/check: no checks yet. Add this project's tests here."
+"#;
+
+/// Writes the simple pieces (args: folder, then `1`/`0` for CLAUDE.md,
+/// .gitignore lines, scripts/check). Never replaces a file (`set -C`); only
+/// appends the missing lines to `.gitignore`.
+pub fn pieces_script() -> String {
+    format!(
+        r#"cd "$1" || exit 1
+set -C
+if [ "$2" = 1 ] && [ ! -e CLAUDE.md ]; then printf '%s\n' '@AGENTS.md' > CLAUDE.md || exit 1; fi
+if [ "$3" = 1 ]; then
+if [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ]; then printf '\n' >> .gitignore; fi
+for l in .env .audit/ .claude/settings.local.json; do grep -qxF "$l" .gitignore 2>/dev/null || printf '%s\n' "$l" >> .gitignore || exit 1; done
+fi
+if [ "$4" = 1 ] && [ ! -e scripts/check ]; then
+mkdir -p scripts && cat > scripts/check <<'EZZIO_EOF' || exit 1
+{CHECK_TEMPLATE}EZZIO_EOF
+chmod +x scripts/check
+fi
+"#
+    )
+}
+
+/// The first prompt for the Claude session that writes the pieces needing
+/// judgement, in one line; empty when none is missing. `ai` as in [`Probe`].
+pub fn pieces_prompt(ai: [bool; 5], claude_exists: bool, app: &str) -> String {
+    let mut asks: Vec<String> = Vec::new();
+    if !ai[0] {
+        asks.push("Write AGENTS.md (under about 150 lines), the one instruction file every AI tool reads: what the project is in two sentences; how to install, run it and run scripts/check; where things live (point to folders, don't copy code); conventions tools can't enforce; a never-do list (for example never commit .env); and the line \"To prove a change works, use the verify-APP skill.\"".replace("APP", app));
+    }
+    if !ai[1] && claude_exists {
+        asks.push("Add the line @AGENTS.md at the top of CLAUDE.md, keeping everything else in it as it is.".into());
+    }
+    if !ai[2] {
+        asks.push(format!("Create the verify skill .claude/skills/verify-{app}/SKILL.md with YAML frontmatter (name: verify-{app}, and a description naming the app and when to use it) and the sections Run, Isolate, Drive, Evidence and Cleanup, written from this repo's real commands with no placeholders; plus the feature map in .claude/skills/verify-{app}/features/: a README.md index and one file for each of the top 3 to 5 user-facing features, each with the sections Sub-features, How to get to it (user POV), Driving it, and Gotchas. Then run the skill once end to end; if a journey can't pass, note why under Gotchas instead of weakening it. The verify skill follows Lauren Tan's pstack (MIT, github.com/cursor/plugins/tree/main/pstack): credit it in SKILL.md."));
+    }
+    if asks.is_empty() {
+        return String::new();
+    }
+    format!(
+        "Set up this project for AI tools, following the AI-ready project structure. Read the code first so everything you write is true for this project. {} Don't change any other file, and show me each file before writing it.",
+        asks.join(" ")
+    )
+}

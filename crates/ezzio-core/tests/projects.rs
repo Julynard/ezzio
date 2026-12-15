@@ -508,3 +508,53 @@ fn connect_steps_run_on_a_folder_with_odd_name() {
     let log = Command::new("git").args(["--git-dir", remote.to_str().unwrap(), "log", "--oneline", "main"]).output().unwrap();
     assert!(String::from_utf8_lossy(&log.stdout).contains("First commit"));
 }
+
+// ---- Part 2: Add missing pieces ----
+
+use ezzio_core::projects::{pieces_prompt, pieces_script};
+
+#[test]
+fn pieces_on_an_empty_folder() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path().join("a b'c");
+    fs::create_dir(&d).unwrap();
+    let (ok, out) = sh_run(&pieces_script(), &[d.display().to_string(), "1".into(), "1".into(), "1".into()]);
+    assert!(ok, "{out}");
+    assert_eq!(fs::read_to_string(d.join("CLAUDE.md")).unwrap(), "@AGENTS.md\n");
+    assert_eq!(fs::read_to_string(d.join(".gitignore")).unwrap(), ".env\n.audit/\n.claude/settings.local.json\n");
+    let check = d.join("scripts/check");
+    assert!(fs::read_to_string(&check).unwrap().starts_with("#!/bin/sh\n"));
+    use std::os::unix::fs::PermissionsExt;
+    assert!(fs::metadata(&check).unwrap().permissions().mode() & 0o111 != 0, "executable");
+}
+
+#[test]
+fn pieces_never_replace_files() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    fs::write(d.join("CLAUDE.md"), "mine\n").unwrap();
+    fs::create_dir(d.join("scripts")).unwrap();
+    fs::write(d.join("scripts/check"), "mine\n").unwrap();
+    fs::write(d.join(".gitignore"), "node_modules/\n.env").unwrap();
+    let (ok, out) = sh_run(&pieces_script(), &[d.display().to_string(), "1".into(), "1".into(), "1".into()]);
+    assert!(ok, "{out}");
+    assert_eq!(fs::read_to_string(d.join("CLAUDE.md")).unwrap(), "mine\n");
+    assert_eq!(fs::read_to_string(d.join("scripts/check")).unwrap(), "mine\n");
+    assert_eq!(fs::read_to_string(d.join(".gitignore")).unwrap(), "node_modules/\n.env\n.audit/\n.claude/settings.local.json\n");
+    // Only what was asked for.
+    let e = tempfile::tempdir().unwrap();
+    sh_run(&pieces_script(), &[e.path().display().to_string(), "0".into(), "1".into(), "0".into()]);
+    assert!(!e.path().join("CLAUDE.md").exists() && !e.path().join("scripts").exists());
+}
+
+#[test]
+fn prompt_names_only_missing_pieces() {
+    let p = pieces_prompt([false, false, false, true, true], true, "shop");
+    assert!(p.contains("AGENTS.md") && p.contains("verify-shop") && p.contains("@AGENTS.md") && p.contains("pstack"), "{p}");
+    assert!(!p.contains('\n'), "one line");
+    let only_skill = pieces_prompt([true, true, false, true, true], true, "shop");
+    assert!(!only_skill.contains("Write AGENTS.md"), "{only_skill}");
+    assert!(only_skill.contains("verify-shop"));
+    assert_eq!(pieces_prompt([true, true, true, false, false], true, "shop"), "");
+    assert!(!pieces_prompt([true, false, true, true, true], false, "shop").contains("CLAUDE.md"), "no CLAUDE.md yet: the template writes it");
+}
