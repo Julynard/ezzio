@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use ezzio_core::launch::unc_for;
 use ezzio_core::projects::{
-    assemble, create_project_dir, next_free_name, parse_probe, parse_prs, place_of, GitAccount, Inputs, PlaceFacts, Project, PRS, PROBE,
+    assemble, create_project_dir, next_free_name, parse_probe, parse_prs, place_of, stdin_script, GitAccount, Inputs, PlaceFacts, Project, PRS,
+    PROBE,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -28,6 +29,8 @@ pub struct Projects {
     prs: Mutex<HashMap<String, Option<u32>>>,
     notes: Mutex<Vec<String>>,
     busy: AtomicBool,
+    /// Asked for again while busy: read once more when done.
+    again: AtomicBool,
 }
 
 #[derive(Serialize)]
@@ -39,13 +42,16 @@ pub struct ProjectList {
     notes: Vec<String>,
 }
 
-/// Runs `script` with `sh` in a place, folders and values as arguments.
-/// Returns what it printed and whether it exited 0; None when it didn't start
-/// or ran out of time.
+/// Runs `script` with `sh` in a place; `args` reach it as `$1`, `$2`… through
+/// stdin (see `stdin_script`). Returns what it printed and whether it exited
+/// 0; None when it didn't start or ran out of time.
 fn run(place: &str, script: &str, args: &[String], timeout: Duration) -> Option<(bool, String)> {
-    let mut cmd = command(place, script)?;
-    cmd.args(args);
-    let out = ezzio_core::sources::output_with_timeout(cmd, timeout)?;
+    if args.iter().any(|a| a.contains(['\n', '\r'])) {
+        return None;
+    }
+    let cmd = command(place, &stdin_script(script))?;
+    let input: String = args.iter().map(|a| format!("{a}\n")).collect();
+    let out = ezzio_core::sources::output_with_input(cmd, input.into_bytes(), timeout)?;
     Some((out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()))
 }
 
@@ -105,13 +111,28 @@ fn emit(app: &AppHandle) {
 }
 
 /// Reads git in every place in the background: the probe first, then open PRs.
+/// Asked again while reading, it reads once more when done.
 fn start(app: AppHandle) {
-    if app.state::<Projects>().busy.swap(true, Ordering::SeqCst) {
+    let st = app.state::<Projects>();
+    if st.busy.swap(true, Ordering::SeqCst) {
+        st.again.store(true, Ordering::SeqCst);
         return;
     }
     emit(&app);
-    thread::spawn(move || {
-        let folders = with_index(&app, |i| i.project_folders()).unwrap_or_default();
+    thread::spawn(move || loop {
+        read_all(&app);
+        let st = app.state::<Projects>();
+        st.busy.store(false, Ordering::SeqCst);
+        emit(&app);
+        if !st.again.swap(false, Ordering::SeqCst) || st.busy.swap(true, Ordering::SeqCst) {
+            break;
+        }
+    });
+}
+
+fn read_all(app: &AppHandle) {
+    {
+        let folders = with_index(app, |i| i.project_folders()).unwrap_or_default();
         let mut by_place: HashMap<String, Vec<String>> = HashMap::new();
         for f in &folders {
             by_place.entry(place_of(&f.config_dir)).or_default().push(f.cwd.clone());
@@ -135,10 +156,10 @@ fn start(app: AppHandle) {
             }
         }
         *app.state::<Projects>().notes.lock().unwrap() = notes;
-        emit(&app);
+        emit(app);
 
         // Open PRs, for GitHub repos, through gh in the place they are in.
-        let list = list(&app).map(|l| l.projects).unwrap_or_default();
+        let list = list(app).map(|l| l.projects).unwrap_or_default();
         let mut repos: HashMap<String, Vec<String>> = HashMap::new();
         for p in &list {
             if let Some(r) = p.remote.as_ref().and_then(|r| r.pr_repo.clone()) {
@@ -153,9 +174,7 @@ fn start(app: AppHandle) {
                 app.state::<Projects>().prs.lock().unwrap().extend(parse_prs(&text));
             }
         }
-        app.state::<Projects>().busy.store(false, Ordering::SeqCst);
-        emit(&app);
-    });
+    }
 }
 
 fn list(app: &AppHandle) -> Result<ProjectList, String> {

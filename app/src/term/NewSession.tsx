@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type ConfigDirInfo, type Project } from "../api";
+import { api, onProjectsChanged, type ConfigDirInfo, type Project } from "../api";
 import type { TabTarget } from "./tabs";
 import { useAccounts } from "../accounts/context";
 import { Dropdown } from "../ui/Dropdown";
@@ -26,7 +26,13 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
   const [byRule, setByRule] = useState(false);
   useEffect(() => {
     api.configDirs().then(setDirs);
-    api.listProjects().then((l) => setProjects(l.projects.filter((p) => p.exists)), () => setProjects([]));
+    // Git facts merge folders of one repo and drop missing ones: ask for them
+    // and take the list again as they come in.
+    const load = () => api.listProjects().then((l) => setProjects(l.projects.filter((p) => p.exists)), () => setProjects((p) => p ?? []));
+    load();
+    api.refreshProjects().catch(() => {});
+    const sub = onProjectsChanged(load);
+    return () => { sub.then((off) => off()); };
   }, []);
   const ruleDir = (org: string | null) => (org ? accounts.find((a) => a.org === org)?.login_dir ?? null : null);
   const typed = mode === "existing" && isTypedPath(query) ? query.trim() : "";

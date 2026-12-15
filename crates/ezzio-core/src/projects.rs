@@ -7,10 +7,14 @@
 use serde::Serialize;
 use std::collections::HashMap;
 
-/// Prints, for each folder argument, a block starting `@<folder>`, then
+/// Run through [`stdin_script`], folders as arguments. Never takes git's
+/// optional locks, so it doesn't get in the way of a commit. Prints, for each
+/// folder, a block starting
+/// `@<folder>`, then
 /// `H <home>`, the lines of `~/.ssh/config` as `S <line>`, and from `gh`'s
 /// `hosts.yml` only host and `user:` lines as `G <line>` (never a token).
-pub const PROBE: &str = r#"for d in "$@"; do
+pub const PROBE: &str = r#"export GIT_OPTIONAL_LOCKS=0
+for d in "$@"; do
 printf '@%s\n' "$d"
 if [ ! -d "$d" ]; then echo 'exists 0'; continue; fi
 echo 'exists 1'
@@ -40,6 +44,13 @@ printf 'H %s\n' "$HOME"
 [ -f "$HOME/.config/gh/hosts.yml" ] && grep -E '^[^[:space:]#]|^[[:space:]]+user:' "$HOME/.config/gh/hosts.yml" | grep -v token | sed 's/^/G /'
 true
 "#;
+
+/// `script` with its arguments read from stdin, one per line, into `$1`, `$2`…
+/// Folders go this way, not on the command line: Git for Windows' `sh.exe`
+/// treats `'` in an argument as a quote.
+pub fn stdin_script(script: &str) -> String {
+    format!("set --\nwhile IFS= read -r a; do set -- \"$@\" \"$a\"; done\n{script}")
+}
 
 /// Open PR counts through `gh`: arguments are `host/owner/repo`; prints
 /// `<arg>\t<count>`, or `?` when gh can't tell. Prints nothing without gh.
@@ -104,7 +115,7 @@ pub fn parse_probe(out: &str) -> PlaceFacts {
         match key {
             "exists" => p.exists = val == "1",
             "top" => p.top = Some(val.to_string()),
-            "url" => p.url = Some(val.to_string()),
+            "url" => p.url = Some(without_password(val)),
             "email" => p.email = Some(val.to_string()),
             "commits" => p.commits = val.trim().parse().ok(),
             "changed" => p.changed = val.trim().parse().unwrap_or(0),
@@ -283,6 +294,20 @@ pub fn classify(url: &str, ssh: &[SshHost], gh: &[(String, String)]) -> Option<R
     };
     let pr_repo = (kind == HostKind::GitHub).then(|| format!("{lower}/{path}"));
     Some(RemoteInfo { kind, hostname, path, account_key, account_name, how, web_url, pr_repo })
+}
+
+/// A remote URL without a password or token: `https://user:secret@h/x` gives
+/// `https://h/x`. A user name alone is kept.
+pub fn without_password(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_string() };
+    let (auth, path) = rest.split_once('/').map_or((rest, ""), |(a, p)| (a, p));
+    match auth.rsplit_once('@') {
+        Some((cred, host)) if cred.contains(':') => {
+            let slash = if rest.contains('/') { "/" } else { "" };
+            format!("{scheme}://{host}{slash}{path}")
+        }
+        _ => url.to_string(),
+    }
 }
 
 /// (ssh?, host, port, path) of a remote URL; None for local paths.

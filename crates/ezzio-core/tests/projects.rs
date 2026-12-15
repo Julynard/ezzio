@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use ezzio_core::projects::{
-    classify, email_is_personal, parse_gh_hosts, parse_probe, parse_prs, parse_ssh_config, HostKind, SshHost, PROBE,
+    classify, email_is_personal, parse_gh_hosts, parse_probe, parse_prs, parse_ssh_config, stdin_script, HostKind, SshHost, PROBE,
 };
 
 fn lines(s: &str) -> Vec<String> {
@@ -115,6 +115,31 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&ok.stderr));
 }
 
+/// Runs PROBE with the folders on stdin, one per line, as the app does.
+fn run_probe(dirs: &[std::path::PathBuf], home: &Path) -> String {
+    use std::io::Write;
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg(stdin_script(PROBE))
+        .env("HOME", home)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("XDG_CONFIG_HOME", "/nonexistent")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input: String = dirs.iter().map(|d| format!("{}\n", d.display())).collect();
+    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+}
+
+#[test]
+fn probe_hides_credentials_in_remote_urls() {
+    let f = parse_probe("@/r\nexists 1\ntop /r\nurl https://x-access-token:hunter2@github.com/o/r.git\n@/s\nexists 1\ntop /s\nurl https://me@gitlab.com/o/s\n");
+    assert_eq!(f.probes[0].url.as_deref(), Some("https://github.com/o/r.git"));
+    assert_eq!(f.probes[1].url.as_deref(), Some("https://me@gitlab.com/o/s"), "a user name alone is kept");
+}
+
 #[test]
 fn probe_real_repos() {
     let t = tempfile::tempdir().unwrap();
@@ -160,17 +185,13 @@ fn probe_real_repos() {
     let missing = t.path().join("gone");
 
     let dirs = [repo.join("sub"), empty.clone(), detached.clone(), plain.clone(), missing.clone()];
-    let out = Command::new("sh")
-        .arg("-c")
-        .arg(PROBE)
-        .arg("sh")
-        .args(&dirs)
-        .env("HOME", &home)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("XDG_CONFIG_HOME", "/nonexistent")
-        .output()
-        .unwrap();
-    let text = String::from_utf8(out.stdout).unwrap();
+    // A stale index entry: git status would rewrite the index unless told not to.
+    let index = repo.join(".git/index");
+    let before = fs::metadata(&index).unwrap().modified().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    fs::write(repo.join("b"), "b").unwrap();
+    let text = run_probe(&dirs, &home);
+    assert_eq!(fs::metadata(&index).unwrap().modified().unwrap(), before, "the probe must not write the index");
     assert!(!text.contains("SECRET"), "token leaked");
     let f = parse_probe(&text);
     assert_eq!(f.probes.len(), 5);
@@ -389,4 +410,12 @@ fn db_labels_ok_and_made() {
     assert!(i.email_ok().unwrap().contains("/home/me/w"));
     i.add_made_project("/home/me/new", WSL).unwrap();
     assert!(i.made_projects().unwrap().contains("/home/me/new"));
+}
+
+#[test]
+fn stdin_script_gives_lines_as_arguments() {
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c").arg(stdin_script(r#"printf '[%s]' "$@"; printf '%s' "$#""#));
+    let out = ezzio_core::sources::output_with_input(cmd, b"/a b/it's\n[x]*\n".to_vec(), std::time::Duration::from_secs(5)).unwrap();
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "[/a b/it's][[x]*]2");
 }

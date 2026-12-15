@@ -44,15 +44,15 @@ seeing which account and which email a repo uses is the main point.
 
 ## How it works
 
-**Folders.** Distinct `cwd`s of non-archived sessions, each with its newest
+**Folders.** Distinct `cwd`s of all sessions in Ezzio's list (archived ones too: the folder is still a project; deleted ones are already gone from it), each with its newest
 session's config dir (that tells WSL distro or native Windows, and which
 account starts "New Claude session here"). Folders inside the same git
 repo merge into one project at the repo's top level.
 
 **One probe per place.** Git facts come from one `sh` script per WSL distro
-(`wsl.exe -d <distro> -e sh -c <script> sh <folders…>`), and for native
+(`wsl.exe -d <distro> -e sh -c <script>`, folders on stdin), and for native
 Windows folders from Git for Windows' `sh.exe` (skipped with a note when Git
-isn't installed). Folders are arguments, never pasted into the script. The
+isn't installed). Folders reach the script on stdin, one per line, never pasted into it or put on the command line (Git for Windows' `sh.exe` treats `'` in an argument as a quote). The probe sets `GIT_OPTIONAL_LOCKS=0` so it never locks a repo. Remote URLs lose any password or token before they are kept. The
 script prints, per folder: exists, top level, branch, origin URL, effective
 `user.email`, changed-file count, ahead/behind, commit count, and the 5
 AI-setup checks; then `~/.ssh/config` and the safe lines of `gh`'s
