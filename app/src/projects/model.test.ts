@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../api";
-import { accountText, aiText, filterProjects, hostCounts, hostOf, shortPath, statusText } from "./model";
+import { accountText, aiText, repoName, filterProjects, hostCounts, hostOf, shortPath, statusText } from "./model";
 
 const base: Project = {
   path: "/home/me/shop", name: "shop", folders: ["/home/me/shop"], config_dir: "c", place: "Ubuntu", last: null,
@@ -51,5 +51,14 @@ describe("text", () => {
     expect(accountText(p({ remote: { ...base.remote!, account_name: "me" } }))).toBe("me");
     expect(accountText(p({ remote: null }))).toBe("Local git only");
     expect(accountText(p({ remote: null, git: false }))).toBe("No git yet");
+  });
+});
+
+describe("repoName", () => {
+  it("cleans a folder name into a repository name", () => {
+    expect(repoName("My App")).toBe("My-App");
+    expect(repoName("a'b (copy)")).toBe("a-b-copy");
+    expect(repoName("shop")).toBe("shop");
+    expect(repoName("...")).toBe("project");
   });
 });

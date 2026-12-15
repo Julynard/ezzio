@@ -72,3 +72,9 @@ export function accountText(p: Project): string {
   const owner = p.remote.path.split("/")[0];
   return owner === p.remote.account_name ? owner : `${owner} (${p.remote.account_name})`;
 }
+
+/** A folder name as a repository name: only letters, digits, `.`, `_`, `-`. */
+export function repoName(folder: string): string {
+  const n = folder.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+  return n || "project";
+}

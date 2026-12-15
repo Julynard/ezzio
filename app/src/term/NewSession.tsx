@@ -19,7 +19,9 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
   const [query, setQuery] = useState("");
   const [name, setName] = useState(DEFAULT_NAME);
   const [parent, setParent] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ path: string | null; error: string }>({ path: null, error: "" });
+  // The preview names the inputs it was made for, so Enter never creates a
+  // folder other than the one on screen.
+  const [preview, setPreview] = useState<{ path: string | null; error: string; for: string }>({ path: null, error: "", for: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // An account picked by hand always wins over a folder rule.
@@ -63,10 +65,11 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
     [dir, projects, accountDirs.join("\n"), own.join("\n"), others.join("\n")]);
   const where = parent ?? suggested;
   useEffect(() => {
-    if (mode !== "new" || !dir || !where.trim() || !name.trim()) { setPreview({ path: null, error: "" }); return; }
+    const key = `${dir}\n${where}\n${name}`;
+    if (mode !== "new" || !dir || !where.trim() || !name.trim()) { setPreview({ path: null, error: "", for: key }); return; }
     let live = true;
     const t = setTimeout(() => api.projectFolderPreview(dir, where, name).then(
-      (path) => live && setPreview({ path, error: "" }), (e) => live && setPreview({ path: null, error: String(e) })), 200);
+      (path) => live && setPreview({ path, error: "", for: key }), (e) => live && setPreview({ path: null, error: String(e), for: key })), 200);
     return () => { live = false; clearTimeout(t); };
   }, [mode, dir, where, name]);
 
@@ -88,11 +91,12 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
     }
   };
   const go = () => {
-    if (mode === "new") { if (preview.path) create(); return; }
+    if (mode === "new") { if (preview.path && current) create(); return; }
     if (typed) start(dir, typed);
     else if (list[0]) startProject(list[0]);
   };
-  const canGo = !!dir && !busy && (mode === "new" ? !!preview.path : !!typed || list.length > 0);
+  const current = preview.for === `${dir}\n${where}\n${name}`;
+  const canGo = !!dir && !busy && (mode === "new" ? !!preview.path && current : !!typed || list.length > 0);
   const keys = (e: React.KeyboardEvent) => { if (e.key === "Enter" && canGo) go(); if (e.key === "Escape") onCancel(); };
 
   return (
@@ -112,7 +116,7 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
               {!typed && projects === null && <span className="meta">Reading projects…</span>}
               {!typed && projects && list.length === 0 && <span className="meta">{query.trim() ? "No project matches. Type a folder path to use any folder." : "No projects yet."}</span>}
               {!typed && list.map((p) => (
-                <button key={p.path} className="side-item pick" onClick={() => startProject(p)}>
+                <button key={`${p.place}\n${p.path}`} className="side-item pick" onClick={() => startProject(p)}>
                   <span className="pickname">{p.name}{p.made && <span className="madetag">Made by Ezzio</span>}</span>
                   <span className="mono meta">{shortPath(p.path)}</span>
                 </button>

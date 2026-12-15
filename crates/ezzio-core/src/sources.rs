@@ -45,35 +45,55 @@ pub fn output_with_timeout(mut cmd: std::process::Command, timeout: Duration) ->
 }
 
 /// [`output_with_timeout`] with `input` written to the command's stdin.
-pub fn output_with_input(mut cmd: std::process::Command, input: Vec<u8>, timeout: Duration) -> Option<std::process::Output> {
+pub fn output_with_input(cmd: std::process::Command, input: Vec<u8>, timeout: Duration) -> Option<std::process::Output> {
+    let (status, stdout) = output_partial(cmd, input, timeout);
+    Some(std::process::Output { status: status?, stdout, stderr: Vec::new() })
+}
+
+/// Runs a command with `input` on stdin; returns its exit status (None when it
+/// didn't start or ran out of time, then it is killed) and what it printed
+/// until then.
+pub fn output_partial(mut cmd: std::process::Command, input: Vec<u8>, timeout: Duration) -> (Option<std::process::ExitStatus>, Vec<u8>) {
     use std::io::{Read, Write};
     use std::process::Stdio;
-    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
-    let mut stdin = child.stdin.take()?;
+    let Ok(mut child) = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return (None, Vec::new()) };
+    let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else { return (None, Vec::new()) };
     let writer = thread::spawn(move || {
         let _ = stdin.write_all(&input);
     });
-    let mut stdout = child.stdout.take()?;
+    // Read in chunks so whatever came before a timeout is kept.
+    let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = got.clone();
     let reader = thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout.read_to_end(&mut buf);
-        buf
+        let mut buf = [0u8; 8192];
+        while let Ok(n) = stdout.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            sink.lock().unwrap().extend_from_slice(&buf[..n]);
+        }
     });
     let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break status,
+            Ok(Some(status)) => break Some(status),
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return None;
+                break None;
             }
         }
     };
     let _ = writer.join();
-    let stdout = reader.join().ok()?;
-    Some(std::process::Output { status, stdout, stderr: Vec::new() })
+    if status.is_some() {
+        let _ = reader.join();
+    } else {
+        // A killed child's children may keep the pipe open: don't wait for them.
+        thread::sleep(Duration::from_millis(50));
+    }
+    let out = got.lock().unwrap().clone();
+    (status, out)
 }
 
 pub fn parse_wsl_list(raw: &[u8]) -> Vec<String> {

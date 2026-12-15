@@ -52,6 +52,9 @@ fn valid_session_id(id: &str) -> bool {
 }
 
 pub fn launch_command(spec: &LaunchSpec) -> Result<Launch, CoreError> {
+    if spec.prompt.as_deref().is_some_and(|p| p.trim_start().starts_with('-')) {
+        return Err(CoreError::Invalid("A first prompt can't start with -.".into()));
+    }
     for id in spec.resume.iter().chain(spec.new_session_id.iter()) {
         if !valid_session_id(id) {
             return Err(CoreError::Invalid(format!("Not a session id: {id}")));

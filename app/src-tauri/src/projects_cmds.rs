@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use ezzio_core::launch::unc_for;
 use ezzio_core::projects::{
-    connect_steps, pieces_prompt, pieces_script, remote_url, secret_files, url_matches, valid_project_name, HostKind, Step, FIRST_FILES,
+    connect_options as options_for, connect_steps, join_child, pieces_look, pieces_prompt, pieces_script, ConnectOptions, remote_url, secret_files, url_matches, valid_project_name, HostKind, Step, FIRST_FILES,
     assemble, create_project_dir, next_free_name, parse_probe, parse_prs, place_of, stdin_script, GitAccount, Inputs, PlaceFacts, Project, PRS,
     PROBE,
 };
@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::with_index;
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
-const PR_TIMEOUT: Duration = Duration::from_secs(30);
+const PR_TIMEOUT: Duration = Duration::from_secs(20);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
@@ -54,6 +54,17 @@ fn run(place: &str, script: &str, args: &[String], timeout: Duration) -> Option<
     let input: String = args.iter().map(|a| format!("{a}\n")).collect();
     let out = ezzio_core::sources::output_with_input(cmd, input.into_bytes(), timeout)?;
     Some((out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()))
+}
+
+/// [`run`] that keeps what was printed before a timeout: (finished, output).
+fn run_partial(place: &str, script: &str, args: &[String], timeout: Duration) -> Option<(bool, String)> {
+    let cmd = command(place, &stdin_script(script))?;
+    let input: String = args.iter().map(|a| format!("{a}\n")).collect();
+    let (status, out) = ezzio_core::sources::output_partial(cmd, input.into_bytes(), timeout);
+    if status.is_none() && out.is_empty() {
+        return None;
+    }
+    Some((status.is_some(), String::from_utf8_lossy(&out).into_owned()))
 }
 
 #[cfg(windows)]
@@ -141,7 +152,7 @@ fn read_all(app: &AppHandle) {
         let runs: Vec<_> = by_place
             .into_iter()
             .map(|(place, dirs)| thread::spawn(move || {
-                let out = run(&place, PROBE, &dirs, PROBE_TIMEOUT);
+                let out = run_partial(&place, PROBE, &dirs, PROBE_TIMEOUT);
                 (place, out)
             }))
             .collect();
@@ -149,7 +160,10 @@ fn read_all(app: &AppHandle) {
         for r in runs {
             let Ok((place, out)) = r.join() else { continue };
             match out {
-                Some((_, text)) => {
+                Some((done, text)) => {
+                    if !done {
+                        notes.push(format!("Git took too long in {}; some folders show no git details.", if place == "native" { "Windows" } else { place.as_str() }));
+                    }
                     app.state::<Projects>().facts.lock().unwrap().insert(place, parse_probe(&text));
                 }
                 None if place == "native" => notes.push("Git for Windows isn't installed or didn't answer, so Windows folders show no git details.".to_string()),
@@ -171,8 +185,12 @@ fn read_all(app: &AppHandle) {
             }
         }
         for (place, rs) in repos {
-            if let Some((_, text)) = run(&place, PRS, &rs, PR_TIMEOUT) {
-                app.state::<Projects>().prs.lock().unwrap().extend(parse_prs(&text));
+            let got = run_partial(&place, PRS, &rs, PR_TIMEOUT).map(|(_, t)| parse_prs(&t)).unwrap_or_default();
+            let st = app.state::<Projects>();
+            let mut prs = st.prs.lock().unwrap();
+            // A repo gh didn't answer for is unknown, never "checking…" for good.
+            for r in rs {
+                prs.insert(r.clone(), got.get(&r).copied().flatten());
             }
         }
     }
@@ -278,16 +296,13 @@ fn disk_parent(config_dir: &str, parent: &str) -> Result<(PathBuf, char), String
     Ok((disk, sep))
 }
 
-fn joined(parent: &str, sep: char, name: &str) -> String {
-    format!("{}{sep}{name}", parent.trim().trim_end_matches(['/', '\\']))
-}
 
 /// Where a new project folder would go, or why it can't.
 #[tauri::command(async)]
 pub fn project_folder_preview(config_dir: String, parent: String, name: String) -> Result<String, String> {
     let (disk, sep) = disk_parent(&config_dir, &parent)?;
     let n = next_free_name(&disk, name.trim()).map_err(|e| e.to_string())?;
-    Ok(joined(&parent, sep, &n))
+    Ok(join_child(&parent, sep, &n))
 }
 
 /// Creates the folder (a free name, never an existing one), records it as made
@@ -296,7 +311,7 @@ pub fn project_folder_preview(config_dir: String, parent: String, name: String) 
 pub fn create_project_folder(app: AppHandle, config_dir: String, parent: String, name: String) -> Result<String, String> {
     let (disk, sep) = disk_parent(&config_dir, &parent)?;
     let n = create_project_dir(&disk, name.trim()).map_err(|e| e.to_string())?;
-    let path = joined(&parent, sep, &n);
+    let path = join_child(&parent, sep, &n);
     with_index(&app, |i| i.add_made_project(&path, &config_dir))?;
     emit(&app);
     Ok(path)
@@ -305,6 +320,7 @@ pub fn create_project_folder(app: AppHandle, config_dir: String, parent: String,
 // ---- Part 2: Connect to, Add missing pieces ----
 
 const STEP_TIMEOUT: Duration = Duration::from_secs(90);
+const PUSH_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// A listed project that still exists.
 fn project(app: &AppHandle, place: &str, path: &str) -> Result<Project, String> {
@@ -349,7 +365,14 @@ pub struct ConnectAsk {
 }
 
 fn plan(app: &AppHandle, a: &ConnectAsk) -> Result<(Vec<Step>, ConnectPlan), String> {
-    let p = project(app, &a.place, &a.path)?;
+    project(app, &a.place, &a.path)?;
+    // Read git again now: a commit or remote made in a terminal since the last
+    // read changes the steps.
+    let fresh = run(&a.place, PROBE, &[a.path.clone()], PROBE_TIMEOUT).map(|(_, t)| parse_probe(&t)).and_then(|f| f.probes.into_iter().next());
+    let Some(p) = fresh.filter(|p| p.exists) else {
+        return Err("Couldn't read git in that folder.".into());
+    };
+    let (git, commits) = (p.top.is_some(), p.commits.is_some());
     if p.url.is_some() {
         return Err("This project already has a remote.".into());
     }
@@ -367,7 +390,7 @@ fn plan(app: &AppHandle, a: &ConnectAsk) -> Result<(Vec<Step>, ConnectPlan), Str
             if !valid_project_name(name) {
                 return Err("Use letters, numbers, dots, dashes or underscores for the repository name.".into());
             }
-            let o = options(&facts);
+            let o = options_for(&facts);
             let Some(owner) = o.gh_user.filter(|_| kind == HostKind::GitHub) else {
                 return Err("Paste the address of the repository you created.".into());
             };
@@ -379,7 +402,7 @@ fn plan(app: &AppHandle, a: &ConnectAsk) -> Result<(Vec<Step>, ConnectPlan), Str
             (Some((format!("{owner}/{name}"), a.private)), remote_url(kind, &a.via, &owner, name))
         }
     };
-    let steps = connect_steps(p.git, p.commits.is_some(), gh_create, &url);
+    let steps = connect_steps(git, commits, gh_create, &url);
     let mut out = ConnectPlan { steps: steps.iter().map(Step::label).collect(), files: Vec::new(), file_count: 0, blocked: None };
     if steps.contains(&Step::FirstCommit) {
         let Some((true, text)) = run(&a.place, FIRST_FILES, &[a.path.clone()], PROBE_TIMEOUT) else {
@@ -408,31 +431,11 @@ impl ConnectAsk {
     }
 }
 
-#[derive(Serialize, Default)]
-pub struct ConnectOptions {
-    /// The gh login for github.com in that place.
-    gh_user: Option<String>,
-    /// SSH aliases there that lead to github.com.
-    aliases: Vec<String>,
-}
-
-fn options(facts: &PlaceFacts) -> ConnectOptions {
-    ConnectOptions {
-        gh_user: facts.gh.iter().find(|(h, _)| h.eq_ignore_ascii_case("github.com")).map(|(_, u)| u.clone()),
-        aliases: facts
-            .ssh
-            .iter()
-            .filter(|h| h.hostname.as_deref().is_some_and(|n| n.eq_ignore_ascii_case("github.com")))
-            .map(|h| h.alias.clone())
-            .collect(),
-    }
-}
-
 /// How a project in `place` can be put on GitHub.
 #[tauri::command(async)]
 pub fn connect_options(app: AppHandle, place: String) -> Result<ConnectOptions, String> {
     let facts = app.state::<Projects>().facts.lock().map_err(|e| e.to_string())?.get(&place).cloned().unwrap_or_default();
-    Ok(options(&facts))
+    Ok(options_for(&facts))
 }
 
 #[tauri::command(async)]
@@ -456,14 +459,18 @@ pub fn project_connect_run(app: AppHandle, ask: ConnectAsk) -> Result<ConnectRes
     }
     let mut r = ConnectResult { done: Vec::new(), failed: None };
     for step in steps {
-        match run(&ask.place, step.script(), &step.args(&ask.path), STEP_TIMEOUT) {
+        let time = if step == Step::Push { PUSH_TIMEOUT } else { STEP_TIMEOUT };
+        match run(&ask.place, step.script(), &step.args(&ask.path), time) {
             Some((true, _)) => r.done.push(step.label()),
             Some((false, text)) => {
                 r.failed = Some((step.label(), text.trim().chars().take(2000).collect()));
                 break;
             }
             None => {
-                r.failed = Some((step.label(), "It didn't finish in time.".into()));
+                r.failed = Some((
+                    step.label(),
+                    if step == Step::Push { "The push didn't finish within 5 minutes. It may still be going: check with git status later.".into() } else { "It didn't finish in time.".into() },
+                ));
                 break;
             }
         }
@@ -482,16 +489,9 @@ pub struct PiecesPlan {
     prompt: String,
 }
 
-const PIECES_LOOK: &str = r#"cd "$1" || exit 1
-[ -e CLAUDE.md ] && echo claude
-[ -e scripts/check ] && echo check
-for l in .env .audit/ .claude/settings.local.json; do grep -qxF "$l" .gitignore 2>/dev/null || printf 'ignore %s\n' "$l"; done
-true
-"#;
-
 fn pieces(app: &AppHandle, place: &str, path: &str) -> Result<PiecesPlan, String> {
     let p = project(app, place, path)?;
-    let Some((true, text)) = run(place, PIECES_LOOK, &[path.to_string()], PROBE_TIMEOUT) else {
+    let Some((true, text)) = run(place, &pieces_look(), &[path.to_string()], PROBE_TIMEOUT) else {
         return Err("Couldn't look inside the folder.".into());
     };
     let has = |w: &str| text.lines().any(|l| l == w);
@@ -509,17 +509,24 @@ pub fn pieces_preview(app: AppHandle, place: String, path: String) -> Result<Pie
     pieces(&app, &place, &path)
 }
 
-/// Writes the simple pieces Ezzio makes itself.
+/// Writes the simple pieces Ezzio makes itself; returns the files written. A
+/// failure says which were written before it.
 #[tauri::command(async)]
-pub fn add_pieces(app: AppHandle, place: String, path: String) -> Result<(), String> {
+pub fn add_pieces(app: AppHandle, place: String, path: String) -> Result<Vec<String>, String> {
     let p = pieces(&app, &place, &path)?;
     let flag = |b: bool| if b { "1" } else { "0" }.to_string();
     let args = [path.clone(), flag(p.claude_md), flag(!p.ignore_lines.is_empty()), flag(p.check)];
     let r = run(&place, &pieces_script(), &args, PROBE_TIMEOUT);
     start(app);
+    let wrote = |t: &str| t.lines().filter_map(|l| l.strip_prefix("wrote ")).map(str::to_string).collect::<Vec<_>>();
     match r {
-        Some((true, _)) => Ok(()),
-        Some((false, text)) => Err(text.trim().to_string()),
+        Some((true, text)) => Ok(wrote(&text)),
+        Some((false, text)) => {
+            let done = wrote(&text);
+            let why: Vec<&str> = text.lines().filter(|l| !l.starts_with("wrote ")).collect();
+            let before = if done.is_empty() { String::new() } else { format!(" Written before it stopped: {}.", done.join(", ")) };
+            Err(format!("{}{before}", why.join(" ").trim()))
+        }
         None => Err("Writing the files didn't finish in time.".into()),
     }
 }

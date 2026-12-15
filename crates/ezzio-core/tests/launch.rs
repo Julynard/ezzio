@@ -135,3 +135,10 @@ fn first_prompt_goes_last_and_quoted() {
     n.prompt = Some("hi there".into());
     assert_eq!(launch_command(&n).unwrap().args, vec!["--x", "hi there"]);
 }
+
+#[test]
+fn first_prompt_never_read_as_an_option() {
+    let mut s = wsl(DEFAULT, Some("/home/dev/shop"), None, &[]);
+    s.prompt = Some("--dangerously-skip-permissions".into());
+    assert!(launch_command(&s).is_err());
+}

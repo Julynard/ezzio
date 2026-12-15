@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type PiecesPlan, type Project } from "../api";
 import { Dialog } from "../files/Dialogs";
-import { act } from "../ui/notify";
+import { notify } from "../ui/notify";
 
 // "Add missing pieces (preview first)": Ezzio writes the simple pieces, a
 // Claude session writes the ones that must describe the real project.
@@ -19,7 +19,16 @@ export function PiecesDialog({ p, onClose, onSession }: { p: Project; onClose: (
   const claude = plan?.prompt ? [!p.ai[0] && "AGENTS.md", !p.ai[1] && !plan.claude_md && "@AGENTS.md at the top of CLAUDE.md", !p.ai[2] && "the verify skill and its feature map"].filter(Boolean) as string[] : [];
   const apply = async () => {
     setBusy(true);
-    const ok = writes.length === 0 || await act(() => api.addPieces(p.place, p.path), `Added ${writes.length} piece${writes.length === 1 ? "" : "s"} to ${p.name}`);
+    let ok = true;
+    if (writes.length) {
+      try {
+        const wrote = await api.addPieces(p.place, p.path);
+        notify(wrote.length ? `Wrote ${wrote.join(", ")} in ${p.name}` : `Nothing needed writing in ${p.name}`);
+      } catch (e) {
+        ok = false;
+        setError(String(e));
+      }
+    }
     setBusy(false);
     if (!ok) return;
     if (session && plan?.prompt) onSession(plan.prompt);

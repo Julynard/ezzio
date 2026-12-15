@@ -573,3 +573,133 @@ fn prompt_names_only_missing_pieces() {
     assert_eq!(pieces_prompt([true, true, true, false, false], true, "shop"), "");
     assert!(!pieces_prompt([true, false, true, true, true], false, "shop").contains("CLAUDE.md"), "no CLAUDE.md yet: the template writes it");
 }
+
+// ---- Small fixes from the reviews ----
+
+use ezzio_core::projects::{connect_options, join_child, pieces_look};
+
+fn probe_with(env: &[(&str, &std::path::Path)], dirs: &[std::path::PathBuf]) -> PlaceFacts {
+    use std::io::Write;
+    let mut c = Command::new("sh");
+    c.arg("-c").arg(stdin_script(PROBE)).env("GIT_CONFIG_GLOBAL", "/dev/null").env("XDG_CONFIG_HOME", "/nonexistent")
+        .env_remove("GH_CONFIG_DIR").env_remove("APPDATA")
+        .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+    for (k, v) in env {
+        c.env(k, v);
+    }
+    let mut child = c.spawn().unwrap();
+    let input: String = dirs.iter().map(|d| format!("{}\n", d.display())).collect();
+    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    parse_probe(&String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap())
+}
+
+#[test]
+fn gh_login_found_where_gh_keeps_it_on_windows() {
+    let t = tempfile::tempdir().unwrap();
+    let home = t.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let app = t.path().join("appdata");
+    fs::create_dir_all(app.join("GitHub CLI")).unwrap();
+    fs::write(app.join("GitHub CLI/hosts.yml"), "github.com:\n    oauth_token: SECRET\n    user: winuser\n").unwrap();
+    let f = probe_with(&[("HOME", &home), ("APPDATA", &app)], &[]);
+    assert_eq!(f.gh, vec![("github.com".to_string(), "winuser".to_string())]);
+}
+
+#[test]
+fn ssh_include_is_followed() {
+    let t = tempfile::tempdir().unwrap();
+    let home = t.path().join("home");
+    fs::create_dir_all(home.join(".ssh/conf.d")).unwrap();
+    fs::write(home.join(".ssh/config"), "Include conf.d/*\nHost gh-a\n  HostName github.com\n").unwrap();
+    fs::write(home.join(".ssh/conf.d/work"), "Host gl-w\n  HostName gitlab.com\n").unwrap();
+    let f = probe_with(&[("HOME", &home)], &[]);
+    let names: Vec<&str> = f.ssh.iter().map(|h| h.alias.as_str()).collect();
+    assert!(names.contains(&"gh-a") && names.contains(&"gl-w"), "{names:?}");
+    assert_eq!(f.ssh.iter().find(|h| h.alias == "gl-w").unwrap().hostname.as_deref(), Some("gitlab.com"));
+}
+
+#[test]
+fn web_page_keeps_scheme_and_port_of_web_remotes() {
+    let r = classify("http://h.example:7990/scm/p/r.git", &[], &[]).unwrap();
+    assert_eq!(r.web_url.as_deref(), Some("http://h.example:7990/projects/P/repos/r"));
+    let g = classify("https://gitlab.example.com:8443/g/r.git", &[], &[]).unwrap();
+    assert_eq!(g.web_url.as_deref(), Some("https://gitlab.example.com:8443/g/r"));
+    let s = classify("ssh://git@h.example:7999/p/r.git", &[], &[]).unwrap();
+    assert_eq!(s.web_url.as_deref(), Some("https://h.example/projects/P/repos/r"));
+}
+
+#[test]
+fn windows_reserved_names_refused() {
+    for bad in ["con", "NUL", "com1", "lpt9", "aux.txt", "name.", "name "] {
+        assert!(!valid_project_name(bad), "{bad}");
+    }
+    assert!(valid_project_name("console") && valid_project_name("com10"));
+}
+
+#[test]
+fn native_repo_top_uses_backslashes() {
+    let folders = vec![Folder { cwd: r"C:\dev\shop".into(), config_dir: r"C:\Users\me\.claude".into(), last: None }];
+    let mut pr = probe(r"C:\dev\shop", Some("C:/dev/shop"), None, None);
+    pr.commits = Some(1);
+    let facts = HashMap::from([("native".to_string(), PlaceFacts { probes: vec![pr], ..Default::default() })]);
+    let made = HashSet::from([r"C:\dev\shop".to_string()]);
+    let (p, _) = assemble(&Inputs { folders: &folders, facts: &facts, prs: &HashMap::new(), labels: &HashMap::new(), email_ok: &HashSet::new(), made: &made });
+    assert_eq!(p[0].path, r"C:\dev\shop");
+    assert!(p[0].made);
+}
+
+#[test]
+fn connect_options_per_place() {
+    let f = PlaceFacts {
+        ssh: parse_ssh_config(&lines("Host gh-me\n HostName github.com\nHost gl\n HostName gitlab.com\n")),
+        gh: vec![("github.com".into(), "me".into())],
+        ..Default::default()
+    };
+    let o = connect_options(&f);
+    assert_eq!(o.gh_user.as_deref(), Some("me"));
+    assert_eq!(o.aliases, ["gh-me"]);
+    assert_eq!(connect_options(&PlaceFacts::default()).gh_user, None);
+}
+
+#[test]
+fn join_child_keeps_the_separator() {
+    assert_eq!(join_child("/home/me/personal/", '/', "x"), "/home/me/personal/x");
+    assert_eq!(join_child(r"C:\dev", '\\', "x"), r"C:\dev\x");
+}
+
+#[test]
+fn pieces_see_gitignore_patterns_and_crlf() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path();
+    fs::write(d.join(".gitignore"), "/.env\r\n.audit/*\r\n").unwrap();
+    let (_, look) = sh_run(&pieces_look(), &[d.display().to_string()]);
+    let missing: Vec<&str> = look.lines().filter_map(|l| l.strip_prefix("ignore ")).collect();
+    assert_eq!(missing, [".claude/settings.local.json"], "{look}");
+    let (ok, out) = sh_run(&pieces_script(), &[d.display().to_string(), "0".into(), "1".into(), "0".into()]);
+    assert!(ok, "{out}");
+    assert_eq!(fs::read_to_string(d.join(".gitignore")).unwrap(), "/.env\r\n.audit/*\r\n.claude/settings.local.json\n");
+    assert!(out.contains("wrote .gitignore"), "{out}");
+}
+
+#[test]
+fn pieces_refuse_links_out_of_the_folder() {
+    let t = tempfile::tempdir().unwrap();
+    let outside = t.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    let d = t.path().join("proj");
+    fs::create_dir(&d).unwrap();
+    std::os::unix::fs::symlink(&outside, d.join("scripts")).unwrap();
+    let (ok, out) = sh_run(&pieces_script(), &[d.display().to_string(), "1".into(), "0".into(), "1".into()]);
+    assert!(!ok, "{out}");
+    assert!(!outside.join("check").exists());
+    assert!(out.contains("wrote CLAUDE.md"), "what was done before the stop is said: {out}");
+}
+
+#[test]
+fn partial_output_kept_on_timeout() {
+    let mut c = Command::new("sh");
+    c.arg("-c").arg("echo first; sleep 5; echo second");
+    let (status, out) = ezzio_core::sources::output_partial(c, Vec::new(), std::time::Duration::from_millis(800));
+    assert!(status.is_none(), "timed out");
+    assert_eq!(String::from_utf8(out).unwrap(), "first\n");
+}

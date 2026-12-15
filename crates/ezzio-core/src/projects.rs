@@ -40,8 +40,18 @@ g=0; if [ -n "$top" ] && git -C "$r" check-ignore -q --no-index .env && git -C "
 printf 'ai %s%s%s%s%s\n' $a $b $v $k $g
 done
 printf 'H %s\n' "$HOME"
-[ -f "$HOME/.ssh/config" ] && sed 's/^/S /' "$HOME/.ssh/config"
-[ -f "$HOME/.config/gh/hosts.yml" ] && grep -E '^[^[:space:]#]|^[[:space:]]+user:' "$HOME/.config/gh/hosts.yml" | grep -v token | sed 's/^/G /'
+if [ -f "$HOME/.ssh/config" ]; then
+sed 's/^/S /' "$HOME/.ssh/config"
+grep -iE '^[[:space:]]*Include[[:space:]]' "$HOME/.ssh/config" | while read -r _ pats; do
+for pat in $pats; do
+case $pat in "~"*) pat="$HOME${pat#\~}" ;; /*) ;; *) pat="$HOME/.ssh/$pat" ;; esac
+for f in $pat; do [ -f "$f" ] && sed 's/^/S /' "$f"; done
+done
+done
+fi
+for g in "${GH_CONFIG_DIR:+$GH_CONFIG_DIR/hosts.yml}" "$HOME/.config/gh/hosts.yml" "${APPDATA:+$APPDATA/GitHub CLI/hosts.yml}"; do
+if [ -n "$g" ] && [ -f "$g" ]; then grep -E '^[^[:space:]#]|^[[:space:]]+user:' "$g" | grep -v token | sed 's/^/G /'; break; fi
+done
 true
 "#;
 
@@ -285,12 +295,20 @@ pub fn classify(url: &str, ssh: &[SshHost], gh: &[(String, String)]) -> Option<R
             },
         ),
     };
+    // A web remote's page is on the same scheme and port; an SSH one's on https.
+    let site = match url.split_once("://") {
+        Some((scheme @ ("http" | "https"), _)) => match port {
+            Some(p) => format!("{scheme}://{hostname}:{p}"),
+            None => format!("{scheme}://{hostname}"),
+        },
+        _ => format!("https://{hostname}"),
+    };
     let web_url = match kind {
         HostKind::BitbucketServer => {
             let p = path.strip_prefix("scm/").unwrap_or(&path);
-            p.split_once('/').map(|(proj, repo)| format!("https://{hostname}/projects/{}/repos/{repo}", proj.to_ascii_uppercase()))
+            p.split_once('/').map(|(proj, repo)| format!("{site}/projects/{}/repos/{repo}", proj.to_ascii_uppercase()))
         }
-        _ => Some(format!("https://{hostname}/{path}")),
+        _ => Some(format!("{site}/{path}")),
     };
     let pr_repo = (kind == HostKind::GitHub).then(|| format!("{lower}/{path}"));
     Some(RemoteInfo { kind, hostname, path, account_key, account_name, how, web_url, pr_repo })
@@ -470,7 +488,9 @@ pub fn assemble(i: &Inputs) -> (Vec<Project>, Vec<GitAccount>) {
         let place = place_of(&f.config_dir);
         let facts = i.facts.get(&place);
         let probe = facts.and_then(|x| x.probes.iter().find(|p| p.dir == f.cwd));
-        let path = probe.and_then(|p| p.top.clone()).unwrap_or_else(|| f.cwd.clone());
+        // Git for Windows says C:/x; sessions and Ezzio say C:\x.
+        let top = probe.and_then(|p| p.top.clone()).map(|t| if place == "native" { t.replace('/', "\\") } else { t });
+        let path = top.unwrap_or_else(|| f.cwd.clone());
         if let Some(p) = out.iter_mut().find(|p| p.path == path && p.place == place) {
             p.folders.push(f.cwd.clone());
             continue;
@@ -598,12 +618,17 @@ fn accounts(i: &Inputs) -> Vec<GitAccount> {
 
 // ---- New project folders ----
 
-/// One folder level: letters, digits, `.`, `_`, `-`; not `.` or `..`; at most 100.
+/// One folder level: letters, digits, `.`, `_`, `-`; not `.` or `..`; at most
+/// 100; not a name Windows keeps for devices (`con`, `nul`, `com1`…) and not
+/// ending in `.`.
 pub fn valid_project_name(name: &str) -> bool {
+    let base = name.split('.').next().unwrap_or("").to_ascii_lowercase();
+    let device = ["con", "prn", "aux", "nul"].contains(&base.as_str())
+        || ((base.starts_with("com") || base.starts_with("lpt")) && base.len() == 4 && base.as_bytes()[3].is_ascii_digit() && base.as_bytes()[3] != b'0');
     !name.is_empty()
         && name.len() <= 100
-        && name != "."
-        && name != ".."
+        && !name.ends_with('.')
+        && !device
         && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
@@ -855,6 +880,57 @@ pub fn url_matches(url: &str, kind: HostKind, ssh: &[SshHost]) -> bool {
 
 // ---- Part 2: Add missing pieces ----
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ConnectOptions {
+    /// The gh login for github.com in that place.
+    pub gh_user: Option<String>,
+    /// SSH aliases there that lead to github.com.
+    pub aliases: Vec<String>,
+}
+
+/// How a project in one place can be put on GitHub.
+pub fn connect_options(facts: &PlaceFacts) -> ConnectOptions {
+    ConnectOptions {
+        gh_user: facts.gh.iter().find(|(h, _)| h.eq_ignore_ascii_case("github.com")).map(|(_, u)| u.clone()),
+        aliases: facts
+            .ssh
+            .iter()
+            .filter(|h| h.hostname.as_deref().is_some_and(|n| n.eq_ignore_ascii_case("github.com")))
+            .map(|h| h.alias.clone())
+            .collect(),
+    }
+}
+
+/// `parent` + `name` with the separator its place uses.
+pub fn join_child(parent: &str, sep: char, name: &str) -> String {
+    format!("{}{sep}{name}", parent.trim().trim_end_matches(['/', '\\']))
+}
+
+/// Shell function: whether .gitignore already covers a line (`$1`). In a
+/// repo, git decides (so `/.env` or `.env*` count); elsewhere the lines are
+/// compared without `\r` and a leading `/`.
+const COVERED: &str = r#"covered() {
+if git rev-parse --git-dir >/dev/null 2>&1; then
+case $1 in */) git check-ignore -q --no-index "$1x" ;; *) git check-ignore -q --no-index "$1" ;; esac
+else
+[ -f .gitignore ] && tr -d '\r' < .gitignore | sed 's|^/||; s|/\*$|/|' | grep -qxF "$1"
+fi
+}
+"#;
+
+/// What is already there (args: folder): `claude`, `check`, and an
+/// `ignore <line>` for each .gitignore line still missing.
+pub fn pieces_look() -> String {
+    format!(
+        r#"cd "$1" || exit 1
+{COVERED}[ -e CLAUDE.md ] && echo claude
+[ -e scripts/check ] && echo check
+for l in .env .audit/ .claude/settings.local.json; do covered "$l" || printf 'ignore %s\n' "$l"; done
+true
+"#
+    )
+}
+
 /// `scripts/check` as Ezzio writes it: runs the tests of the stacks it finds.
 pub const CHECK_TEMPLATE: &str = r#"#!/bin/sh
 # One command to run before saying "done": format, lint, types, tests.
@@ -872,22 +948,34 @@ if [ -f go.mod ]; then go test ./...; ran=1; fi
 "#;
 
 /// Writes the simple pieces (args: folder, then `1`/`0` for CLAUDE.md,
-/// .gitignore lines, scripts/check). Never replaces a file (`set -C`); only
-/// appends the missing lines to `.gitignore`.
+/// .gitignore lines, scripts/check), printing `wrote <file>` for each. Never
+/// replaces a file (`set -C`), only appends missing lines to `.gitignore`, and
+/// never writes through a link that could lead out of the folder.
 pub fn pieces_script() -> String {
     format!(
         r#"cd "$1" || exit 1
 set -C
-if [ "$2" = 1 ] && [ ! -e CLAUDE.md ]; then printf '%s\n' '@AGENTS.md' > CLAUDE.md || exit 1; fi
+{COVERED}nolink() {{ if [ -L "$1" ]; then echo "$1 is a link; Ezzio won't write through it."; exit 1; fi; }}
+if [ "$2" = 1 ] && [ ! -e CLAUDE.md ]; then nolink CLAUDE.md; printf '%s\n' '@AGENTS.md' > CLAUDE.md || exit 1; echo 'wrote CLAUDE.md'; fi
 if [ "$3" = 1 ]; then
-if [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ]; then printf '\n' >> .gitignore; fi
-for l in .env .audit/ .claude/settings.local.json; do grep -qxF "$l" .gitignore 2>/dev/null || printf '%s\n' "$l" >> .gitignore || exit 1; done
+nolink .gitignore
+added=0
+for l in .env .audit/ .claude/settings.local.json; do
+covered "$l" && continue
+if [ $added = 0 ] && [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ]; then printf '\n' >> .gitignore; fi
+printf '%s\n' "$l" >> .gitignore || exit 1
+added=1
+done
+[ $added = 1 ] && echo 'wrote .gitignore'
 fi
 if [ "$4" = 1 ] && [ ! -e scripts/check ]; then
+nolink scripts
 mkdir -p scripts && cat > scripts/check <<'EZZIO_EOF' || exit 1
 {CHECK_TEMPLATE}EZZIO_EOF
 chmod +x scripts/check
+echo 'wrote scripts/check'
 fi
+true
 "#
     )
 }

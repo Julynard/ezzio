@@ -38,5 +38,9 @@ describe("pickProjects", () => {
   ];
   it("each folder once", () => expect(pickProjects(list, "").map((p) => p.path)).toEqual(["/home/me/repos/web", "/home/me/shop"]));
   it("filters by name or path", () => expect(pickProjects(list, "SHO").map((p) => p.name)).toEqual(["shop"]));
+  it("the same path in two places shows twice", () => {
+    const two = [{ path: "/home/me/x", name: "x", place: "Ubuntu" }, { path: "/home/me/x", name: "x", place: "Debian" }];
+    expect(pickProjects(two, "").length).toBe(2);
+  });
   it("a typed path filters nothing out by name", () => expect(pickProjects(list, "/home/me/repos").map((p) => p.name)).toEqual(["web"]));
 });

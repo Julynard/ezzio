@@ -50,12 +50,14 @@ export function defaultParent(paths: string[], home: string, own: string[] = [],
 export const isTypedPath = (t: string): boolean => /^(\/|~|[A-Za-z]:[\\/])/.test(t.trim());
 
 /** Projects matching the search, each folder once, in the order given. */
-export function pickProjects<T extends { path: string; name: string }>(list: T[], query: string): T[] {
+export function pickProjects<T extends { path: string; name: string; place?: string }>(list: T[], query: string): T[] {
   const q = query.trim().toLowerCase();
   const seen = new Set<string>();
   return list.filter((p) => {
-    if (seen.has(p.path)) return false;
-    seen.add(p.path);
+    // The same path in two WSL distros is two folders.
+    const key = `${p.place ?? ""}\n${p.path}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
     return !q || p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q);
   });
 }

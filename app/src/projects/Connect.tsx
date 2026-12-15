@@ -3,7 +3,7 @@ import { api, type ConnectAsk, type ConnectPlan, type ConnectResult, type Projec
 import { Dialog } from "../files/Dialogs";
 import { Dropdown } from "../ui/Dropdown";
 import { act } from "../ui/notify";
-import { statusText } from "./model";
+import { repoName, statusText } from "./model";
 
 type Host = ConnectAsk["host"];
 const HOSTS: [Host, string][] = [["github", "GitHub"], ["gitlab", "GitLab"], ["bitbucket", "Bitbucket"]];
@@ -27,7 +27,7 @@ export function ConnectCard({ p, onAsk }: { p: Project; onAsk: (a: ConnectAsk) =
   ] : [];
   const [picked, setVia] = useState<string | null>(null);
   const via = picked ?? ghChoices[0]?.value ?? PASTE;
-  const [name, setName] = useState(p.name);
+  const [name, setName] = useState(() => repoName(p.name));
   const [url, setUrl] = useState("");
   const [priv, setPriv] = useState(true);
   const create = host === "github" && via !== PASTE && ghChoices.length > 0;
@@ -76,16 +76,18 @@ export function ConnectDialog({ ask, onClose }: { ask: ConnectAsk; onClose: () =
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ConnectResult | null>(null);
+  // The run was refused before any step: nothing to try again from here.
+  const [stopped, setStopped] = useState(false);
   useEffect(() => { api.projectConnectPreview(ask).then(setPlan, (e) => setError(String(e))); }, [ask]);
   const runIt = async () => {
     setRunning(true);
-    try { setResult(await api.projectConnectRun(ask)); } catch (e) { setError(String(e)); }
+    try { setResult(await api.projectConnectRun(ask)); } catch (e) { setError(String(e)); setStopped(true); }
     setRunning(false);
   };
   const mark = (step: string) => (result?.done.includes(step) ? "✓" : result?.failed?.[0] === step ? "✗" : result ? "–" : "•");
   return (
     <Dialog label="Connect to a remote" onClose={running ? () => {} : onClose}>
-      <h2>{result ? (result.failed ? "Stopped at a step" : "Connected") : "These steps will run"}</h2>
+      <h2>{result ? (result.failed ? "Stopped at a step" : "Connected") : stopped ? "Nothing was run" : "These steps will run"}</h2>
       {error && <p className="notice" role="alert">{error}</p>}
       {!plan && !error && <span className="meta">Working out the steps…</span>}
       {plan && (
@@ -105,7 +107,7 @@ export function ConnectDialog({ ask, onClose }: { ask: ConnectAsk; onClose: () =
         </>
       )}
       <div className="actions">
-        {result ? <button className="btn primary" onClick={onClose}>Close</button> : (
+        {result || stopped ? <button className="btn primary" onClick={onClose}>Close</button> : (
           <>
             <button className="btn" disabled={running} onClick={onClose}>Cancel</button>
             <button className="btn primary" disabled={!plan || !!plan.blocked || running} onClick={runIt}>{running ? "Running…" : "Run these steps"}</button>
