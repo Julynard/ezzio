@@ -5,7 +5,7 @@ import { useAccounts } from "../accounts/context";
 import { Dropdown } from "../ui/Dropdown";
 import { newSessionDir } from "../accounts/model";
 import { shortPath } from "../projects/model";
-import { defaultParent, homeOf, isTypedPath, pickProjects } from "./newSession";
+import { defaultParent, homeOf, isTypedPath, pickProjects } from "./folderPick";
 
 const DEFAULT_NAME = "ezzio-project";
 

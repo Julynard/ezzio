@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultParent, homeOf, isTypedPath, pickProjects } from "./newSession";
+import { defaultParent, homeOf, isTypedPath, pickProjects } from "./folderPick";
 
 describe("homeOf", () => {
   it("WSL account folder", () => expect(homeOf("\\\\wsl.localhost\\Ubuntu\\home\\me\\.claude-work")).toBe("/home/me"));
