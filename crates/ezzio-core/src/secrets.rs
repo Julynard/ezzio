@@ -192,7 +192,7 @@ mod tests {
         for text in [
             "password: required", "password=$DB_PASSWORD", "password = request.password", "token: string", "api_key: your_api_key_1",
             "secret = process.env.SECRET1", "password=********", "max_token: 100000", "the token is missing", "forgot password? reset it",
-            "http://localhost:3000/a@b", "password: <your password 1>", "AKIAIOSFODNN7EXAMPLE", "token = getToken()", "git commit 3f9a1c2b4d5e",
+            "http://localhost:3000/a@b", "password: <your password 1>", concat!("AKIA", "IOSFODNN7EXAMPLE"), "token = getToken()", "git commit 3f9a1c2b4d5e",
             "[protected: Password · 3f9a1c2b4d5e]", "password=[protected: Password · 3f9a1c2b4d5e]",
         ] {
             assert!(kinds(text, true).is_empty(), "{text}: {:?}", kinds(text, true));
