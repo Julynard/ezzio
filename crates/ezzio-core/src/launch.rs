@@ -18,6 +18,8 @@ pub struct LaunchSpec {
     /// so the tab knows its session from the start.
     pub new_session_id: Option<String>,
     pub extra_flags: Vec<String>,
+    /// A first prompt for a new session, sent last on the command line.
+    pub prompt: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +69,7 @@ pub fn launch_command(spec: &LaunchSpec) -> Result<Launch, CoreError> {
     let Some(distro) = wsl_distro(std::path::Path::new(&spec.config_dir)) else {
         // Native Windows: run claude directly in the session's folder.
         claude_args.extend(spec.extra_flags.iter().cloned());
+        claude_args.extend(spec.prompt.iter().cloned());
         return Ok(Launch { program: "claude".into(), args: claude_args, cwd: spec.cwd.clone() });
     };
     let linux_dir = wsl_linux_path(&spec.config_dir).unwrap_or_default();
@@ -79,7 +82,7 @@ pub fn launch_command(spec: &LaunchSpec) -> Result<Launch, CoreError> {
         script.push(' ');
         script.push_str(a); // --resume and a checked id need no quoting
     }
-    for f in &spec.extra_flags {
+    for f in spec.extra_flags.iter().chain(spec.prompt.iter()) {
         script.push(' ');
         script.push_str(&shell_quote(f));
     }

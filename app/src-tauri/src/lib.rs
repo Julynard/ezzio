@@ -364,7 +364,13 @@ enum TabTarget {
     Resume { session_id: String },
     /// Resume in another account's folder (after Resume as copied it there).
     ResumeIn { session_id: String, config_dir: String },
-    New { config_dir: String, cwd: Option<String> },
+    /// `prompt`: a first message for the new session (Add missing pieces).
+    New {
+        config_dir: String,
+        cwd: Option<String>,
+        #[serde(default)]
+        prompt: Option<String>,
+    },
 }
 
 struct WindowSink<R: Runtime>(AppHandle<R>);
@@ -423,7 +429,7 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
                 .last()
                 .and_then(|o| logins(&app).ok()?.into_iter().find(|(_, i)| &i.org == o).map(|(d, _)| d))
                 .unwrap_or(s.config_dir.clone());
-            let spec = LaunchSpec { config_dir: owner_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new() };
+            let spec = LaunchSpec { config_dir: owner_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new(), prompt: None };
             (spec, Some(session_id.clone()), title, Some(session_id))
         }
         TabTarget::ResumeIn { session_id, config_dir } => {
@@ -442,10 +448,10 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
                 }
             };
             let title = s.title.clone();
-            let spec = LaunchSpec { config_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new() };
+            let spec = LaunchSpec { config_dir, cwd: s.cwd, resume: Some(s.id), new_session_id: None, extra_flags: Vec::new(), prompt: None };
             (spec, Some(session_id.clone()), title, Some(session_id))
         }
-        TabTarget::New { config_dir, cwd } => {
+        TabTarget::New { config_dir, cwd, prompt } => {
             // Only folders Ezzio found can start sessions.
             let known = state.dirs.lock().map_err(|e| e.to_string())?.iter().any(|d| d.path.to_string_lossy() == config_dir);
             if !known {
@@ -455,7 +461,11 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
             let title = project_name(cwd.as_deref(), "New session");
             // The tab names the session itself, so it knows its id from the start.
             let id = uuid::Uuid::new_v4().to_string();
-            let spec = LaunchSpec { config_dir, cwd, resume: None, new_session_id: Some(id.clone()), extra_flags: Vec::new() };
+            let prompt = prompt.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+            if prompt.as_ref().is_some_and(|p| p.len() > 8000) {
+                return Err("That first prompt is too long.".into());
+            }
+            let spec = LaunchSpec { config_dir, cwd, resume: None, new_session_id: Some(id.clone()), extra_flags: Vec::new(), prompt };
             (spec, Some(id), title, None)
         }
     };
@@ -1220,6 +1230,10 @@ pub fn run() {
             projects_cmds::email_is_fine,
             projects_cmds::project_folder_preview,
             projects_cmds::create_project_folder,
+            projects_cmds::project_connect_preview,
+            projects_cmds::project_connect_run,
+            projects_cmds::pieces_preview,
+            projects_cmds::add_pieces,
             skills_cmds::list_skills,
             skills_cmds::skill_sessions,
             skills_cmds::skill_switch_preview,

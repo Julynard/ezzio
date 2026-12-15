@@ -4,7 +4,7 @@ export type Tab = { id: number; sessionId: string | null; title: string; alive: 
 
 export type TabTarget =
   | { kind: "Resume"; session_id: string }
-  | { kind: "New"; config_dir: string; cwd: string | null };
+  | { kind: "New"; config_dir: string; cwd: string | null; prompt?: string };
 
 // Resuming a session that already runs in a tab focuses that tab instead of
 // starting a second Claude Code on the same transcript.

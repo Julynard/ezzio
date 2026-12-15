@@ -109,6 +109,10 @@ export type Project = {
 };
 export type GitAccount = { key: string; kind: HostKind; name: string; via: string; label: "personal" | "work" | null };
 export type ProjectList = { projects: Project[]; accounts: GitAccount[]; busy: boolean; notes: string[] };
+export type ConnectAsk = { place: string; path: string; host: "github" | "gitlab" | "bitbucket"; url: string | null; name: string; private: boolean; via: string };
+export type ConnectPlan = { steps: string[]; files: string[]; file_count: number; blocked: string | null };
+export type ConnectResult = { done: string[]; failed: [string, string] | null };
+export type PiecesPlan = { claude_md: boolean; ignore_lines: string[]; check: boolean; prompt: string };
 export type SecretRow = { id: string; kind: string; name: string; hint: string; found_at: string | null; places: { session_id: string; place: string; at: string | null }[] };
 
 export const api = {
@@ -177,6 +181,10 @@ export const api = {
   setGitLabel: (key: string, label: "personal" | "work" | null) => invoke<void>("set_git_label", { key, label }),
   emailIsFine: (path: string) => invoke<void>("email_is_fine", { path }),
   projectFolderPreview: (configDir: string, parent: string, name: string) => invoke<string>("project_folder_preview", { configDir, parent, name }),
+  projectConnectPreview: (ask: ConnectAsk) => invoke<ConnectPlan>("project_connect_preview", { ask }),
+  projectConnectRun: (ask: ConnectAsk) => invoke<ConnectResult>("project_connect_run", { ask }),
+  piecesPreview: (place: string, path: string) => invoke<PiecesPlan>("pieces_preview", { place, path }),
+  addPieces: (place: string, path: string) => invoke<void>("add_pieces", { place, path }),
   createProjectFolder: (configDir: string, parent: string, name: string) => invoke<string>("create_project_folder", { configDir, parent, name }),
   listSkills: (configDir: string) => invoke<SkillList>("list_skills", { configDir }),
   skillSessions: (configDir: string, names: string[]) => invoke<[string, string | null][]>("skill_sessions", { configDir, names }),

@@ -436,3 +436,13 @@ h2 .madetag { vertical-align: middle; margin-left: 8px; }
 .pickname { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; }
 .fieldrow { display: flex; flex-direction: column; gap: 4px; }
 .warn { color: #f5c08e; }
+
+/* Projects part 2: Connect to, Add missing pieces */
+.hostpick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.steplist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.steplist li { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.stepmark { flex: none; width: 14px; color: var(--dim); }
+.filelist { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+.filelist[open] { display: flex; }
+.filelist summary { cursor: pointer; color: var(--muted); }
+.plainlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

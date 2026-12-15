@@ -4,6 +4,8 @@ import { useAccounts } from "../accounts/context";
 import { Dialog } from "../files/Dialogs";
 import { useTerm } from "../term/context";
 import { act } from "../ui/notify";
+import { ConnectCard } from "./Connect";
+import { PiecesDialog } from "./Pieces";
 import { AI_CHECKS, HEADINGS, HOSTS, HOST_LABEL, accountText, aiText, filterProjects, hostCounts, hostOf, shortPath, statusText, type HostFilter } from "./model";
 
 const LETTER: Record<HostFilter, string> = { all: "", github: "G", gitlab: "L", bitbucket: "B", other: "O", none: "–" };
@@ -74,7 +76,7 @@ export function Projects({ query }: { query: string }) {
           )}
         </div>
       </main>
-      {current ? <ProjectDetail key={keyOf(current)} p={current} /> : <section className="detail" />}
+      {current ? <ProjectDetail key={keyOf(current)} p={current} accounts={data?.accounts ?? []} /> : <section className="detail" />}
     </div>
   );
 }
@@ -120,17 +122,18 @@ function Accounts({ accounts }: { accounts: GitAccount[] }) {
   );
 }
 
-function ProjectDetail({ p }: { p: Project }) {
+function ProjectDetail({ p, accounts: gitAccounts }: { p: Project; accounts: GitAccount[] }) {
   const term = useTerm();
   const { accounts } = useAccounts();
   const [ask, setAsk] = useState(false);
   const [fetching, setFetching] = useState(false);
+  const [pieces, setPieces] = useState(false);
   const wantWork = p.mismatch === "work-personal";
 
-  const newSession = async () => {
+  const newSession = async (prompt?: string) => {
     const org = await api.accountForFolder(p.path).catch(() => null);
     const dir = (org && accounts.find((a) => a.org === org)?.login_dir) || p.config_dir;
-    term.open({ kind: "New", config_dir: dir, cwd: p.path });
+    term.open({ kind: "New", config_dir: dir, cwd: p.path, ...(prompt ? { prompt } : {}) });
   };
   const fetch = async () => {
     setFetching(true);
@@ -167,19 +170,17 @@ function ProjectDetail({ p }: { p: Project }) {
             </div>
           )}
           <div className="actions">
-            <button className="btn primary" onClick={newSession}>New Claude session here</button>
+            <button className="btn primary" onClick={() => newSession()}>New Claude session here</button>
             {p.remote?.web_url && <button className="btn" onClick={() => act(() => api.openLink(p.remote!.web_url!), "Opening in your browser")}>Open on {HOST_LABEL[p.remote.kind]}</button>}
             <button className="btn" disabled={fetching} onClick={fetch}>{fetching ? "Fetching…" : "Fetch"}</button>
           </div>
         </>
       ) : (
         <>
-          <div className="card">
-            <span className="strong">Not connected to a remote</span>
-            <span className="soft small">{statusText(p)}</span>
-            <span className="meta small">Connecting to GitHub, GitLab or Bitbucket comes in the next update.</span>
-          </div>
-          {p.exists && <div className="actions"><button className="btn primary" onClick={newSession}>New Claude session here</button></div>}
+          {p.exists ? <ConnectCard p={p} accounts={gitAccounts} /> : (
+            <div className="card"><span className="strong">Not connected to a remote</span><span className="soft small">{statusText(p)}</span></div>
+          )}
+          {p.exists && <div className="actions"><button className="btn primary" onClick={() => newSession()}>New Claude session here</button></div>}
         </>
       )}
 
@@ -187,9 +188,10 @@ function ProjectDetail({ p }: { p: Project }) {
         <span className="cap">AI-ready structure</span>
         {AI_CHECKS.map((c, i) => <span key={c}>{p.ai[i] ? "✓" : "○"} {c}</span>)}
         <span className="meta small">Verify skill and .audit/ decision logs follow Lauren Tan's pstack.</span>
-        <button className="btn start" disabled title="Comes in the next update">Add missing pieces (preview first)</button>
+        <button className="btn start" disabled={!p.exists || !p.probed || p.ai.every(Boolean)} onClick={() => setPieces(true)}>Add missing pieces (preview first)</button>
       </div>
       {ask && <EmailDialog p={p} onClose={() => setAsk(false)} />}
+      {pieces && <PiecesDialog p={p} onClose={() => setPieces(false)} onSession={(prompt) => newSession(prompt)} />}
     </section>
   );
 }

@@ -7,6 +7,7 @@ fn wsl(dir: &str, cwd: Option<&str>, resume: Option<&str>, flags: &[&str]) -> La
         resume: resume.map(str::to_string),
         new_session_id: None,
         extra_flags: flags.iter().map(|s| s.to_string()).collect(),
+        prompt: None,
     }
 }
 
@@ -122,4 +123,15 @@ fn unc_path_for_a_linux_folder_of_a_wsl_config_dir() {
     use ezzio_core::launch::unc_for;
     assert_eq!(unc_for(DEFAULT, "/home/dev/shop").as_deref(), Some(r"\\wsl.localhost\Ubuntu\home\dev\shop"));
     assert_eq!(unc_for(r"C:\Users\dev\.claude", "/home/dev/shop"), None);
+}
+
+#[test]
+fn first_prompt_goes_last_and_quoted() {
+    let mut s = wsl(DEFAULT, Some("/home/dev/shop"), None, &["--x"]);
+    s.prompt = Some("Write AGENTS.md; don't run $(rm) `x`".into());
+    let l = launch_command(&s).unwrap();
+    assert_eq!(l.args.last().unwrap(), &format!("exec claude '--x' {}", shell_quote("Write AGENTS.md; don't run $(rm) `x`")));
+    let mut n = wsl(r"C:\Users\me\.claude", Some(r"C:\dev\shop"), None, &["--x"]);
+    n.prompt = Some("hi there".into());
+    assert_eq!(launch_command(&n).unwrap().args, vec!["--x", "hi there"]);
 }

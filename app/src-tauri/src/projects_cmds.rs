@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use ezzio_core::launch::unc_for;
 use ezzio_core::projects::{
+    connect_steps, pieces_prompt, pieces_script, remote_url, secret_files, url_matches, valid_project_name, HostKind, Step, FIRST_FILES,
     assemble, create_project_dir, next_free_name, parse_probe, parse_prs, place_of, stdin_script, GitAccount, Inputs, PlaceFacts, Project, PRS,
     PROBE,
 };
@@ -299,4 +300,194 @@ pub fn create_project_folder(app: AppHandle, config_dir: String, parent: String,
     with_index(&app, |i| i.add_made_project(&path, &config_dir))?;
     emit(&app);
     Ok(path)
+}
+
+// ---- Part 2: Connect to, Add missing pieces ----
+
+const STEP_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// A listed project that still exists.
+fn project(app: &AppHandle, place: &str, path: &str) -> Result<Project, String> {
+    list(app)?
+        .projects
+        .into_iter()
+        .find(|p| p.place == place && p.path == path && p.exists)
+        .ok_or_else(|| "That folder isn't one of your projects.".to_string())
+}
+
+fn host_kind(host: &str) -> Result<HostKind, String> {
+    match host {
+        "github" => Ok(HostKind::GitHub),
+        "gitlab" => Ok(HostKind::GitLab),
+        "bitbucket" => Ok(HostKind::Bitbucket),
+        _ => Err("Pick GitHub, GitLab or Bitbucket.".into()),
+    }
+}
+
+#[derive(Serialize)]
+pub struct ConnectPlan {
+    /// The commands, as they will run.
+    steps: Vec<String>,
+    /// Files the first commit would hold (the first 200).
+    files: Vec<String>,
+    file_count: usize,
+    /// Why it can't run, when it can't.
+    blocked: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ConnectAsk {
+    place: String,
+    path: String,
+    host: String,
+    /// The pasted address; None to create the repo with gh (GitHub).
+    url: Option<String>,
+    name: String,
+    private: bool,
+    /// How the new remote signs in: `ssh:<alias>`, `ssh` or `https`.
+    via: String,
+}
+
+fn plan(app: &AppHandle, a: &ConnectAsk) -> Result<(Vec<Step>, ConnectPlan), String> {
+    let p = project(app, &a.place, &a.path)?;
+    if p.url.is_some() {
+        return Err("This project already has a remote.".into());
+    }
+    let kind = host_kind(&a.host)?;
+    let facts = app.state::<Projects>().facts.lock().map_err(|e| e.to_string())?.get(&a.place).cloned().unwrap_or_default();
+    let (gh_create, url) = match a.url.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+        Some(u) => {
+            if !url_matches(u, kind, &facts.ssh) {
+                return Err(format!("That isn't the address of a repository on {}.", a.host_label()));
+            }
+            (None, u.to_string())
+        }
+        None => {
+            let name = a.name.trim();
+            if !valid_project_name(name) {
+                return Err("Use letters, numbers, dots, dashes or underscores for the repository name.".into());
+            }
+            let owner = facts.gh.iter().find(|(h, _)| h.eq_ignore_ascii_case("github.com")).map(|(_, u)| u.clone());
+            let Some(owner) = owner.filter(|_| kind == HostKind::GitHub) else {
+                return Err("Paste the address of the repository you created.".into());
+            };
+            (Some((name.to_string(), a.private)), remote_url(kind, &a.via, &owner, name))
+        }
+    };
+    let steps = connect_steps(p.git, p.commits.is_some(), gh_create, &url);
+    let mut out = ConnectPlan { steps: steps.iter().map(Step::label).collect(), files: Vec::new(), file_count: 0, blocked: None };
+    if steps.contains(&Step::FirstCommit) {
+        let Some((true, text)) = run(&a.place, FIRST_FILES, &[a.path.clone()], PROBE_TIMEOUT) else {
+            return Err("Couldn't list the folder's files.".into());
+        };
+        let files: Vec<String> = text.lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
+        let secrets = secret_files(&files);
+        out.file_count = files.len();
+        out.files = files.into_iter().take(200).collect();
+        if !secrets.is_empty() {
+            out.blocked = Some(format!("These would go into the first commit: {}. Add them to .gitignore first.", secrets.join(", ")));
+        } else if out.file_count == 0 {
+            out.blocked = Some("The folder has nothing to commit yet. Add a file first.".into());
+        }
+    }
+    Ok((steps, out))
+}
+
+impl ConnectAsk {
+    fn host_label(&self) -> &'static str {
+        match self.host.as_str() {
+            "github" => "GitHub",
+            "gitlab" => "GitLab",
+            _ => "Bitbucket",
+        }
+    }
+}
+
+#[tauri::command(async)]
+pub fn project_connect_preview(app: AppHandle, ask: ConnectAsk) -> Result<ConnectPlan, String> {
+    plan(&app, &ask).map(|(_, p)| p)
+}
+
+#[derive(Serialize)]
+pub struct ConnectResult {
+    done: Vec<String>,
+    /// The step that failed and what it said.
+    failed: Option<(String, String)>,
+}
+
+/// Runs the steps one at a time; stops at the first that fails.
+#[tauri::command(async)]
+pub fn project_connect_run(app: AppHandle, ask: ConnectAsk) -> Result<ConnectResult, String> {
+    let (steps, p) = plan(&app, &ask)?;
+    if let Some(why) = p.blocked {
+        return Err(why);
+    }
+    let mut r = ConnectResult { done: Vec::new(), failed: None };
+    for step in steps {
+        match run(&ask.place, step.script(), &step.args(&ask.path), STEP_TIMEOUT) {
+            Some((true, _)) => r.done.push(step.label()),
+            Some((false, text)) => {
+                r.failed = Some((step.label(), text.trim().chars().take(2000).collect()));
+                break;
+            }
+            None => {
+                r.failed = Some((step.label(), "It didn't finish in time.".into()));
+                break;
+            }
+        }
+    }
+    start(app);
+    Ok(r)
+}
+
+#[derive(Serialize)]
+pub struct PiecesPlan {
+    /// Written by Ezzio now.
+    claude_md: bool,
+    ignore_lines: Vec<String>,
+    check: bool,
+    /// For the Claude session; empty when nothing needs it.
+    prompt: String,
+}
+
+const PIECES_LOOK: &str = r#"cd "$1" || exit 1
+[ -e CLAUDE.md ] && echo claude
+[ -e scripts/check ] && echo check
+for l in .env .audit/ .claude/settings.local.json; do grep -qxF "$l" .gitignore 2>/dev/null || printf 'ignore %s\n' "$l"; done
+true
+"#;
+
+fn pieces(app: &AppHandle, place: &str, path: &str) -> Result<PiecesPlan, String> {
+    let p = project(app, place, path)?;
+    let Some((true, text)) = run(place, PIECES_LOOK, &[path.to_string()], PROBE_TIMEOUT) else {
+        return Err("Couldn't look inside the folder.".into());
+    };
+    let has = |w: &str| text.lines().any(|l| l == w);
+    let slug: String = p.name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    Ok(PiecesPlan {
+        claude_md: !has("claude"),
+        ignore_lines: if p.ai[4] { Vec::new() } else { text.lines().filter_map(|l| l.strip_prefix("ignore ")).map(str::to_string).collect() },
+        check: !has("check"),
+        prompt: pieces_prompt(p.ai, has("claude"), slug.trim_matches('-')),
+    })
+}
+
+#[tauri::command(async)]
+pub fn pieces_preview(app: AppHandle, place: String, path: String) -> Result<PiecesPlan, String> {
+    pieces(&app, &place, &path)
+}
+
+/// Writes the simple pieces Ezzio makes itself.
+#[tauri::command(async)]
+pub fn add_pieces(app: AppHandle, place: String, path: String) -> Result<(), String> {
+    let p = pieces(&app, &place, &path)?;
+    let flag = |b: bool| if b { "1" } else { "0" }.to_string();
+    let args = [path.clone(), flag(p.claude_md), flag(!p.ignore_lines.is_empty()), flag(p.check)];
+    let r = run(&place, &pieces_script(), &args, PROBE_TIMEOUT);
+    start(app);
+    match r {
+        Some((true, _)) => Ok(()),
+        Some((false, text)) => Err(text.trim().to_string()),
+        None => Err("Writing the files didn't finish in time.".into()),
+    }
 }
