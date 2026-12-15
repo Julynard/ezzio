@@ -716,14 +716,15 @@ impl Index {
 
 // ---- Part 2: Connect to (spec 2026-12-15-ezzio-projects-part2-design.md) ----
 
-/// Files a first commit would hold (args: folder), changing nothing: in a
-/// folder that isn't a repo, read through a throwaway git dir.
+/// Files a first commit would hold (args: folder), each ended by a NUL so
+/// names git would escape come out as they are. Changes nothing: in a folder
+/// that isn't a repo, it reads through a throwaway git dir.
 pub const FIRST_FILES: &str = r#"cd "$1" || exit 1
 if git rev-parse --git-dir >/dev/null 2>&1; then
-git ls-files --cached --others --exclude-standard
+git ls-files -z --cached --others --exclude-standard
 else
 t=$(mktemp -d) || exit 1
-git init -q --bare "$t" && git --git-dir="$t" --work-tree=. ls-files --others --exclude-standard
+git init -q --bare "$t" && git --git-dir="$t" --work-tree=. ls-files -z --others --exclude-standard
 r=$?
 rm -rf "$t"
 exit $r
@@ -837,10 +838,19 @@ pub fn new_repo_page(kind: HostKind) -> &'static str {
     }
 }
 
-/// Whether a pasted address is a repository on that kind of host.
+/// Whether a pasted address is a repository on that kind of host: the host
+/// itself (github.com, gitlab.com, bitbucket.org), or an SSH alias from the
+/// person's own config that leads to that kind of host.
 pub fn url_matches(url: &str, kind: HostKind, ssh: &[SshHost]) -> bool {
     let fold = |k: HostKind| if k == HostKind::BitbucketServer { HostKind::Bitbucket } else { k };
-    classify(url, ssh, &[]).is_some_and(|r| fold(r.kind) == fold(kind) && r.path.contains('/'))
+    if url.starts_with('-') {
+        return false;
+    }
+    let Some((is_ssh, host, _, _)) = split_url(url) else { return false };
+    let Some(r) = classify(url, ssh, &[]) else { return false };
+    let alias = is_ssh && ssh.iter().any(|h| h.alias == host);
+    let exact = r.hostname.eq_ignore_ascii_case(host_of(fold(kind)));
+    fold(r.kind) == fold(kind) && r.path.contains('/') && (exact || alias)
 }
 
 // ---- Part 2: Add missing pieces ----

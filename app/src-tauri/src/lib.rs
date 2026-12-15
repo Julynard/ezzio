@@ -1231,6 +1231,7 @@ pub fn run() {
             projects_cmds::project_folder_preview,
             projects_cmds::create_project_folder,
             projects_cmds::project_connect_preview,
+            projects_cmds::connect_options,
             projects_cmds::project_connect_run,
             projects_cmds::pieces_preview,
             projects_cmds::add_pieces,

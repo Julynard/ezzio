@@ -440,8 +440,8 @@ fn sh_run(script: &str, args: &[String]) -> (bool, String) {
 fn steps_depend_on_what_is_there() {
     let labels = |s: Vec<Step>| s.iter().map(|x| x.label()).collect::<Vec<_>>();
     assert_eq!(
-        labels(connect_steps(false, false, Some(("shop".into(), true)), "git@gh-me:me/shop.git")),
-        ["git init -b main", "git add -A && git commit -m \"First commit\"", "gh repo create shop --private", "git remote add origin git@gh-me:me/shop.git", "git push -u origin HEAD"]
+        labels(connect_steps(false, false, Some(("me/shop".into(), true)), "git@gh-me:me/shop.git")),
+        ["git init -b main", "git add -A && git commit -m \"First commit\"", "gh repo create me/shop --private", "git remote add origin git@gh-me:me/shop.git", "git push -u origin HEAD"]
     );
     assert_eq!(labels(connect_steps(true, false, None, "u")), ["git add -A && git commit -m \"First commit\"", "git remote add origin u", "git push -u origin HEAD"]);
     assert_eq!(labels(connect_steps(true, true, Some(("x".into(), false)), "u")), ["gh repo create x --public", "git remote add origin u", "git push -u origin HEAD"]);
@@ -458,7 +458,7 @@ fn first_files_lists_without_changing_the_folder() {
     fs::write(d.join("target/out"), "x").unwrap();
     let (ok, out) = sh_run(FIRST_FILES, &[d.display().to_string()]);
     assert!(ok, "{out}");
-    let mut files: Vec<&str> = out.lines().collect();
+    let mut files: Vec<&str> = out.split('\0').filter(|x| !x.is_empty()).collect();
     files.sort();
     assert_eq!(files, [".gitignore", "src/main.rs"]);
     assert!(!d.join(".git").exists(), "nothing created");
@@ -468,7 +468,17 @@ fn first_files_lists_without_changing_the_folder() {
     git(&r, &["init", "-q"]);
     fs::write(r.join("a"), "a").unwrap();
     let (_, out) = sh_run(FIRST_FILES, &[r.display().to_string()]);
-    assert_eq!(out.lines().collect::<Vec<_>>(), ["a"]);
+    assert_eq!(out.split('\0').filter(|x| !x.is_empty()).collect::<Vec<_>>(), ["a"]);
+
+    // Names git would escape come out as they are, so the secret check sees them.
+    let n = t.path().join("odd");
+    fs::create_dir_all(n.join("données")).unwrap();
+    fs::write(n.join("données/.env"), "S=1").unwrap();
+    fs::write(n.join("say \"hi\".txt"), "x").unwrap();
+    let (_, out) = sh_run(FIRST_FILES, &[n.display().to_string()]);
+    let files: Vec<String> = out.split('\0').filter(|x| !x.is_empty()).map(str::to_string).collect();
+    assert!(files.contains(&"say \"hi\".txt".to_string()), "{files:?}");
+    assert_eq!(secret_files(&files), ["données/.env"]);
 }
 
 #[test]
@@ -490,6 +500,11 @@ fn remote_urls_and_pages() {
     assert!(url_matches("https://bitbucket.org/me/x.git", HostKind::Bitbucket, &s));
     assert!(url_matches("ssh://git@company-git:7999/cp/x.git", HostKind::Bitbucket, &s));
     assert!(!url_matches("/srv/x.git", HostKind::GitHub, &s));
+    // The host itself, not a name that only contains it.
+    assert!(!url_matches("https://github.com.evil.example/me/x.git", HostKind::GitHub, &s));
+    assert!(!url_matches("https://any.example/scm/p/r.git", HostKind::Bitbucket, &s));
+    assert!(!url_matches("-tgithub:a/b", HostKind::GitHub, &s));
+    assert!(url_matches("https://github.com/me/x.git", HostKind::GitHub, &s));
 }
 
 #[test]

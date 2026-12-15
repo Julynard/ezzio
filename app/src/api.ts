@@ -181,6 +181,7 @@ export const api = {
   setGitLabel: (key: string, label: "personal" | "work" | null) => invoke<void>("set_git_label", { key, label }),
   emailIsFine: (path: string) => invoke<void>("email_is_fine", { path }),
   projectFolderPreview: (configDir: string, parent: string, name: string) => invoke<string>("project_folder_preview", { configDir, parent, name }),
+  connectOptions: (place: string) => invoke<{ gh_user: string | null; aliases: string[] }>("connect_options", { place }),
   projectConnectPreview: (ask: ConnectAsk) => invoke<ConnectPlan>("project_connect_preview", { ask }),
   projectConnectRun: (ask: ConnectAsk) => invoke<ConnectResult>("project_connect_run", { ask }),
   piecesPreview: (place: string, path: string) => invoke<PiecesPlan>("pieces_preview", { place, path }),

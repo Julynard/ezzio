@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, onProjectsChanged, type GitAccount, type Project, type ProjectList } from "../api";
+import { api, onProjectsChanged, type ConnectAsk, type GitAccount, type Project, type ProjectList } from "../api";
 import { useAccounts } from "../accounts/context";
 import { Dialog } from "../files/Dialogs";
 import { useTerm } from "../term/context";
 import { act } from "../ui/notify";
-import { ConnectCard } from "./Connect";
+import { ConnectCard, ConnectDialog } from "./Connect";
 import { PiecesDialog } from "./Pieces";
 import { AI_CHECKS, HEADINGS, HOSTS, HOST_LABEL, accountText, aiText, filterProjects, hostCounts, hostOf, shortPath, statusText, type HostFilter } from "./model";
 
@@ -18,6 +18,7 @@ export function Projects({ query }: { query: string }) {
   const [error, setError] = useState("");
   const [host, setHost] = useState<HostFilter>("all");
   const [sel, setSel] = useState<string | null>(null);
+  const [connect, setConnect] = useState<ConnectAsk | null>(null);
   useEffect(() => {
     let live = true;
     const load = () => api.listProjects().then((l) => { if (live) { setData(l); setError(""); } }, (e) => live && setError(String(e)));
@@ -76,7 +77,8 @@ export function Projects({ query }: { query: string }) {
           )}
         </div>
       </main>
-      {current ? <ProjectDetail key={keyOf(current)} p={current} accounts={data?.accounts ?? []} /> : <section className="detail" />}
+      {connect && <ConnectDialog ask={connect} onClose={() => setConnect(null)} />}
+      {current ? <ProjectDetail key={keyOf(current)} p={current} onConnect={setConnect} /> : <section className="detail" />}
     </div>
   );
 }
@@ -122,7 +124,7 @@ function Accounts({ accounts }: { accounts: GitAccount[] }) {
   );
 }
 
-function ProjectDetail({ p, accounts: gitAccounts }: { p: Project; accounts: GitAccount[] }) {
+function ProjectDetail({ p, onConnect }: { p: Project; onConnect: (a: ConnectAsk) => void }) {
   const term = useTerm();
   const { accounts } = useAccounts();
   const [ask, setAsk] = useState(false);
@@ -177,7 +179,7 @@ function ProjectDetail({ p, accounts: gitAccounts }: { p: Project; accounts: Git
         </>
       ) : (
         <>
-          {p.exists ? <ConnectCard p={p} accounts={gitAccounts} /> : (
+          {p.exists ? <ConnectCard p={p} onAsk={onConnect} /> : (
             <div className="card"><span className="strong">Not connected to a remote</span><span className="soft small">{statusText(p)}</span></div>
           )}
           {p.exists && <div className="actions"><button className="btn primary" onClick={() => newSession()}>New Claude session here</button></div>}

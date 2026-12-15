@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type ConnectAsk, type ConnectPlan, type ConnectResult, type GitAccount, type Project } from "../api";
+import { api, type ConnectAsk, type ConnectPlan, type ConnectResult, type Project } from "../api";
 import { Dialog } from "../files/Dialogs";
 import { Dropdown } from "../ui/Dropdown";
 import { act } from "../ui/notify";
@@ -11,23 +11,27 @@ const NEW_PAGE: Record<Host, string> = { github: "https://github.com/new", gitla
 const PASTE = "paste";
 
 // The not-connected card (mockup Projects.dc.html): put a folder on a git host.
-export function ConnectCard({ p, accounts }: { p: Project; accounts: GitAccount[] }) {
+// The dialog is shown by the Projects tab (onAsk), so its result stays on
+// screen when the project turns "connected" underneath it.
+export function ConnectCard({ p, onAsk }: { p: Project; onAsk: (a: ConnectAsk) => void }) {
   const [host, setHost] = useState<Host>("github");
-  const ghUser = accounts.find((a) => a.key === "default:github.com" && a.via.includes("gh login"))?.name ?? null;
-  const aliases = accounts.filter((a) => a.kind === "github" && a.key.startsWith("ssh:"));
-  // GitHub with a gh login: create the repo; the choice is how the remote signs in.
+  const [opts, setOpts] = useState<{ gh_user: string | null; aliases: string[] }>({ gh_user: null, aliases: [] });
+  useEffect(() => { api.connectOptions(p.place).then(setOpts, () => {}); }, [p.place]);
+  const ghUser = opts.gh_user;
+  // GitHub with a gh login: create the repo there; the choice is how pushes
+  // sign in, which must be as that same GitHub user.
   const ghChoices = ghUser ? [
-    ...aliases.map((a) => ({ value: `ssh:${a.name}`, label: `GitHub · ${ghUser}`, hint: `ssh alias ${a.name}` })),
-    { value: "ssh", label: `GitHub · ${ghUser}`, hint: "default SSH key" },
-    { value: "https", label: `GitHub · ${ghUser}`, hint: "HTTPS through gh" },
+    ...opts.aliases.map((a) => ({ value: `ssh:${a}`, label: `GitHub · ${ghUser}`, hint: `push with ssh alias ${a}` })),
+    { value: "ssh", label: `GitHub · ${ghUser}`, hint: "push with the default SSH key" },
+    { value: "https", label: `GitHub · ${ghUser}`, hint: "push over HTTPS through gh" },
   ] : [];
-  const [via, setVia] = useState(ghChoices[0]?.value ?? PASTE);
+  const [picked, setVia] = useState<string | null>(null);
+  const via = picked ?? ghChoices[0]?.value ?? PASTE;
   const [name, setName] = useState(p.name);
   const [url, setUrl] = useState("");
   const [priv, setPriv] = useState(true);
-  const [ask, setAsk] = useState<ConnectAsk | null>(null);
   const create = host === "github" && via !== PASTE && ghChoices.length > 0;
-  const go = () => setAsk({ place: p.place, path: p.path, host, url: create ? null : url.trim(), name: name.trim(), private: priv, via: create ? via : "" });
+  const go = () => onAsk({ place: p.place, path: p.path, host, url: create ? null : url.trim(), name: name.trim(), private: priv, via: create ? via : "" });
   const label = HOSTS.find(([h]) => h === host)![1];
 
   return (
@@ -61,13 +65,13 @@ export function ConnectCard({ p, accounts }: { p: Project; accounts: GitAccount[
         </>
       )}
       <button className="btn primary" disabled={create ? !name.trim() : !url.trim()} onClick={go}>{create ? "Create repository and push" : "Connect and push"}</button>
+      {create && <span className="meta small">The repository is created as {ghUser}; the push must sign in as {ghUser} too.</span>}
       <span className="meta small">Runs git init if needed, {create ? "creates the repo with the chosen account, " : ""}adds the remote and pushes. Shows each step before it runs.</span>
-      {ask && <ConnectDialog ask={ask} onClose={() => setAsk(null)} />}
     </div>
   );
 }
 
-function ConnectDialog({ ask, onClose }: { ask: ConnectAsk; onClose: () => void }) {
+export function ConnectDialog({ ask, onClose }: { ask: ConnectAsk; onClose: () => void }) {
   const [plan, setPlan] = useState<ConnectPlan | null>(null);
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);

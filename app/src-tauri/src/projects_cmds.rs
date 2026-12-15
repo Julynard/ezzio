@@ -367,11 +367,16 @@ fn plan(app: &AppHandle, a: &ConnectAsk) -> Result<(Vec<Step>, ConnectPlan), Str
             if !valid_project_name(name) {
                 return Err("Use letters, numbers, dots, dashes or underscores for the repository name.".into());
             }
-            let owner = facts.gh.iter().find(|(h, _)| h.eq_ignore_ascii_case("github.com")).map(|(_, u)| u.clone());
-            let Some(owner) = owner.filter(|_| kind == HostKind::GitHub) else {
+            let o = options(&facts);
+            let Some(owner) = o.gh_user.filter(|_| kind == HostKind::GitHub) else {
                 return Err("Paste the address of the repository you created.".into());
             };
-            (Some((name.to_string(), a.private)), remote_url(kind, &a.via, &owner, name))
+            let via_ok = a.via == "ssh" || a.via == "https" || a.via.strip_prefix("ssh:").is_some_and(|x| o.aliases.iter().any(|y| y == x));
+            if !via_ok {
+                return Err("Pick how to push from the list again.".into());
+            }
+            // Owner and name together, so gh refuses rather than creating it elsewhere.
+            (Some((format!("{owner}/{name}"), a.private)), remote_url(kind, &a.via, &owner, name))
         }
     };
     let steps = connect_steps(p.git, p.commits.is_some(), gh_create, &url);
@@ -380,7 +385,7 @@ fn plan(app: &AppHandle, a: &ConnectAsk) -> Result<(Vec<Step>, ConnectPlan), Str
         let Some((true, text)) = run(&a.place, FIRST_FILES, &[a.path.clone()], PROBE_TIMEOUT) else {
             return Err("Couldn't list the folder's files.".into());
         };
-        let files: Vec<String> = text.lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
+        let files: Vec<String> = text.split('\0').filter(|l| !l.is_empty()).map(str::to_string).collect();
         let secrets = secret_files(&files);
         out.file_count = files.len();
         out.files = files.into_iter().take(200).collect();
@@ -401,6 +406,33 @@ impl ConnectAsk {
             _ => "Bitbucket",
         }
     }
+}
+
+#[derive(Serialize, Default)]
+pub struct ConnectOptions {
+    /// The gh login for github.com in that place.
+    gh_user: Option<String>,
+    /// SSH aliases there that lead to github.com.
+    aliases: Vec<String>,
+}
+
+fn options(facts: &PlaceFacts) -> ConnectOptions {
+    ConnectOptions {
+        gh_user: facts.gh.iter().find(|(h, _)| h.eq_ignore_ascii_case("github.com")).map(|(_, u)| u.clone()),
+        aliases: facts
+            .ssh
+            .iter()
+            .filter(|h| h.hostname.as_deref().is_some_and(|n| n.eq_ignore_ascii_case("github.com")))
+            .map(|h| h.alias.clone())
+            .collect(),
+    }
+}
+
+/// How a project in `place` can be put on GitHub.
+#[tauri::command(async)]
+pub fn connect_options(app: AppHandle, place: String) -> Result<ConnectOptions, String> {
+    let facts = app.state::<Projects>().facts.lock().map_err(|e| e.to_string())?.get(&place).cloned().unwrap_or_default();
+    Ok(options(&facts))
 }
 
 #[tauri::command(async)]
