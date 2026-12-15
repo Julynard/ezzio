@@ -14,6 +14,7 @@ pub mod index;
 pub mod launch;
 pub mod organize;
 pub mod paste;
+pub mod projects;
 pub mod scan;
 pub mod secrets;
 pub mod session;
