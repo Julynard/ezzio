@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { api, type Group } from "../api";
+import { useEffect, useState } from "react";
+import { api, onDirsReady, type Group } from "../api";
+import { useTerm } from "../term/context";
 import { notify } from "../ui/notify";
 import { GROUP_COLORS } from "./model";
 import { useAccounts } from "../accounts/context";
@@ -42,14 +43,36 @@ export function Sidebar(p: Props) {
     }
   };
 
-  const { byOrg } = useAccounts();
+  const { accounts, byOrg } = useAccounts();
+  const term = useTerm();
+  // Folders Ezzio is connected to: usage comes from their status line.
+  const [connected, setConnected] = useState<string[] | null>(null);
+  useEffect(() => {
+    const load = () => { api.connectPreview().then((l) => setConnected(l.filter((c) => c.installed).map((c) => c.settings_path)), () => {}); };
+    load();
+    const sub = onDirsReady(load);
+    return () => { sub.then((off) => off()); };
+  }, []);
   const usage = useLive(() => api.accountUsage(), []) ?? [];
+  // Signed-in accounts with no numbers yet, so none goes missing without a reason.
+  const silent = connected === null ? [] : accounts.filter((a) => a.login_dir && !usage.some((u) => u.org === a.org));
   return (
     <aside className="sidebar">
-      {usage.length > 0 && (
+      {(usage.length > 0 || silent.length > 0) && (
         <section className="side-section plan" aria-label="Plan usage">
           <div className="cap">Plan usage · 5h / weekly</div>
           {usage.map((u) => <PlanLine key={u.org} name={byOrg(u.org)?.name ?? u.org.slice(0, 4)} color={byOrg(u.org)?.color} five={u.five_hour?.pct ?? null} week={u.seven_day?.pct ?? null} />)}
+          {silent.map((a) => {
+            const on = connected!.some((c) => [a.login_dir!, ...a.extra_dirs].some((d) => inFolder(c, d)));
+            return (
+              <div key={a.org} className="row-line">
+                <span style={{ color: a.color }}>{a.name}</span>
+                {on
+                  ? <span className="meta">after its next session</span>
+                  : <button className="linkish" title={`Ezzio isn't connected to ${a.name}'s Claude Code folder, so it can't see its usage`} onClick={term.openSettings}>Connect to see usage</button>}
+              </div>
+            );
+          })}
         </section>
       )}
       <section className="side-section" aria-label="Groups">
@@ -115,4 +138,9 @@ function PlanLine({ name, color, five, week }: { name: string; color?: string; f
       <div className="track"><div className="fill" style={{ width: `${five ?? 0}%`, background: color }} /></div>
     </div>
   );
+}
+
+// Whether a settings.json path is the one directly inside `folder`.
+function inFolder(settings: string, folder: string): boolean {
+  return settings.replace(/[\\/]settings\.json$/, "") === folder;
 }

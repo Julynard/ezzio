@@ -117,6 +117,7 @@ mod move_data {
             background: vec![],
             current_skill: None,
             skills_used: vec![],
+            skill_uses: Default::default(),
             stamp: FileStamp { mtime_ms: 1, size: 1 },
         }
     }

@@ -181,3 +181,45 @@ pub fn linked_projects(dirs: &[ConfigDir]) -> std::collections::HashSet<PathBuf>
     let _ = dirs;
     out
 }
+
+/// `\\wsl.localhost\<distro>\...` for a Linux path in the same WSL as `dir`;
+/// other paths as they are.
+pub fn local_path(dir: &ConfigDir, path: &str) -> PathBuf {
+    match ezzio_core::trash::wsl_distro(&dir.path) {
+        Some(distro) if path.starts_with('/') => PathBuf::from(format!(r"\\wsl.localhost\{distro}{}", path.replace('/', "\\"))),
+        _ => PathBuf::from(path),
+    }
+}
+
+/// Where `paths` really are. Windows can't follow links inside WSL, so WSL is
+/// asked; a path it can't resolve, or one outside WSL, stays as it is.
+fn real_paths(dir: &ConfigDir, paths: &[PathBuf]) -> Vec<PathBuf> {
+    #[cfg(windows)]
+    if let Some(distro) = ezzio_core::trash::wsl_distro(&dir.path) {
+        let linux: Vec<String> = paths.iter().filter_map(|p| ezzio_core::sources::wsl_linux_path(&p.to_string_lossy())).collect();
+        if linux.len() == paths.len() && !paths.is_empty() {
+            let mut args = vec!["-d", distro.as_str(), "-e", "readlink", "-m", "--"];
+            args.extend(linux.iter().map(String::as_str));
+            if let Some(o) = wsl(&args) {
+                let text = String::from_utf8_lossy(&o.stdout).into_owned();
+                let real: Vec<&str> = text.lines().collect();
+                if real.len() == paths.len() {
+                    return real.iter().map(|r| local_path(dir, r.trim_end_matches('\r'))).collect();
+                }
+            }
+        }
+    }
+    let _ = dir;
+    paths.to_vec()
+}
+
+/// The skills, settings and plugins of a config folder, with links resolved.
+pub fn skill_places(dir: &ConfigDir) -> ezzio_core::skills::Places {
+    let mut places = ezzio_core::skills::Places::in_dir(&dir.path);
+    let real = real_paths(dir, &[places.skills.clone(), places.settings.clone(), places.plugins.clone()]);
+    [places.skills, places.settings, places.plugins] = [real[0].clone(), real[1].clone(), real[2].clone()];
+    let names = ezzio_core::skills::unreadable_folders(&places.skills);
+    let links: Vec<PathBuf> = names.iter().map(|n| places.skills.join(n)).collect();
+    places.links = names.into_iter().zip(real_paths(dir, &links)).collect();
+    places
+}

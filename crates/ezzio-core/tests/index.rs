@@ -20,6 +20,7 @@ fn session(id: &str, path: &str, stamp: FileStamp) -> IndexedSession {
         background: vec![],
         current_skill: None,
         skills_used: vec![],
+        skill_uses: Default::default(),
         stamp,
     }
 }

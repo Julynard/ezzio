@@ -16,6 +16,7 @@ pub mod paste;
 pub mod scan;
 pub mod session;
 pub mod setup;
+pub mod skills;
 pub mod sources;
 pub mod transcript;
 pub mod trash;

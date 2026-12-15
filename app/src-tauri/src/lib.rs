@@ -6,6 +6,7 @@ mod discover;
 mod pty;
 mod scanner;
 mod setup_cmds;
+mod skills_cmds;
 mod state;
 mod tray;
 mod watch;
@@ -1167,6 +1168,11 @@ pub fn run() {
             connect_apply,
             disconnect_preview,
             disconnect_apply,
+            skills_cmds::list_skills,
+            skills_cmds::skill_sessions,
+            skills_cmds::skill_switch_preview,
+            skills_cmds::skill_switch_apply,
+            skills_cmds::open_skill_file,
             autostart::get_autostart,
             autostart::set_autostart
         ])

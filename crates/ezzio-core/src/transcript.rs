@@ -65,6 +65,15 @@ enum UserText {
     Other,
 }
 
+/// The command in a typed `/name` message, without its slash.
+pub fn typed_command(text: &str) -> Option<&str> {
+    let t = text.trim_start();
+    if !t.starts_with("<command-name>") && !t.starts_with("<command-message>") {
+        return None;
+    }
+    tag(t, "command-name").map(|n| n.trim_start_matches('/')).filter(|n| !n.is_empty())
+}
+
 fn tag<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     let open = format!("<{name}>");
     let close = format!("</{name}>");

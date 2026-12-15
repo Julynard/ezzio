@@ -94,6 +94,7 @@ function Head({ row, prompts, groups, onChanged }: { row: HubRow; prompts: numbe
 
 // One line of facts, then the skills used, grouped by plugin.
 function Facts({ row, prompts }: { row: HubRow; prompts: number | null }) {
+  const term = useTerm();
   const u = useLive(() => api.sessionUsage(row.id), [row.id]);
   const facts = [row.project, dateTime(row.lastActivity)];
   if (prompts !== null) facts.push(`${prompts} ${prompts === 1 ? "turn" : "turns"}`);
@@ -113,7 +114,9 @@ function Facts({ row, prompts }: { row: HubRow; prompts: number | null }) {
           {skills.map((g) => (
             <div key={g.plugin ?? ""} className="skillgroup">
               {skills.length > 1 || g.plugin ? <span className="meta">{g.plugin ?? "Other"}</span> : null}
-              <span className="chips">{g.skills.map((s) => <span key={s} className="tag mono">{s}</span>)}</span>
+              <span className="chips">{g.skills.map((s) => (
+                <button key={s} className="tag mono" title="Show in Skills" onClick={() => term.showSkill(g.plugin ? `${g.plugin}:${s}` : s, row.orgIds[0] ?? null)}>{s}</button>
+              ))}</span>
             </div>
           ))}
         </div>

@@ -343,6 +343,7 @@ mod tests {
             background: vec![],
             current_skill: None,
             skills_used: vec![],
+            skill_uses: Default::default(),
             stamp: FileStamp { mtime_ms: 0, size: 0 },
         }
     }

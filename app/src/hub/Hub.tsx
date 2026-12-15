@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, onDirsReady, onIndexChanged, onUnreadChanged, type Group, type SearchHit, type SessionRow } from "../api";
 import { Detail } from "./Detail";
-import { FILTERS, filterCounts, filterRows, narrowRows, nextSelection, recentProjects, sortRows, type Filter, type HubRow, type ListFilters, type Selection, type SortBy } from "./model";
+import { FILTERS, filterCounts, filterRows, narrowRows, nextSelection, recentProjects, sortRows, type Filter, type HubRow, type ListFilters, type OnlySessions, type Selection, type SortBy } from "./model";
 import { ListTools } from "./ListTools";
 import { SelectionBar } from "./SelectionBar";
 import { SessionList } from "./SessionList";
@@ -59,7 +59,9 @@ function GroupActions({ group, onChanged, onDeleted }: { group: Group; onChanged
   );
 }
 
-export function Hub({ query, focus }: { query: string; focus?: { id: string; at: number } | null }) {
+type Props = { query: string; focus?: { id: string; at: number } | null; only: OnlySessions | null; onClearOnly: () => void };
+
+export function Hub({ query, focus, only, onClearOnly }: Props) {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -114,15 +116,16 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
   }, [q, sessions]);
 
   const visible = useMemo(() => {
-    if (!q) return sortRows(narrowRows(filterRows(rows, filter, groupId, project), narrow, sort), sort);
+    const wanted = (r: HubRow) => !only || only.ids.has(r.id);
+    if (!q) return sortRows(narrowRows(filterRows(rows, filter, groupId, project), narrow, sort), sort).filter(wanted);
     if (!hits) return [];
     // Search covers archived and deleted sessions too; hidden ones never show.
     const byId = new Map(rows.map((r) => [r.id, r]));
     const found = hits
       .map((h) => byId.get(h.session_id))
       .filter((r): r is HubRow => !!r && !r.hidden && (groupId === null || r.groupIds.includes(groupId)) && (project === null || r.project === project));
-    return narrowRows(found, narrow, sort);
-  }, [rows, filter, groupId, project, narrow, sort, q, hits]);
+    return narrowRows(found, narrow, sort).filter(wanted);
+  }, [only, rows, filter, groupId, project, narrow, sort, q, hits]);
   const snippets = useMemo(() => new Map((hits ?? []).map((h) => [h.session_id, h.snippet])), [hits]);
 
   // Only what the list shows is ticked: filtered-out sessions are never changed.
@@ -187,7 +190,7 @@ export function Hub({ query, focus }: { query: string; focus?: { id: string; at:
         rows={visible}
         by={sort}
         tools={
-          <ListTools status={filter} counts={counts} onStatus={setFilter} filters={narrow} onFilters={setNarrow} project={project} projects={projects} onProject={setProject}
+          <ListTools only={only?.label ?? null} onClearOnly={onClearOnly} status={filter} counts={counts} onStatus={setFilter} filters={narrow} onFilters={setNarrow} project={project} projects={projects} onProject={setProject}
             sort={sort} onSort={(v) => { setSort(v); localStorage.setItem("ezzio.sort", v); }} searching={!!q} />
         }
         snippets={q ? snippets : undefined}

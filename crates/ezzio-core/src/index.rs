@@ -16,7 +16,7 @@ use crate::session::short_title;
 /// re-parsed on every poll.
 pub const REINDEX_SECS: i64 = 15;
 
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FileStamp {
@@ -46,6 +46,7 @@ pub struct IndexedSession {
     /// The skill loaded in the current turn, and every skill used.
     pub current_skill: Option<(String, DateTime<Utc>)>,
     pub skills_used: Vec<String>,
+    pub skill_uses: crate::skills::SkillUses,
     pub stamp: FileStamp,
 }
 
@@ -179,12 +180,14 @@ fn parse_time(s: Option<String>) -> Option<DateTime<Utc>> {
 struct Skills {
     current: Option<(String, DateTime<Utc>)>,
     used: Vec<String>,
+    #[serde(default)]
+    uses: crate::skills::SkillUses,
 }
 
 fn from_row(r: &Row) -> rusqlite::Result<IndexedSession> {
     let orgs: String = r.get("org_ids")?;
     let sk: Skills = serde_json::from_str(&r.get::<_, String>("skills")?).unwrap_or_default();
-    let skills = (sk.current, sk.used);
+    let skills = (sk.current, sk.used, sk.uses);
     Ok(IndexedSession {
         id: r.get("id")?,
         config_dir: r.get("config_dir")?,
@@ -203,6 +206,7 @@ fn from_row(r: &Row) -> rusqlite::Result<IndexedSession> {
         background: serde_json::from_str(&r.get::<_, String>("background")?).unwrap_or_default(),
         current_skill: skills.0,
         skills_used: skills.1,
+        skill_uses: skills.2,
         stamp: FileStamp { mtime_ms: r.get("mtime_ms")?, size: r.get::<_, i64>("size")? as u64 },
     })
 }
@@ -241,7 +245,7 @@ impl Index {
     }
 
     /// Version 2 added search rows, 3 background tasks, 4 their task ids,
-    /// 5 skills: sessions
+    /// 5 skills, 6 how often each ran: sessions
     /// indexed before are parsed again once.
     fn migrate(&self) -> Result<(), CoreError> {
         let version: i64 = self
@@ -320,7 +324,7 @@ impl Index {
                 s.stamp.size as i64,
                 time_text(&Some(now)),
                 serde_json::to_string(&s.background)?,
-                serde_json::to_string(&Skills { current: s.current_skill.clone(), used: s.skills_used.clone() })?,
+                serde_json::to_string(&Skills { current: s.current_skill.clone(), used: s.skills_used.clone(), uses: s.skill_uses.clone() })?,
             ],
         )?;
         Ok(())
@@ -436,6 +440,7 @@ impl Index {
                 background: Vec::new(),
                 current_skill: None,
                 skills_used: Vec::new(),
+                skill_uses: Default::default(),
                 stamp: FileStamp { mtime_ms: 0, size: 0 },
             })
         })?;

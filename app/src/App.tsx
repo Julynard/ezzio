@@ -6,6 +6,8 @@ import "./fonts";
 import { Hub } from "./hub/Hub";
 import { AccountsProvider } from "./accounts/context";
 import { AddAccountDialog } from "./accounts/AddAccountDialog";
+import { Skills, type SkillFocus } from "./skills/Skills";
+import type { OnlySessions } from "./hub/model";
 import { Connect } from "./screens/Connect";
 import { Setup } from "./screens/Setup";
 import { Header } from "./shell/Header";
@@ -19,7 +21,7 @@ import { closeTab, markExited, openOrFocus, type Tab, type TabTarget } from "./t
 import { TerminalView } from "./term/TerminalView";
 import { sessionsToMarkRead } from "./term/keys";
 
-export type View = "sessions" | "settings" | number;
+export type View = "sessions" | "skills" | "settings" | number;
 
 const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions, configDir: t.config_dir });
 
@@ -30,6 +32,10 @@ export default function App() {
   const [setupStep, setSetupStep] = useState(0);
   useEffect(() => { api.setupState().then((s) => setSetupDone(s.setup_done), () => setSetupDone(true)); }, []);
   const [query, setQuery] = useState("");
+  const [skillQuery, setSkillQuery] = useState("");
+  const [skillFocus, setSkillFocus] = useState<SkillFocus | null>(null);
+  // Sessions that used one skill, when asked for from the Skills tab.
+  const [only, setOnly] = useState<OnlySessions | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [newOpen, setNewOpen] = useState(false);
   const [quitAsk, setQuitAsk] = useState(false);
@@ -73,16 +79,14 @@ export default function App() {
     subs.push(dropSub);
     // From the tray popover: show that session (its tab if open, else in the hub).
     subs.push(listen<string>("open-session", (e) => {
-      const id = e.payload;
-      const tab = tabsRef.current.find((t) => t.alive && t.sessionId === id);
-      if (tab) setView(tab.id);
-      else { setView("sessions"); setFocusId({ id, at: Date.now() }); }
-      api.markRead(id).catch(() => {});
+      showSession(e.payload);
+      api.markRead(e.payload).catch(() => {});
     }));
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setView("sessions");
+        // Skills has its own search; everywhere else this searches sessions.
+        if (viewRef.current !== "skills") setView("sessions");
         searchRef.current?.focus();
         searchRef.current?.select();
       }
@@ -90,6 +94,15 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); subs.forEach((p) => p.then((off) => off())); };
   }, []);
+
+  const showSession = (id: string) => {
+    const tab = tabsRef.current.find((t) => t.alive && t.sessionId === id);
+    if (tab) { setView(tab.id); return; }
+    setQuery("");
+    setOnly(null);
+    setView("sessions");
+    setFocusId({ id, at: Date.now() });
+  };
 
   const opening = useRef(new Set<string>());
   const open = async (target: TabTarget) => {
@@ -134,7 +147,10 @@ export default function App() {
 
   return (
     <AccountsProvider>
-    <TermContext.Provider value={{ open, openSessions: tabs.filter((t) => t.alive && t.sessionId).map((t) => t.sessionId!), newSession: () => setNewOpen(true), addAccount: () => setAddAccount(true), resumeAs: async (sid, org) => {
+    <TermContext.Provider value={{ open, openSessions: tabs.filter((t) => t.alive && t.sessionId).map((t) => t.sessionId!), newSession: () => setNewOpen(true), openSettings: () => setView("settings"), showSession,
+      showSessionsOf: (skill, ids) => { setQuery(""); setOnly({ label: skill, ids: new Set(ids) }); setView("sessions"); },
+      showSkill: (name, org) => { setSkillQuery(""); setSkillFocus({ name, org, at: Date.now() }); setView("skills"); },
+      addAccount: () => setAddAccount(true), resumeAs: async (sid, org) => {
       try {
         const { tab: info, note } = await api.resumeAsAccount(sid, org, 120, 32);
         if (note) setError(note);
@@ -144,11 +160,14 @@ export default function App() {
       } catch (e) { setError(String(e)); }
     } }}>
       <div className="app">
-        <Header view={view} onView={setView} query={query} onQuery={setQuery} searchRef={searchRef}
+        <Header view={view} onView={(v) => { if (v === "skills") setSkillFocus(null); setView(v); }} searchRef={searchRef}
+          query={view === "skills" ? skillQuery : query}
+          onQuery={(q) => { if (view === "skills") setSkillQuery(q); else { setQuery(q); if (q) setView("sessions"); } }}
           tabs={tabs} onCloseTab={close} />
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
-        {view === "sessions" && setupDone === true && <Hub query={query} focus={focusId} />}
+        {view === "sessions" && setupDone === true && <Hub query={query} focus={focusId} only={only} onClearOnly={() => setOnly(null)} />}
         {view === "sessions" && setupDone === false && <Setup step={setupStep} onStep={setSetupStep} onDone={() => setSetupDone(true)} />}
+        {view === "skills" && <Skills query={skillQuery} focus={skillFocus} />}
         {view === "settings" && <Connect />}
         {tabs.map((t) => (
           <TerminalView key={t.id} tab={t} visible={view === t.id} onClose={() => close(t.id)} onResume={() => resume(t)}

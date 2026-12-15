@@ -250,3 +250,6 @@ export function groupSkills(names: string[]): SkillGroup[] {
   if (loose.length) out.push({ plugin: null, skills: loose });
   return out;
 }
+
+// Only these sessions, with the skill they used as the reason.
+export type OnlySessions = { label: string; ids: Set<string> };

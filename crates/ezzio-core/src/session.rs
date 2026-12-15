@@ -1,6 +1,6 @@
 //! Summaries of Claude Code session files (`projects/<project>/<id>.jsonl`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -58,6 +58,8 @@ pub struct BackgroundTask {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionSummary {
+    /// How often each skill ran, whether Claude loaded it or the user typed it.
+    pub skill_uses: crate::skills::SkillUses,
     pub id: String,
     pub project_dir: String,
     pub cwd: Option<String>,
@@ -98,6 +100,9 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
     let mut background: Vec<BackgroundTask> = Vec::new();
     let mut current_skill: Option<(String, DateTime<Utc>)> = None;
     let mut skills_used: Vec<String> = Vec::new();
+    let mut skill_uses = crate::skills::SkillUses::new();
+    // Claude Code can write the same call twice: each counts once.
+    let mut skill_calls: HashSet<String> = HashSet::new();
     let mut saw_message = false;
     // message id -> (usage of its last row, is sidechain)
     let mut usage_by_id: HashMap<String, (UsageTotals, bool)> = HashMap::new();
@@ -142,6 +147,11 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                 let message = rec.get("message");
                 if kind == "user" && !sidechain {
                     if let Some(text) = message.and_then(prompt_text) {
+                        // A typed "/name". Built-in commands (/clear) are counted
+                        // too; they match no installed skill, so they never show.
+                        if let Some(name) = crate::transcript::typed_command(&text) {
+                            crate::skills::count_use(&mut skill_uses, name, timestamp(&rec));
+                        }
                         finish_background(&mut background, &text);
                     }
                 }
@@ -165,6 +175,10 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
                                 if let Some(name) = b.pointer("/input/skill").and_then(Value::as_str) {
                                     if !skills_used.iter().any(|s| s == name) {
                                         skills_used.push(name.to_string());
+                                    }
+                                    let call = b.get("id").and_then(Value::as_str).unwrap_or("");
+                                    if call.is_empty() || skill_calls.insert(call.to_string()) {
+                                        crate::skills::count_use(&mut skill_uses, name, timestamp(&rec));
                                     }
                                     if let Some(at) = timestamp(&rec) {
                                         current_skill = Some((name.to_string(), at));
@@ -280,6 +294,7 @@ pub fn parse_session(path: &Path) -> Result<SessionSummary, CoreError> {
         background,
         current_skill,
         skills_used,
+        skill_uses,
         usage,
         subagent_usage,
     })

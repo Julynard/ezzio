@@ -268,6 +268,10 @@ A is approved by the author (2026-12-13). Ezzio is a native desktop app: Windows
   folder, All sessions using it.
 - Turning a skill on or off edits `skillOverrides` with the same consent and
   backup rule as §6.
+- Found while building (2026-12-15): Claude Code ignores `skillOverrides` for
+  plugin skills, so those switch with their whole plugin (`enabledPlugins`).
+  Skills synced from claude.ai are listed but switched there. Uses count both
+  Skill tool calls and skills typed as `/name`.
 - **Skill in use**: when a live session's file shows a Skill tool call, the
   terminal shows a small banner ("Using skill · superpowers:brainstorming ·
   started 2 min ago") and the status bar shows it; the session detail lists

@@ -84,6 +84,7 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseT
       <span className="brand"><Bell /> Ezzio</span>
       <nav className="tabs" aria-label="Sections">
         <button className={view === "sessions" ? "tab on" : "tab"} onClick={() => onView("sessions")}>Sessions</button>
+        <button className={view === "skills" ? "tab on" : "tab"} onClick={() => onView("skills")}>Skills</button>
         {tabs.map((t) => (
           <span key={t.id} className={view === t.id ? "tab on termtab" : "tab termtab"}>
             <button className="termtab-name" onClick={() => onView(t.id)} title={t.title}>
@@ -100,10 +101,10 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseT
         </svg>
         <input
           ref={searchRef}
-          aria-label="Search sessions"
-          placeholder="Search sessions, prompts and replies"
+          aria-label={view === "skills" ? "Search skills" : "Search sessions"}
+          placeholder={view === "skills" ? "Search skill names and descriptions" : "Search sessions, prompts and replies"}
           value={query}
-          onChange={(e) => { onQuery(e.target.value); onView("sessions"); }}
+          onChange={(e) => onQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Escape") onQuery(""); }}
         />
         <span className="mono kbd">Ctrl K</span>

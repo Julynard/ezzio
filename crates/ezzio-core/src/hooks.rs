@@ -271,7 +271,7 @@ pub fn apply(plan: &InstallPlan, now: DateTime<Utc>) -> Result<PathBuf, CoreErro
     Ok(backup)
 }
 
-fn read_settings(path: &Path) -> Result<(String, Map<String, Value>), CoreError> {
+pub(crate) fn read_settings(path: &Path) -> Result<(String, Map<String, Value>), CoreError> {
     let text = match fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
@@ -310,7 +310,7 @@ fn is_ours(hook: &Value) -> bool {
         .is_some_and(|c| c.contains(HOOK_MARKER) || (c.contains(WIN_HOOK_EXE) && c.trim_end().ends_with(" stop")))
 }
 
-fn unchanged(path: &Path, before: String, already_installed: bool) -> InstallPlan {
+pub(crate) fn unchanged(path: &Path, before: String, already_installed: bool) -> InstallPlan {
     InstallPlan {
         settings_path: path.to_path_buf(),
         after: before.clone(),
@@ -319,7 +319,7 @@ fn unchanged(path: &Path, before: String, already_installed: bool) -> InstallPla
     }
 }
 
-fn changed(path: &Path, before: String, root: &Map<String, Value>) -> InstallPlan {
+pub(crate) fn changed(path: &Path, before: String, root: &Map<String, Value>) -> InstallPlan {
     let mut after = serde_json::to_string_pretty(root).unwrap_or_default();
     after.push('\n');
     InstallPlan {

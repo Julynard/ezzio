@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { SkillList, Switch } from "./skills/model";
 
 export type BackgroundTask = { tool_use_id: string; kind: string; description: string; started_at: string | null };
 
@@ -139,6 +140,11 @@ export const api = {
   addSourceFolder: (path: string) => invoke<void>("add_source_folder", { path }),
   removeSourceFolder: (path: string) => invoke<void>("remove_source_folder", { path }),
   finishSetup: () => invoke<void>("finish_setup"),
+  listSkills: (configDir: string) => invoke<SkillList>("list_skills", { configDir }),
+  skillSessions: (configDir: string, names: string[]) => invoke<[string, string | null][]>("skill_sessions", { configDir, names }),
+  skillSwitchPreview: (configDir: string, what: Switch, on: boolean) => invoke<{ path: string; before: string; after: string }>("skill_switch_preview", { configDir, what, on }),
+  skillSwitchApply: (configDir: string, what: Switch, on: boolean, approvedBefore: string) => invoke<void>("skill_switch_apply", { configDir, what, on, approvedBefore }),
+  openSkillFile: (path: string, inFolder: boolean) => invoke<void>("open_skill_file", { path, inFolder }),
   getAutostart: () => invoke<boolean>("get_autostart"),
   storageInfo: () => invoke<StorageInfo>("storage_info"),
   moveDataDir: (path: string) => invoke<void>("move_data_dir", { path }),
