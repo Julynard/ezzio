@@ -7,6 +7,7 @@ import { Hub } from "./hub/Hub";
 import { AccountsProvider } from "./accounts/context";
 import { AddAccountDialog } from "./accounts/AddAccountDialog";
 import { Files } from "./files/Files";
+import { Projects } from "./projects/Projects";
 import { Skills, type SkillFocus } from "./skills/Skills";
 import type { OnlySessions } from "./hub/model";
 import { Connect } from "./screens/Connect";
@@ -22,7 +23,7 @@ import { closeTab, markExited, openOrFocus, type Tab, type TabTarget } from "./t
 import { TerminalView } from "./term/TerminalView";
 import { sessionsToMarkRead } from "./term/keys";
 
-export type View = "sessions" | "files" | "skills" | "settings" | number;
+export type View = "sessions" | "projects" | "files" | "skills" | "settings" | number;
 
 const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions, configDir: t.config_dir });
 
@@ -35,6 +36,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [skillQuery, setSkillQuery] = useState("");
   const [fileQuery, setFileQuery] = useState("");
+  const [projectQuery, setProjectQuery] = useState("");
   // Files of one session, when asked for from it. `at` makes each ask new.
   const [fileSession, setFileSession] = useState<{ id: string; at: number } | null>(null);
   const [skillFocus, setSkillFocus] = useState<SkillFocus | null>(null);
@@ -89,8 +91,8 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        // Files and Skills have their own search; elsewhere this searches sessions.
-        if (viewRef.current !== "skills" && viewRef.current !== "files") setView("sessions");
+        // Projects, Files and Skills have their own search; elsewhere this searches sessions.
+        if (viewRef.current !== "skills" && viewRef.current !== "files" && viewRef.current !== "projects") setView("sessions");
         searchRef.current?.focus();
         searchRef.current?.select();
       }
@@ -166,12 +168,13 @@ export default function App() {
     } }}>
       <div className="app">
         <Header view={view} onView={(v) => { if (v === "skills") setSkillFocus(null); if (v === "files") setFileSession(null); setView(v); }} searchRef={searchRef}
-          query={view === "skills" ? skillQuery : view === "files" ? fileQuery : query}
-          onQuery={(q) => { if (view === "skills") setSkillQuery(q); else if (view === "files") setFileQuery(q); else { setQuery(q); if (q) setView("sessions"); } }}
+          query={view === "skills" ? skillQuery : view === "files" ? fileQuery : view === "projects" ? projectQuery : query}
+          onQuery={(q) => { if (view === "skills") setSkillQuery(q); else if (view === "files") setFileQuery(q); else if (view === "projects") setProjectQuery(q); else { setQuery(q); if (q) setView("sessions"); } }}
           tabs={tabs} onCloseTab={close} />
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
         {view === "sessions" && setupDone === true && <Hub query={query} focus={focusId} only={only} onClearOnly={() => setOnly(null)} />}
         {view === "sessions" && setupDone === false && <Setup step={setupStep} onStep={setSetupStep} onDone={() => setSetupDone(true)} />}
+        {view === "projects" && <Projects query={projectQuery} />}
         {view === "files" && <Files key={fileSession?.at} query={fileQuery} session={fileSession?.id ?? null} />}
         {view === "skills" && <Skills query={skillQuery} focus={skillFocus} />}
         {view === "settings" && <Connect />}

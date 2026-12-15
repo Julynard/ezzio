@@ -18,6 +18,7 @@ export function Bell({ size = 22 }: { size?: number }) {
 
 // What the search box looks through in each tab: its name and its hint.
 const SEARCH: Record<string, [string, string] | undefined> = {
+  projects: ["Search projects", "Search projects, remotes, branches"],
   files: ["Search files and links", "Search names, messages, links and text inside photos"],
   skills: ["Search skills", "Search skill names and descriptions"],
 };
@@ -90,6 +91,7 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseT
       <span className="brand"><Bell /> Ezzio</span>
       <nav className="tabs" aria-label="Sections">
         <button className={view === "sessions" ? "tab on" : "tab"} onClick={() => onView("sessions")}>Sessions</button>
+        <button className={view === "projects" ? "tab on" : "tab"} onClick={() => onView("projects")}>Projects</button>
         <button className={view === "files" ? "tab on" : "tab"} onClick={() => onView("files")}>Files, photos &amp; links</button>
         <button className={view === "skills" ? "tab on" : "tab"} onClick={() => onView("skills")}>Skills</button>
         {tabs.map((t) => (
