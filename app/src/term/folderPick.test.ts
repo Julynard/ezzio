@@ -13,6 +13,15 @@ describe("defaultParent", () => {
   });
   it("newest wins a tie", () => expect(defaultParent(["/home/me/p/a", "/home/me/r/b"], "/home/me")).toBe("/home/me/p"));
   it("home when nothing fits", () => expect(defaultParent(["/home/me", "/srv/x"], "/home/me")).toBe("/home/me"));
+  it("the account's folder rule wins", () => {
+    expect(defaultParent(["/home/me/personal/a", "/home/me/personal/b"], "/home/me", ["/home/me/repos"])).toBe("/home/me/repos");
+  });
+  it("of several rules, the one holding most projects", () => {
+    expect(defaultParent(["/home/me/b/x", "/home/me/b/y", "/home/me/a/z"], "/home/me", ["/home/me/a", "/home/me/b"])).toBe("/home/me/b");
+  });
+  it("never a folder ruled for another account", () => {
+    expect(defaultParent(["/home/me/repos/a", "/home/me/repos/b", "/home/me/personal/c"], "/home/me", [], ["/home/me/repos"])).toBe("/home/me/personal");
+  });
   it("Windows paths", () => expect(defaultParent(["C:\\Users\\me\\dev\\a"], "C:\\Users\\me")).toBe("C:\\Users\\me\\dev"));
 });
 

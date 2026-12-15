@@ -16,12 +16,28 @@ const parentOf = (p: string): string | null => {
   return cut > 0 ? t.slice(0, cut) : null;
 };
 
-/** The folder holding most of these projects (newest first), inside `home`; else `home`. */
-export function defaultParent(paths: string[], home: string): string {
+const inside = (p: string, folder: string) => p === folder || p.startsWith(folder + "/") || p.startsWith(folder + "\\");
+
+/**
+ * Where a new project folder goes for an account. Its folder rule when it has
+ * one (of several, the one holding most of `paths`). Else the folder holding
+ * most of these projects (newest first) inside `home`, never one ruled for
+ * another account (`others`); else `home`.
+ */
+export function defaultParent(paths: string[], home: string, own: string[] = [], others: string[] = []): string {
+  if (own.length) {
+    let best = own[0];
+    let most = -1;
+    for (const f of own) {
+      const n = paths.filter((p) => inside(p, f)).length;
+      if (n > most) { best = f; most = n; }
+    }
+    return best;
+  }
   const counts = new Map<string, number>();
   for (const p of paths) {
     const parent = parentOf(p);
-    if (!parent || !(parent === home || parent.startsWith(home + "/") || parent.startsWith(home + "\\"))) continue;
+    if (!parent || !inside(parent, home) || others.some((f) => inside(parent, f))) continue;
     counts.set(parent, (counts.get(parent) ?? 0) + 1);
   }
   let best = home;

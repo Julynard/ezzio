@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, onProjectsChanged, type ConfigDirInfo, type Project } from "../api";
+import { api, onProjectsChanged, type ConfigDirInfo, type FolderRule, type Project } from "../api";
 import type { TabTarget } from "./tabs";
 import { useAccounts } from "../accounts/context";
 import { Dropdown } from "../ui/Dropdown";
@@ -12,6 +12,7 @@ const DEFAULT_NAME = "ezzio-project";
 export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => void; onCancel: () => void }) {
   const [dirs, setDirs] = useState<ConfigDirInfo[]>([]);
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [rules, setRules] = useState<FolderRule[]>([]);
   const { accounts } = useAccounts();
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [dir, setDir] = useState("");
@@ -26,6 +27,7 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
   const [byRule, setByRule] = useState(false);
   useEffect(() => {
     api.configDirs().then(setDirs);
+    api.listFolderRules().then(setRules, () => {});
     // Git facts merge folders of one repo and drop missing ones: ask for them
     // and take the list again as they come in.
     const load = () => api.listProjects().then((l) => setProjects(l.projects.filter((p) => p.exists)), () => setProjects((p) => p ?? []));
@@ -50,11 +52,15 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
     return () => { live = false; };
   }, [typed, picked, accounts, dirs]);
 
-  // A new folder goes where most of this account's projects are, until edited.
+  // A new folder goes in the account's folder rule (Work: ~/repos), else
+  // where most of its projects are, never in another account's rule folder.
+  // Until edited.
   const account = accounts.find((a) => a.login_dir === dir || a.extra_dirs.includes(dir));
   const accountDirs = account ? [account.login_dir, ...account.extra_dirs].filter(Boolean) as string[] : [dir];
-  const suggested = useMemo(() => (dir && projects ? defaultParent(projects.filter((p) => accountDirs.includes(p.config_dir)).map((p) => p.path), homeOf(dir)) : ""),
-    [dir, projects, accountDirs.join("\n")]);
+  const own = rules.filter((r) => account && r.org === account.org).map((r) => r.folder);
+  const others = rules.filter((r) => !account || r.org !== account.org).map((r) => r.folder);
+  const suggested = useMemo(() => (dir && projects ? defaultParent(projects.filter((p) => accountDirs.includes(p.config_dir)).map((p) => p.path), homeOf(dir), own, others) : ""),
+    [dir, projects, accountDirs.join("\n"), own.join("\n"), others.join("\n")]);
   const where = parent ?? suggested;
   useEffect(() => {
     if (mode !== "new" || !dir || !where.trim() || !name.trim()) { setPreview({ path: null, error: "" }); return; }
