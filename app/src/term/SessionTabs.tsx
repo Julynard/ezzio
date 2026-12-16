@@ -34,26 +34,30 @@ export function SessionTabs({ tabs, view, waiting, onView, onClose, onNew, onOpe
     const sx = e.clientX, sy = e.clientY;
     let moved = false;
     const el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
+    const pid = e.pointerId;
     const away = (ev: PointerEvent) => {
       const r = strip.current?.getBoundingClientRect();
       return !!r && (ev.clientY < r.top - TEAR || ev.clientY > r.bottom + TEAR || ev.clientX < 0 || ev.clientX > window.innerWidth);
     };
     const move = (ev: PointerEvent) => {
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      // Only a real drag takes the pointer: taking it on press would swallow
+      // the click that switches tabs.
+      if (!moved) el.setPointerCapture(pid);
       moved = true;
       setDrag({ id, x: ev.clientX, y: ev.clientY, out: away(ev) });
     };
     const up = (ev: PointerEvent) => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       setDrag(null);
       if (moved && ev.type === "pointerup" && away(ev)) onPopout(id, Math.max(0, ev.screenX - 120), Math.max(0, ev.screenY - 20));
     };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
+    // On the window: the pointer leaves the tab before it counts as a drag.
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
   return (
     <div className="sesstabs" role="tablist" aria-label="Open sessions" ref={strip}>
