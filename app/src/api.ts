@@ -215,6 +215,10 @@ export const api = {
   eraseProtected: () => invoke<void>("erase_protected"),
   listSecrets: () => invoke<SecretRow[]>("list_secrets"),
   revealSecret: (id: string) => invoke<string>("reveal_secret", { id }),
+  copySecret: (id: string) => invoke<void>("copy_secret", { id }),
+  clipboardRecent: () => invoke<ClipItem[]>("clipboard_recent"),
+  clipboardNow: () => invoke<{ image: boolean; text: string | null }>("clipboard_now"),
+  clipboardCopy: (id: number) => invoke<void>("clipboard_copy", { id }),
   notASecret: (id: string) => invoke<void>("not_a_secret", { id }),
   protectText: (text: string) => invoke<void>("protect_text", { text }),
   protectFile: (id: number) => invoke<void>("protect_file", { id }),
@@ -268,6 +272,10 @@ export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("ta
 export const onQuitRequested = (cb: () => void): Promise<UnlistenFn> => listen("quit-requested", () => cb());
 
 export const onUsageChanged = (cb: () => void): Promise<UnlistenFn> => listen("usage-changed", () => cb());
+
+// Recent clipboard text, kept in memory by the backend (clipboard.rs).
+export type ClipItem = { id: number; preview: string; chars: number; at: number };
+export const onClipboardChanged = (cb: () => void): Promise<UnlistenFn> => listen("clipboard-changed", () => cb());
 
 // First-run setup (see setup_cmds.rs).
 export type StorageInfo = {

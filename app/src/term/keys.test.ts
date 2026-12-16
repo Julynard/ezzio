@@ -16,6 +16,12 @@ describe("keyAction", () => {
     expect(keyAction(k("Slash"), false)).toBe("palette");
     expect(keyAction(k("KeyF", true, true), false)).toBe("find");
   });
+  it("Ctrl+Backspace and Ctrl+Delete delete a whole word", () => {
+    expect(keyAction(k("Backspace"), false)).toBe("wordBack");
+    expect(keyAction(k("Delete"), false)).toBe("wordForward");
+    expect(keyAction(k("Backspace", false), false)).toBe("pass");
+    expect(keyAction(k("Delete", false), false)).toBe("pass");
+  });
   it("plain keys pass through", () => {
     expect(keyAction(k("KeyA", false), true)).toBe("pass");
     expect(keyAction({ ...k("KeyC"), type: "keyup" }, true)).toBe("pass");

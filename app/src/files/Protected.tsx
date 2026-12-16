@@ -121,7 +121,8 @@ function Secrets() {
   // A value on screen goes when the section closes.
   useEffect(() => () => setShown({}), []);
   const reveal = (id: string) => api.revealSecret(id).then((v) => setShown((s) => ({ ...s, [id]: v })), (e) => notify(String(e), "error"));
-  const copy = (id: string) => act(async () => navigator.clipboard.writeText(shown[id] ?? await api.revealSecret(id)), "Copied");
+  // Copied with marks that keep it out of Ezzio's clipboard list and Win+V history.
+  const copy = (id: string) => act(() => api.copySecret(id), "Copied");
   return (
     <>
       <div className="row-line">

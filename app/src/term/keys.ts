@@ -2,7 +2,7 @@
 import type { Status } from "../hub/model";
 
 type KeyLike = { type: string; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; code: string };
-export type KeyAction = "copy" | "paste" | "palette" | "find" | "pass";
+export type KeyAction = "copy" | "paste" | "palette" | "find" | "wordBack" | "wordForward" | "pass";
 
 // Uses key positions (`code`), so Russian, Greek or Hebrew layouts work too.
 // Ctrl+C copies only when text is selected; otherwise it stays Claude's interrupt.
@@ -12,6 +12,9 @@ export function keyAction(e: KeyLike, hasSelection: boolean): KeyAction {
   if (e.code === "KeyV" && !e.shiftKey) return "paste";
   if (e.code === "Slash" && !e.shiftKey) return "palette";
   if (e.code === "KeyF" && e.shiftKey) return "find";
+  // Delete a whole word, as in most editors (the terminal would send one character).
+  if (e.code === "Backspace" && !e.shiftKey) return "wordBack";
+  if (e.code === "Delete" && !e.shiftKey) return "wordForward";
   return "pass";
 }
 

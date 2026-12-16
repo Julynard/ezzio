@@ -2,6 +2,7 @@
 
 mod autostart;
 mod batch;
+mod clipboard;
 mod discover;
 mod files_cmds;
 mod ocr;
@@ -1140,6 +1141,8 @@ pub fn run() {
             app.manage(setup_cmds::Setup::new(root, config));
             app.manage(vault_cmds::Session::default());
             app.manage(projects_cmds::Projects::default());
+            app.manage(clipboard::Clips::default());
+            clipboard::start(app.handle().clone());
             let store = UnreadStore::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let index = Index::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let count = store.list().map(|l| l.len() as u32).unwrap_or(0);
@@ -1231,6 +1234,10 @@ pub fn run() {
             set_account,
             set_default_account,
             list_folder_rules,
+            clipboard::clipboard_recent,
+            clipboard::clipboard_now,
+            clipboard::clipboard_copy,
+            clipboard::copy_secret,
             setup_cmds::setup_state,
             setup_cmds::choose_data_dir,
             setup_cmds::add_source_folder,

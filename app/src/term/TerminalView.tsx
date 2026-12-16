@@ -22,7 +22,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
   const [find, setFind] = useState(false);
   const [scope, setScope] = useState<Scope>("terminal");
   const [q, setQ] = useState("");
-  // Plan usage is a sidebar on the right; open or collapsed is remembered.
+  // Plan usage and recent copies share a sidebar on the right; open or collapsed is remembered.
   const [usage, setUsageState] = useState(() => localStorage.getItem("ezzio.usageOpen") !== "0");
   const setUsage = (on: boolean) => { localStorage.setItem("ezzio.usageOpen", on ? "1" : "0"); setUsageState(on); };
   const status = useLive(() => api.tabStatus(tab.id), [tab.id, tab.sessionId], visible);
@@ -52,6 +52,14 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
           // Ctrl+Shift+F is Ezzio's find bar; Ctrl+F stays with the CLI.
           setFind(true);
           return false;
+        case "wordBack":
+          // Claude Code deletes the word before the cursor on Ctrl+W.
+          e.term.input("\x17", true);
+          return false;
+        case "wordForward":
+          // ...and the word after it on Alt+D.
+          e.term.input("\x1bd", true);
+          return false;
         default:
           return true;
       }
@@ -70,19 +78,33 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
     // reads the clipboard itself and shows [Image #N], as in any terminal:
     // Ctrl+V in WSL, Alt+V for Claude Code on native Windows. The image is
     // kept in the session, where the Files tab finds it.
+    const pasteImage = () => {
+      const wsl = /^\\\\wsl/i.test(tab.configDir ?? "");
+      api.writeTab(tab.id, wsl ? "\x16" : "\x1bv").catch((err) => e.term.write(`\r\n[Ezzio: couldn't paste the image: ${String(err)}]\r\n`));
+    };
     const onPaste = (ev: ClipboardEvent) => {
       const image = [...(ev.clipboardData?.items ?? [])].some((i) => i.kind === "file" && i.type.startsWith("image/"));
       if (!image) return;
       ev.preventDefault();
       ev.stopPropagation();
-      const wsl = /^\\\\wsl/i.test(tab.configDir ?? "");
-      api.writeTab(tab.id, wsl ? "\x16" : "\x1bv").catch((err) => e.term.write(`\r\n[Ezzio: couldn't paste the image: ${String(err)}]\r\n`));
+      pasteImage();
+    };
+    // Right-click pastes, as in Windows Terminal: an image as above, text as
+    // if typed with Ctrl+V (long text still shows as [Pasted text #N]).
+    const onMenu = (ev: MouseEvent) => {
+      ev.preventDefault();
+      api.clipboardNow().then((c) => {
+        if (c.image) pasteImage();
+        else if (c.text) e.term.paste(c.text);
+        e.term.focus();
+      }, () => {});
     };
     box.current?.addEventListener("paste", onPaste, true);
+    box.current?.addEventListener("contextmenu", onMenu);
     const ro = new ResizeObserver(refit);
     if (box.current) ro.observe(box.current);
     const el = box.current;
-    return () => { ro.disconnect(); clearTimeout(timer); el?.removeEventListener("paste", onPaste, true); };
+    return () => { ro.disconnect(); clearTimeout(timer); el?.removeEventListener("paste", onPaste, true); el?.removeEventListener("contextmenu", onMenu); };
   }, [tab.id]);
 
   useEffect(() => {
@@ -131,8 +153,8 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
         {view !== "terminal" ? null : usage
           ? <UsagePanel status={status} visible={visible} onClose={() => setUsage(false)} />
           : (
-            <button className="usagerail" aria-label="Show plan usage" title="Show plan usage" onClick={() => setUsage(true)}>
-              <span aria-hidden="true">‹</span><span className="usagerail-t">Usage</span>
+            <button className="usagerail" aria-label="Show usage and clipboard" title="Show usage and clipboard" onClick={() => setUsage(true)}>
+              <span aria-hidden="true">‹</span><span className="usagerail-t">Usage &amp; Clipboard</span>
             </button>
           )}
       </div>
