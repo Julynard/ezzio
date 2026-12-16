@@ -64,21 +64,17 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
         api.resizeTab(tab.id, e.term.cols, e.term.rows).catch(() => {});
       }, 100);
     };
-    // A pasted image is saved by Ezzio and its path typed into the prompt.
-    const onPaste = async (ev: ClipboardEvent) => {
-      const item = [...(ev.clipboardData?.items ?? [])].find((i) => i.kind === "file" && i.type.startsWith("image/"));
-      if (!item) return;
+    // A pasted image goes to Claude Code as its own image-paste key, so it
+    // reads the clipboard itself and shows [Image #N], as in any terminal:
+    // Ctrl+V in WSL, Alt+V for Claude Code on native Windows. The image is
+    // kept in the session, where the Files tab finds it.
+    const onPaste = (ev: ClipboardEvent) => {
+      const image = [...(ev.clipboardData?.items ?? [])].some((i) => i.kind === "file" && i.type.startsWith("image/"));
+      if (!image) return;
       ev.preventDefault();
       ev.stopPropagation();
-      const file = item.getAsFile();
-      if (!file) return;
-      try {
-        const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
-        const typed = await api.savePastedImage(tab.id, bytes, file.type);
-        await api.writeTab(tab.id, typed);
-      } catch (err) {
-        e.term.write(`\r\n[Ezzio: couldn't paste the image: ${String(err)}]\r\n`);
-      }
+      const wsl = /^\\\\wsl/i.test(tab.configDir ?? "");
+      api.writeTab(tab.id, wsl ? "\x16" : "\x1bv").catch((err) => e.term.write(`\r\n[Ezzio: couldn't paste the image: ${String(err)}]\r\n`));
     };
     box.current?.addEventListener("paste", onPaste, true);
     const ro = new ResizeObserver(refit);
