@@ -38,6 +38,9 @@ function Card({ toast }: { toast: Toast }) {
         {toast.tone === "ok" ? <path d="m5 12.5 4.5 4.5L19 7.5" /> : <path d="M12 6v8M12 17.5v.5" />}
       </svg>
       <span>{toast.text}</span>
+      {toast.action && (
+        <button type="button" className="linkish" onClick={() => { closeToast(toast.id); toast.action!.run(); }}>{toast.action.label}</button>
+      )}
       <button type="button" className="x" aria-label="Close notification" onClick={() => closeToast(toast.id)}>×</button>
     </div>
   );

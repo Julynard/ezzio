@@ -216,6 +216,7 @@ export const api = {
   listSecrets: () => invoke<SecretRow[]>("list_secrets"),
   revealSecret: (id: string) => invoke<string>("reveal_secret", { id }),
   copySecret: (id: string) => invoke<void>("copy_secret", { id }),
+  forgetTrusted: (configDir: string, folder: string) => invoke<void>("forget_trusted", { configDir, folder }),
   clipboardRecent: () => invoke<ClipItem[]>("clipboard_recent"),
   clipboardNow: () => invoke<{ image: boolean; text: string | null }>("clipboard_now"),
   clipboardCopy: (id: number) => invoke<void>("clipboard_copy", { id }),
@@ -273,6 +274,11 @@ export const onTabsChanged = (cb: () => void): Promise<UnlistenFn> => listen("ta
 export const onQuitRequested = (cb: () => void): Promise<UnlistenFn> => listen("quit-requested", () => cb());
 
 export const onUsageChanged = (cb: () => void): Promise<UnlistenFn> => listen("usage-changed", () => cb());
+
+// Claude Code's "trust this folder" question, answered or remembered by Ezzio (trust_cmds.rs).
+export type TrustEvent = { id: number; config_dir: string; folder: string };
+export const onTrustAnswered = (cb: (e: TrustEvent) => void): Promise<UnlistenFn> => listen<TrustEvent>("trust-answered", (e) => cb(e.payload));
+export const onTrustRemembered = (cb: (e: TrustEvent) => void): Promise<UnlistenFn> => listen<TrustEvent>("trust-remembered", (e) => cb(e.payload));
 
 // Recent clipboard text, kept in memory by the backend (clipboard.rs).
 export type ClipItem = { id: number; preview: string; chars: number; at: number };

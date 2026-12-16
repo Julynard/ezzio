@@ -1,6 +1,8 @@
 // Short messages that say what just happened ("Archived 3 sessions").
 // Kept outside React so any code can send one.
-export type Toast = { id: number; text: string; tone: "ok" | "error" };
+// An action is one button on the toast, such as "Forget".
+export type ToastAction = { label: string; run: () => void };
+export type Toast = { id: number; text: string; tone: "ok" | "error"; action?: ToastAction };
 
 let list: Toast[] = [];
 let next = 1;
@@ -12,8 +14,8 @@ export const onToasts = (f: () => void) => { listeners.add(f); return () => { li
 export const closeToast = (id: number) => change(list.filter((t) => t.id !== id));
 
 // The newest four are enough; older ones make way.
-export function notify(text: string, tone: Toast["tone"] = "ok") {
-  change([...list, { id: next++, text, tone }].slice(-4));
+export function notify(text: string, tone: Toast["tone"] = "ok", action?: ToastAction) {
+  change([...list, { id: next++, text, tone, action }].slice(-4));
 }
 
 // Runs an action and reports it. Says whether it worked.

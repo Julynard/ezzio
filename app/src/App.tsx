@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { api, onPtyExit, onQuitRequested, onTabsChanged, onUnreadChanged, type TabInfo } from "./api";
+import { api, onPtyExit, onQuitRequested, onTabsChanged, onTrustAnswered, onTrustRemembered, onUnreadChanged, type TabInfo, type TrustEvent } from "./api";
+import { notify } from "./ui/notify";
+import { CloseTabDialog } from "./term/CloseTabDialog";
 import "./fonts";
 import { Hub } from "./hub/Hub";
 import { AccountsProvider } from "./accounts/context";
@@ -46,6 +48,7 @@ export default function App() {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [newOpen, setNewOpen] = useState(false);
   const [quitAsk, setQuitAsk] = useState(false);
+  const [closeAsk, setCloseAsk] = useState<Tab | null>(null);
   const [error, setError] = useState("");
   const [dropOver, setDropOver] = useState(false);
   const [focusId, setFocusId] = useState<{ id: string; at: number } | null>(null);
@@ -112,6 +115,20 @@ export default function App() {
     if (typeof view === "number" && tabs.find((t) => t.id === view)?.popped) setView("sessions");
   }, [tabs]);
 
+  // Says when Ezzio answered or remembered Claude Code's "trust this folder"
+  // question, with a way to undo it.
+  useEffect(() => {
+    const forget = (e: TrustEvent) => ({
+      label: "Forget",
+      run: () => api.forgetTrusted(e.config_dir, e.folder).then(() => notify(`Ezzio will ask you again about ${e.folder}.`), (err) => notify(String(err), "error")),
+    });
+    const subs = [
+      onTrustAnswered((e) => notify(`Answered “Yes, I trust this folder” for ${e.folder}: you trusted it before.`, "ok", forget(e))),
+      onTrustRemembered((e) => notify(`Ezzio will answer “Yes, I trust this folder” for ${e.folder} from now on.`, "ok", forget(e))),
+    ];
+    return () => { subs.forEach((p) => p.then((off) => off())); };
+  }, []);
+
   const showSession = (id: string) => {
     const tab = tabsRef.current.find((t) => t.alive && t.sessionId === id);
     if (tab) { setView(tab.id); return; }
@@ -143,9 +160,15 @@ export default function App() {
     }
   };
 
-  const close = async (id: number) => {
+  // A tab where Claude Code still runs asks first (window.confirm is blocked
+  // in the app, so it closed without asking).
+  const close = (id: number) => {
     const t = tabs.find((x) => x.id === id);
-    if (t?.alive && !window.confirm(`Claude Code is still running in “${t.title}”. Close the tab and stop it?`)) return;
+    if (t?.alive) setCloseAsk(t);
+    else closeNow(id);
+  };
+
+  const closeNow = async (id: number) => {
     await api.closeTab(id);
     dispose(id);
     const r = closeTab(tabs, typeof view === "number" ? view : null, id);
@@ -201,6 +224,10 @@ export default function App() {
         {dropOver && <div className="drop-hint">Drop to type the file's path into the prompt</div>}
         {newOpen && <NewSession onStart={open} onCancel={() => setNewOpen(false)} />}
         <Toasts />
+        {closeAsk && (
+          <CloseTabDialog title={closeAsk.title} onKeep={() => setCloseAsk(null)}
+            onClose={() => { const id = closeAsk.id; setCloseAsk(null); closeNow(id); }} />
+        )}
         {quitAsk && <QuitDialog running={tabs.filter((t) => t.alive).length} onCancel={() => setQuitAsk(false)} />}
         {addAccount && (
           <AddAccountDialog onCancel={() => setAddAccount(false)}

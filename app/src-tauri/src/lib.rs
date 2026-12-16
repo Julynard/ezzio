@@ -13,6 +13,7 @@ mod setup_cmds;
 mod skills_cmds;
 mod state;
 mod tray;
+mod trust_cmds;
 mod vault_cmds;
 mod watch;
 
@@ -390,6 +391,7 @@ struct PtyExit {
 
 impl<R: Runtime> pty::Sink for WindowSink<R> {
     fn output(&self, id: u32, data: String) {
+        trust_cmds::output(&self.0, id, &data);
         let _ = self.0.emit("pty-output", PtyOutput { id, data });
     }
     fn exit(&self, id: u32, code: Option<u32>) {
@@ -509,7 +511,9 @@ fn start_tab(app: &AppHandle, spec: &mut LaunchSpec, session_id: Option<String>,
 
 #[tauri::command(async)]
 fn write_tab(app: AppHandle, id: u32, data: String) -> Result<(), String> {
-    app.state::<AppState>().ptys.write(id, &data)
+    app.state::<AppState>().ptys.write(id, &data)?;
+    trust_cmds::input(&app, id, &data);
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -520,6 +524,7 @@ fn resize_tab(app: AppHandle, id: u32, cols: u16, rows: u16) -> Result<(), Strin
 #[tauri::command(async)]
 fn close_tab(app: AppHandle, id: u32) {
     app.state::<AppState>().ptys.close(id);
+    trust_cmds::closed(&app, id);
 }
 
 #[tauri::command(async)]
@@ -1142,6 +1147,7 @@ pub fn run() {
             app.manage(vault_cmds::Session::default());
             app.manage(projects_cmds::Projects::default());
             app.manage(clipboard::Clips::default());
+            app.manage(trust_cmds::Watches::default());
             clipboard::start(app.handle().clone());
             let store = UnreadStore::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let index = Index::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
@@ -1239,6 +1245,7 @@ pub fn run() {
             clipboard::clipboard_copy,
             clipboard::clipboard_text,
             clipboard::copy_secret,
+            trust_cmds::forget_trusted,
             setup_cmds::setup_state,
             setup_cmds::choose_data_dir,
             setup_cmds::add_source_folder,

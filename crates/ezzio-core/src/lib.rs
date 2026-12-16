@@ -22,6 +22,7 @@ pub mod setup;
 pub mod skills;
 pub mod sources;
 pub mod transcript;
+pub mod trust;
 pub mod trash;
 pub mod unread;
 pub mod usage;
