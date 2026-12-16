@@ -18,6 +18,7 @@ import { Toasts } from "./ui/Toasts";
 import { TermContext } from "./term/context";
 import { dispose, entry, startListening } from "./term/host";
 import { NewSession } from "./term/NewSession";
+import { SessionTabs } from "./term/SessionTabs";
 import { QuitDialog } from "./term/QuitDialog";
 import { closeTab, markExited, openOrFocus, type Tab, type TabTarget } from "./term/tabs";
 import { TerminalView } from "./term/TerminalView";
@@ -49,6 +50,8 @@ export default function App() {
   const [dropOver, setDropOver] = useState(false);
   const [focusId, setFocusId] = useState<{ id: string; at: number } | null>(null);
   const [addAccount, setAddAccount] = useState(false);
+  // Sessions whose turn finished: their tabs show orange.
+  const [waiting, setWaiting] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement | null>(null);
   const tabsRef = useRef<Tab[]>([]);
   tabsRef.current = tabs;
@@ -58,12 +61,14 @@ export default function App() {
   useEffect(() => {
     startListening();
     api.listTabs().then((l) => setTabs(l.map(toTab)));
+    api.listUnread().then((all) => setWaiting(new Set(all.map((u) => u.entry.session_id))), () => {});
     const subs = [
       onPtyExit((id, code) => setTabs((t) => markExited(t, id, code))),
       onTabsChanged(() => api.listTabs().then((l) => setTabs(l.map(toTab)))),
       onQuitRequested(() => setQuitAsk(true)),
       // A turn that finishes in the tab you are looking at is read at once.
       onUnreadChanged((all) => {
+        setWaiting(new Set(all.map((u) => u.entry.session_id)));
         const v = viewRef.current;
         const shown = typeof v === "number" ? tabsRef.current.find((t) => t.id === v)?.sessionId ?? null : null;
         for (const id of sessionsToMarkRead(all.map((u) => u.entry.session_id), shown, document.hasFocus())) {
@@ -170,7 +175,10 @@ export default function App() {
         <Header view={view} onView={(v) => { if (v === "skills") setSkillFocus(null); if (v === "files") setFileSession(null); setView(v); }} searchRef={searchRef}
           query={view === "skills" ? skillQuery : view === "files" ? fileQuery : view === "projects" ? projectQuery : query}
           onQuery={(q) => { if (view === "skills") setSkillQuery(q); else if (view === "files") setFileQuery(q); else if (view === "projects") setProjectQuery(q); else { setQuery(q); if (q) setView("sessions"); } }}
-          tabs={tabs} onCloseTab={close} />
+          tabs={tabs} waiting={tabs.some((t) => t.alive && !!t.sessionId && waiting.has(t.sessionId))} />
+        {(view === "sessions" || typeof view === "number") && (
+          <SessionTabs tabs={tabs} view={view} waiting={waiting} onView={setView} onClose={close} onNew={() => setNewOpen(true)} onOpen={open} />
+        )}
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
         {view === "sessions" && setupDone === true && <Hub query={query} focus={focusId} only={only} onClearOnly={() => setOnly(null)} />}
         {view === "sessions" && setupDone === false && <Setup step={setupStep} onStep={setSetupStep} onDone={() => setSetupDone(true)} />}

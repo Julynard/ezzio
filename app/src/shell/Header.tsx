@@ -27,7 +27,8 @@ type Props = {
   view: View;
   onView: (v: View) => void;
   tabs: Tab[];
-  onCloseTab: (id: number) => void;
+  /** An open session waits for the person. */
+  waiting: boolean;
   query: string;
   onQuery: (q: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -85,24 +86,20 @@ function SkipSwitch() {
   );
 }
 
-export function Header({ view, onView, query, onQuery, searchRef, tabs, onCloseTab }: Props) {
+export function Header({ view, onView, query, onQuery, searchRef, tabs, waiting }: Props) {
   return (
     <header className="header">
       <span className="brand"><Bell /> Ezzio</span>
       <nav className="tabs" aria-label="Sections">
-        <button className={view === "sessions" ? "tab on" : "tab"} onClick={() => onView("sessions")}>Sessions</button>
+        <button className={view === "sessions" || typeof view === "number" ? "tab on" : "tab"} onClick={() => onView("sessions")}>
+          Sessions
+          {tabs.length > 0 && (
+            <span className={waiting ? "count-badge hot" : "count-badge"} title={`${tabs.length} open${waiting ? ", one waiting for you" : ""}`}>{tabs.length}</span>
+          )}
+        </button>
         <button className={view === "projects" ? "tab on" : "tab"} onClick={() => onView("projects")}>Projects</button>
         <button className={view === "files" ? "tab on" : "tab"} onClick={() => onView("files")}>Files, photos &amp; links</button>
         <button className={view === "skills" ? "tab on" : "tab"} onClick={() => onView("skills")}>Skills</button>
-        {tabs.map((t) => (
-          <span key={t.id} className={view === t.id ? "tab on termtab" : "tab termtab"}>
-            <button className="termtab-name" onClick={() => onView(t.id)} title={t.title}>
-              <i className={t.alive ? "dot running" : "dot gone"} />{t.title}
-              {t.skip && <span className="skipmark" title="Started with --dangerously-skip-permissions">skip</span>}
-            </button>
-            <button className="x" aria-label={`Close ${t.title}`} onClick={() => onCloseTab(t.id)}>×</button>
-          </span>
-        ))}
       </nav>
       <label className="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A919E" strokeWidth="2" aria-hidden="true">

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ezzio mockup: session tabs under Sessions</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0F1115; color: #E6E8EC; font: 14px Inter, system-ui, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .note { max-width: 1360px; margin: 0 auto; padding: 14px 20px; color: #9097A3; font-size: 13px; line-height: 1.5; }
+  .note b { color: #E6E8EC; }
+  .app { max-width: 1360px; height: 780px; margin: 0 auto 30px; border: 1px solid #23272F; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #23272F; background: #13161B; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 600 17px 'Space Grotesk', sans-serif; }
+  nav.sections { display: flex; gap: 4px; background: #1A1E26; padding: 4px; border-radius: 10px; }
+  nav.sections button { height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: #9097A3; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  nav.sections button.on { background: #222836; color: #fff; }
+  .badge { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: #2A2F39; color: #E6E8EC; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+  .badge.hot { background: #E8964A; color: #1a1208; }
+  .search { flex: 1; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #1A1E26; border: 1px solid #2A2F39; border-radius: 8px; color: #8A919E; }
+  .right { display: flex; align-items: center; gap: 12px; color: #9097A3; font-size: 12px; }
+  .live i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4CC38A; margin-right: 6px; }
+
+  /* The new strip: like Windows Terminal's tabs, only inside Sessions. */
+  .strip { display: flex; align-items: flex-end; gap: 2px; padding: 8px 12px 0; background: #13161B; border-bottom: 1px solid #23272F; }
+  .tab { position: relative; display: flex; align-items: center; gap: 8px; height: 36px; max-width: 240px; padding: 0 10px 0 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: transparent; color: #A9AFBA; }
+  .tab:hover { background: #1A1E26; }
+  .tab.on { background: #0F1115; border-color: #23272F; color: #fff; margin-bottom: -1px; height: 37px; }
+  .tab .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab .x { width: 20px; height: 20px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #8A919E; }
+  .tab .x:hover { background: #2A2F39; color: #fff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.run { background: #4CC38A; } .dot.wait { background: #E8964A; } .dot.done { background: #5A606B; }
+  .skip { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: #3A2A1A; color: #F5C08E; }
+  .acct { font-size: 11px; padding: 1px 6px; border-radius: 5px; }
+  .acct.w { background: #16233F; color: #B9CEFF; } .acct.p { background: #3A2A1A; color: #F5C08E; }
+  .sq { width: 32px; height: 32px; margin-bottom: 3px; border: 0; border-radius: 6px; background: transparent; color: #A9AFBA; display: flex; align-items: center; justify-content: center; }
+  .sq:hover { background: #1A1E26; color: #fff; }
+  .menu { position: absolute; top: 40px; left: 0; z-index: 5; width: 300px; padding: 6px; background: #1A1E26; border: 1px solid #2A2F39; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+  .menu button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; text-align: left; }
+  .menu button:hover { background: #222836; }
+  .menu .cap { padding: 8px 10px 4px; }
+  .menu hr { border: 0; border-top: 1px solid #2A2F39; margin: 6px 0; }
+  .cap { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #9097A3; }
+  .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  .meta { color: #9097A3; font-size: 12px; }
+
+  main { flex: 1; min-height: 0; display: flex; }
+  .hub { flex: 1; display: flex; }
+  .side { width: 240px; padding: 18px 14px; border-right: 1px solid #23272F; background: #12151A; display: flex; flex-direction: column; gap: 4px; }
+  .side div { padding: 7px 10px; border-radius: 8px; color: #C9CDD4; display: flex; justify-content: space-between; }
+  .side div.on { background: #222836; color: #fff; }
+  .list { flex: 1; padding: 14px 20px; display: flex; flex-direction: column; gap: 0; overflow: auto; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 6px; border-bottom: 1px solid #1C2027; }
+  .row .grow { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .row .open { font-size: 11px; color: #4CC38A; border: 1px solid #2b4b3a; border-radius: 5px; padding: 1px 6px; }
+  .term { flex: 1; display: flex; flex-direction: column; background: #0B0D11; }
+  .statusline { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 20px; border-bottom: 1px solid #23272F; background: #12151A; color: #A9AFBA; }
+  .screen { flex: 1; padding: 16px 20px; color: #C9CDD4; line-height: 1.6; white-space: pre-wrap; }
+  .other { flex: 1; display: flex; align-items: center; justify-content: center; color: #5A606B; }
+</style>
+</head>
+<body>
+<div class="note">
+  <b>Proposal:</b> open Claude sessions no longer sit in the top bar next to Sessions, Projects, Files and Skills. They get their own tab strip <b>inside Sessions</b>, like Windows Terminal: the first tab is the session list, then one tab per open session, then <b>+</b> (new session) and <b>⌄</b> (new session in a recent project or with another account). On the other tabs the strip is gone; the Sessions button shows how many are open, orange when one is waiting for you. Click around: tabs, <b>×</b>, <b>+</b>, <b>⌄</b> and the top buttons.
+</div>
+<div class="app">
+  <header>
+    <span class="brand"><svg width="22" height="22" viewBox="0 0 256 256"><path d="M38 182a90 90 0 0 1 180 0z" fill="#E6E8EC"/><rect x="116" y="74" width="24" height="26" fill="#E6E8EC"/><circle cx="128" cy="58" r="28" fill="#E8964A"/><rect x="18" y="194" width="220" height="30" rx="15" fill="#E6E8EC"/></svg>Ezzio</span>
+    <nav class="sections" id="sections"></nav>
+    <label class="search">⌕ <span>Search sessions, prompts and replies</span></label>
+    <span class="right"><span class="live"><i></i>Live</span><span>Skip permissions</span><span class="acct w">Work</span></span>
+  </header>
+  <div class="strip" id="strip"></div>
+  <main id="main"></main>
+</div>
+<script>
+  const S = {
+    section: "sessions",
+    active: "list",
+    menu: false,
+    tabs: [
+      { id: 1, title: "Project progress and next steps", state: "run", skip: false, acct: "p", folder: "~/personal/ezzio" },
+      { id: 2, title: "Next steps", state: "wait", skip: true, acct: "w", folder: "~/repos/shop-web" },
+    ],
+    next: 3,
+  };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  function render() {
+    const waiting = S.tabs.some((t) => t.state === "wait");
+    $("sections").innerHTML = [["sessions", "Sessions"], ["projects", "Projects"], ["files", "Files, photos &amp; links"], ["skills", "Skills"]]
+      .map(([k, l]) => `<button class="${S.section === k ? "on" : ""}" onclick="S.section='${k}';S.menu=false;render()">${l}${k === "sessions" && S.tabs.length ? `<span class="badge ${waiting ? "hot" : ""}" title="${S.tabs.length} open, ${waiting ? "one waiting for you" : "none waiting"}">${S.tabs.length}</span>` : ""}</button>`).join("");
+    const strip = $("strip");
+    strip.style.display = S.section === "sessions" ? "flex" : "none";
+    strip.innerHTML = `
+      <button class="tab ${S.active === "list" ? "on" : ""}" onclick="S.active='list';render()" title="All sessions">☰ <span class="t">All sessions</span></button>
+      ${S.tabs.map((t) => `
+        <button class="tab ${S.active === t.id ? "on" : ""}" onclick="S.active=${t.id};render()" title="${esc(t.title)} · ${t.folder}">
+          <span class="dot ${t.state}"></span><span class="t">${esc(t.title)}</span>${t.skip ? '<span class="skip">skip</span>' : ""}
+          <span class="x" onclick="event.stopPropagation();closeTab(${t.id})" title="Close">✕</span>
+        </button>`).join("")}
+      <button class="sq" title="New session (Ctrl+T)" onclick="newTab('New session', 'w', '~')">＋</button>
+      <span style="position:relative"><button class="sq" title="More ways to start" onclick="S.menu=!S.menu;render()">⌄</button>${S.menu ? menu() : ""}</span>`;
+    $("main").innerHTML = S.section !== "sessions" ? `<div class="other">${S.section[0].toUpperCase() + S.section.slice(1)} tab, as today. Open sessions keep running.</div>`
+      : S.active === "list" ? hub() : term(S.tabs.find((t) => t.id === S.active));
+  }
+  function menu() {
+    return `<div class="menu">
+      <button onclick="newTab('New session','w','~')">New session… <span class="meta">Ctrl+T</span></button>
+      <button onclick="newTab('New session','w','~')">New session as <span class="acct w">Work</span></button>
+      <button onclick="newTab('New session','p','~')">New session as <span class="acct p">Personal</span></button>
+      <hr><div class="cap">Recent projects</div>
+      <button onclick="newTab('ezzio','p','~/personal/ezzio')"><span>ezzio</span><span class="mono meta">~/personal/ezzio</span></button>
+      <button onclick="newTab('shop-web','w','~/repos/shop-web')"><span>shop-web</span><span class="mono meta">~/repos/shop-web</span></button>
+      <button onclick="newTab('finance-app','p','~/personal/finance-app')"><span>finance-app</span><span class="mono meta">~/personal/finance-app</span></button>
+    </div>`;
+  }
+  function hub() {
+    const rows = [
+      ["Project progress and next steps", "ezzio · Running", true],
+      ["Next steps", "shop-web · Waiting for you", true],
+      ["Fix the cart totals", "shop-web · Done · Dec 15", false],
+      ["Billing simulator tests", "finance-app · Done · Dec 14", false],
+      ["Warehouse inventory report", "inventory-web · Done · Dec 12", false],
+    ];
+    return `<div class="hub"><aside class="side"><div class="on">All sessions <span class="meta">746</span></div><div>Waiting for you <span class="meta">1</span></div><div>Pinned <span class="meta">3</span></div><div>Archived</div></aside>
+      <section class="list"><div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px"><h1 style="margin:0;font:600 20px 'Space Grotesk'">All sessions</h1><span class="meta">The session list and its detail pane, unchanged</span></div>
+      ${rows.map(([t, m, open]) => `<div class="row"><span class="dot ${open ? (m.includes("Waiting") ? "wait" : "run") : "done"}"></span><span class="grow"><span>${t}</span><span class="meta">${m}</span></span>${open ? '<span class="open">open in a tab</span>' : ""}</div>`).join("")}
+      </section></div>`;
+  }
+  function term(t) {
+    if (!t) return hub();
+    return `<div class="term"><div class="statusline mono"><span style="color:#8FB4FF">${t.folder}</span><span style="color:#E0B35A">main</span><span>Opus 5.5 · high</span><span>ctx <span style="color:#4CC38A">38%</span></span><span class="acct ${t.acct}">${t.acct === "w" ? "Work" : "Personal"}</span></div>
+      <div class="screen mono">✻ Claude Code\n\n> ${esc(t.title)}\n\n● Reading the project…\n${t.state === "wait" ? "\n  Do you want to make this edit to src/app.ts?\n  ❯ 1. Yes\n    2. No" : ""}</div></div>`;
+  }
+  function closeTab(id) {
+    S.tabs = S.tabs.filter((t) => t.id !== id);
+    if (S.active === id) S.active = S.tabs.length ? S.tabs[S.tabs.length - 1].id : "list";
+    render();
+  }
+  function newTab(title, acct, folder) {
+    const t = { id: S.next++, title, state: "run", skip: false, acct, folder };
+    S.tabs.push(t); S.active = t.id; S.menu = false; S.section = "sessions"; render();
+  }
+  render();
+</script>
+</body>
+</html>

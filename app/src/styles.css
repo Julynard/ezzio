@@ -138,7 +138,6 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .danger { color: #f5a3a3; }
 .confirm { border-color: #5a2a2a; }
 .danger-btn { background: #7a2626; border-color: #7a2626; color: #fff; font-weight: 600; }
-.tabs { flex-wrap: wrap; max-width: 60%; }
 .termtab { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px 0 10px; }
 .termtab-name { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .termtab .x { border: 0; background: none; color: var(--dim); font-size: 16px; padding: 0 4px; }
@@ -456,3 +455,27 @@ h2 .madetag { vertical-align: middle; margin-left: 8px; }
 /* Long lists: rows and cards off screen are not drawn until scrolled to. */
 .rows > .row { content-visibility: auto; contain-intrinsic-size: auto 60px; }
 .filecard { content-visibility: auto; contain-intrinsic-size: auto 200px; }
+
+/* Open sessions: a tab strip inside Sessions (mockup SessionTabs.html) */
+.sesstabs { display: flex; align-items: flex-end; gap: 2px; padding: 8px 12px 0; background: var(--header); border-bottom: 1px solid var(--line); flex: none; }
+.stab { position: relative; display: flex; align-items: center; gap: 4px; height: 36px; min-width: 0; max-width: 240px; padding: 0 6px 0 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: transparent; color: var(--muted); }
+button.stab { padding-right: 12px; gap: 8px; }
+.stab:hover { background: var(--panel); }
+.stab.on { background: var(--bg); border-color: var(--line); color: #fff; margin-bottom: -1px; height: 37px; }
+.stab-open { display: flex; align-items: center; gap: 8px; min-width: 0; border: 0; background: none; color: inherit; padding: 0; height: 100%; }
+.stab-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stab-x { flex: none; width: 22px; height: 22px; border: 0; border-radius: 4px; background: none; color: var(--dim); font-size: 12px; }
+.stab-x:hover { background: var(--line2); color: #fff; }
+.sdot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.sdot.run { background: var(--ok); } .sdot.wait { background: var(--orange); } .sdot.done { background: var(--gone); }
+.stab-sq { flex: none; width: 32px; height: 32px; margin-bottom: 3px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 15px; }
+.stab-sq:hover { background: var(--panel); color: #fff; }
+.stab-more { position: relative; }
+.stab-menu { position: absolute; top: 38px; left: 0; z-index: 30; width: 320px; padding: 6px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+.stab-menu button { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.stab-menu button:hover { background: var(--sel); }
+.stab-menu .cap { padding: 8px 10px 4px; }
+.stab-menu hr { border: 0; border-top: 1px solid var(--line2); margin: 6px 0; width: 100%; }
+.acctchip { font-weight: 600; }
+.tab .count-badge { margin-left: 8px; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--line2); color: var(--text); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.tab .count-badge.hot { background: var(--orange); color: #1a1208; }

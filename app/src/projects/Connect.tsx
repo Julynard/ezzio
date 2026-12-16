@@ -16,7 +16,7 @@ const PASTE = "paste";
 export function ConnectCard({ p, onAsk }: { p: Project; onAsk: (a: ConnectAsk) => void }) {
   const [host, setHost] = useState<Host>("github");
   const [opts, setOpts] = useState<{ gh_user: string | null; aliases: string[] }>({ gh_user: null, aliases: [] });
-  useEffect(() => { api.connectOptions(p.place).then(setOpts, () => {}); }, [p.place]);
+  useEffect(() => { api.connectOptions(p.place).then((o) => { if (o) setOpts(o); }, () => {}); }, [p.place]);
   const ghUser = opts.gh_user;
   // GitHub with a gh login: create the repo there; the choice is how pushes
   // sign in, which must be as that same GitHub user.
