@@ -11,7 +11,7 @@ export function UsagePanel({ status, visible, onClose }: { status: TabStatus | n
   const near = accounts.filter((a) => (a.five_hour?.pct ?? 0) >= 80);
   return (
     <aside className="usage" aria-label="Plan usage">
-      <div className="row-line"><h2>Plan usage</h2><button className="qc" aria-label="Close plan usage" onClick={onClose}>×</button></div>
+      <div className="row-line"><button className="usage-fold" aria-label="Hide plan usage" title="Hide plan usage" onClick={onClose}>›</button><h2>Plan usage</h2></div>
       {accounts.length === 0 && <p className="meta">No usage yet. It appears once a connected session updates its status line.</p>}
       {accounts.map((a) => (
         <div key={a.org} className="card">

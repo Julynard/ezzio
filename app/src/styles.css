@@ -479,3 +479,13 @@ button.stab { padding-right: 12px; gap: 8px; }
 .acctchip { font-weight: 600; }
 .tab .count-badge { margin-left: 8px; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--line2); color: var(--text); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 .tab .count-badge.hot { background: var(--orange); color: #1a1208; }
+
+/* Plan usage: a sidebar on the right of a session, collapsed to a strip */
+.termhead { justify-content: flex-start; }
+.termhead .subtabs { margin-left: auto; }
+.usagerail { flex: none; width: 30px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-left: 1px solid var(--line); background: var(--pane); color: var(--dim); }
+.usagerail:hover { color: #fff; background: var(--panel); }
+.usagerail-t { writing-mode: vertical-rl; font-size: 12px; letter-spacing: .06em; }
+.usage-fold { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--dim); font-size: 16px; }
+.usage-fold:hover { background: var(--panel); color: #fff; }
+.usage > .row-line:first-child { justify-content: flex-start; gap: 6px; }

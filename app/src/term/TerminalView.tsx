@@ -22,7 +22,9 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
   const [find, setFind] = useState(false);
   const [scope, setScope] = useState<Scope>("terminal");
   const [q, setQ] = useState("");
-  const [usage, setUsage] = useState(false);
+  // Plan usage is a sidebar on the right; open or collapsed is remembered.
+  const [usage, setUsageState] = useState(() => localStorage.getItem("ezzio.usageOpen") !== "0");
+  const setUsage = (on: boolean) => { localStorage.setItem("ezzio.usageOpen", on ? "1" : "0"); setUsageState(on); };
   const status = useLive(() => api.tabStatus(tab.id), [tab.id, tab.sessionId], visible);
   const banner = skillBanner(status?.skill ?? null);
 
@@ -96,7 +98,6 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
     <div className="termview" style={{ display: visible ? "flex" : "none" }}>
       <div className="termhead">
         <strong className="clip">{tab.title}</strong>
-        <button className={usage ? "qc on" : "qc"} aria-pressed={usage} onClick={() => setUsage(!usage)}>Usage</button>
         <div className="subtabs" role="tablist">
           <button role="tab" aria-selected={view === "terminal"} className={view === "terminal" ? "tab on" : "tab"} onClick={() => setView("terminal")}>Terminal</button>
           {tab.sessionId && (
@@ -127,7 +128,13 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
       )}
       <div className="termrow">
         <div className="termbox" ref={box} style={{ display: view === "terminal" ? "block" : "none" }} />
-        {usage && view === "terminal" && <UsagePanel status={status} visible={visible} onClose={() => setUsage(false)} />}
+        {view !== "terminal" ? null : usage
+          ? <UsagePanel status={status} visible={visible} onClose={() => setUsage(false)} />
+          : (
+            <button className="usagerail" aria-label="Show plan usage" title="Show plan usage" onClick={() => setUsage(true)}>
+              <span aria-hidden="true">‹</span><span className="usagerail-t">Usage</span>
+            </button>
+          )}
       </div>
       {view === "terminal" && <QuickCommands tabId={tab.id} alive={tab.alive} onAll={() => setPalette(true)} onTyped={(c) => { if (c === "/usage") setUsage(true); }} />}
       {palette && (
