@@ -491,10 +491,14 @@ button.stab { padding-right: 12px; gap: 8px; }
 .usage > .row-line:first-child { justify-content: flex-start; gap: 6px; }
 .clips { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
 .clips h2 { font-size: 16px; margin-bottom: 2px; }
-/* One fixed-width line per copy: long text ends in "…" instead of widening the panel. */
-.clip-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 6px 6px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
-.clip-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
-.clip-item .btn.slim { flex: none; height: 26px; padding: 0 10px; font-size: 12px; min-width: 64px; }
+/* One fixed-size box per copy: a few lines of it, the rest in the full view. */
+.clip-item { position: relative; width: 100%; min-width: 0; height: 84px; padding: 8px 34px 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; overflow: hidden; }
+.clip-item:hover, .clip-item:focus-visible { border-color: var(--dim); }
+.clip-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 17px; color: var(--text); }
+.clip-copy { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: none; color: var(--dim); }
+.clip-copy:hover { background: var(--panel); color: #fff; }
+.clip-modal { width: min(720px, 92vw); }
+.clip-full { margin: 0; max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; line-height: 18px; }
 .stab-menu-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stab-menu-path { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stab.dragging { opacity: .6; }

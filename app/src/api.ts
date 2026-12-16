@@ -219,6 +219,7 @@ export const api = {
   clipboardRecent: () => invoke<ClipItem[]>("clipboard_recent"),
   clipboardNow: () => invoke<{ image: boolean; text: string | null }>("clipboard_now"),
   clipboardCopy: (id: number) => invoke<void>("clipboard_copy", { id }),
+  clipboardText: (id: number) => invoke<string>("clipboard_text", { id }),
   notASecret: (id: string) => invoke<void>("not_a_secret", { id }),
   protectText: (text: string) => invoke<void>("protect_text", { text }),
   protectFile: (id: number) => invoke<void>("protect_file", { id }),

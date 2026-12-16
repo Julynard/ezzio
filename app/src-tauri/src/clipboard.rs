@@ -78,6 +78,12 @@ pub fn clipboard_now() -> ClipNow {
     ClipNow { image, text: if image { None } else { sys::read().ok().flatten().map(|r| r.text) } }
 }
 
+/// The whole text of a listed item, for the full view.
+#[tauri::command]
+pub fn clipboard_text(app: AppHandle, id: u64) -> Result<String, String> {
+    app.state::<Clips>().0.lock().ok().and_then(|h| h.text(id)).ok_or_else(|| "That copy is no longer in the list.".into())
+}
+
 /// Copies a listed item again (the whole text, not the preview).
 #[tauri::command]
 pub fn clipboard_copy(app: AppHandle, id: u64) -> Result<(), String> {

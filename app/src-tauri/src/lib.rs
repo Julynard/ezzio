@@ -1237,6 +1237,7 @@ pub fn run() {
             clipboard::clipboard_recent,
             clipboard::clipboard_now,
             clipboard::clipboard_copy,
+            clipboard::clipboard_text,
             clipboard::copy_secret,
             setup_cmds::setup_state,
             setup_cmds::choose_data_dir,

@@ -46,6 +46,7 @@ export function UsagePanel({ status, visible, onClose }: { status: TabStatus | n
 function ClipboardList({ visible }: { visible: boolean }) {
   const [items, setItems] = useState<ClipItem[] | null>(null);
   const [copied, setCopied] = useState<number | null>(null);
+  const [open, setOpen] = useState<ClipItem | null>(null);
   useEffect(() => {
     if (!visible) return;
     let live = true;
@@ -65,11 +66,65 @@ function ClipboardList({ visible }: { visible: boolean }) {
       <h2>Clipboard</h2>
       {items?.length === 0 && <p className="meta">Text you copy shows here, newest first.</p>}
       {items?.map((c) => (
-        <div key={c.id} className="clip-item">
-          <span className="mono clip-text" title={c.preview.length < c.chars ? `${c.preview}…` : c.preview}>{c.preview}</span>
-          <button className="btn slim" onClick={() => copy(c.id)}>{copied === c.id ? "Copied" : "Copy"}</button>
+        <div
+          key={c.id}
+          className="clip-item"
+          role="button"
+          tabIndex={0}
+          title="Show all of it"
+          onClick={() => setOpen(c)}
+          onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); setOpen(c); } }}
+        >
+          <span className="mono clip-text">{c.preview}</span>
+          <CopyIcon done={copied === c.id} onCopy={() => copy(c.id)} />
         </div>
       ))}
+      {open && <ClipView item={open} copied={copied === open.id} onCopy={() => copy(open.id)} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+function CopyIcon({ done, onCopy }: { done: boolean; onCopy: () => void }) {
+  return (
+    <button
+      className="clip-copy"
+      aria-label={done ? "Copied" : "Copy"}
+      title={done ? "Copied" : "Copy"}
+      onClick={(ev) => { ev.stopPropagation(); onCopy(); }}
+      onKeyDown={(ev) => ev.stopPropagation()}
+    >
+      {done
+        ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+        : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>}
+    </button>
+  );
+}
+
+// The whole copy, in a modal.
+function ClipView({ item, copied, onCopy, onClose }: { item: ClipItem; copied: boolean; onCopy: () => void; onClose: () => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
+  useEffect(() => { api.clipboardText(item.id).then(setText, () => setGone(true)); }, [item.id]);
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="card modal clip-modal" role="dialog" aria-label="Copied text" onClick={(ev) => ev.stopPropagation()}>
+        <div className="row-line">
+          <h2>Copied text</h2>
+          <span className="meta">{item.chars.toLocaleString()} {item.chars === 1 ? "character" : "characters"}</span>
+        </div>
+        {gone
+          ? <p className="meta">That copy is no longer in the list.</p>
+          : <pre className="mono clip-full">{text ?? item.preview}</pre>}
+        <div className="actions">
+          <button className="btn primary" disabled={gone} onClick={onCopy}>{copied ? "Copied" : "Copy"}</button>
+          <button className="btn" autoFocus onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
   );
 }
