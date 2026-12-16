@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ezzio-core", "app/src-tauri"]
+members = ["crates/ezzio-core", "crates/ezzio-hook", "app/src-tauri"]
 
 [workspace.package]
 edition = "2021"

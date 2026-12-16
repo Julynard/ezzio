@@ -30,3 +30,4 @@ dist/
 # Local secrets
 .env
 .superpowers/
+/app/src-tauri/binaries/
