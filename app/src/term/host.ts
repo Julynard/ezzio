@@ -9,6 +9,13 @@ import { api, onPtyOutput } from "../api";
 export type TermEntry = { term: Terminal; fit: FitAddon; search: SearchAddon; opened: boolean };
 
 const entries = new Map<number, TermEntry>();
+// Tabs shown in another window: this window's copy keeps up with the output
+// but must not answer the terminal's queries (the other window does).
+const muted = new Set<number>();
+
+export function setMuted(id: number, on: boolean) {
+  if (on) muted.add(id); else muted.delete(id);
+}
 let listening = false;
 
 const THEME = {
@@ -44,7 +51,7 @@ export function entry(id: number): TermEntry {
     term.loadAddon(fit);
     term.loadAddon(search);
     // Keystrokes and terminal replies (such as the cursor-position answer ConPTY waits for) go to the tab.
-    term.onData((d) => { api.writeTab(id, d).catch(() => {}); });
+    term.onData((d) => { if (!muted.has(id)) api.writeTab(id, d).catch(() => {}); });
     e = { term, fit, search, opened: false };
     entries.set(id, e);
   }

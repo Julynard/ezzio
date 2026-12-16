@@ -496,6 +496,7 @@ fn start_tab(app: &AppHandle, spec: &mut LaunchSpec, session_id: Option<String>,
         exit_code: None,
         started_at: Utc::now(),
         skip_permissions: skip,
+        popped: false,
     };
     state.ptys.open(&launch, &env, info, cols, rows, Arc::new(WindowSink(app.clone())))
 }
@@ -518,6 +519,43 @@ fn close_tab(app: AppHandle, id: u32) {
 #[tauri::command(async)]
 fn list_tabs(app: AppHandle) -> Vec<TabInfo> {
     app.state::<AppState>().ptys.list()
+}
+
+/// A tab's latest output, for a window that shows it from now on.
+#[tauri::command(async)]
+fn tab_backlog(app: AppHandle, id: u32) -> String {
+    app.state::<AppState>().ptys.backlog(id)
+}
+
+/// Shows a tab in its own window (at `x`, `y` on screen when given). Closing
+/// that window puts the tab back in the main window's strip, still running.
+#[tauri::command(async)]
+fn popout_tab(app: AppHandle, id: u32, x: Option<f64>, y: Option<f64>) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let tab = state.ptys.list().into_iter().find(|t| t.id == id).ok_or("That tab is closed.")?;
+    let label = format!("tab-{id}");
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let mut b = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(format!("index.html?window=tab&id={id}").into()))
+        .title(format!("{} · Ezzio", tab.title))
+        .inner_size(1000.0, 700.0)
+        .min_inner_size(520.0, 320.0);
+    if let (Some(x), Some(y)) = (x, y) {
+        b = b.position(x, y);
+    }
+    let w = b.build().map_err(|e| e.to_string())?;
+    state.ptys.set_popped(id, true);
+    let a = app.clone();
+    w.on_window_event(move |e| {
+        if let WindowEvent::Destroyed = e {
+            a.state::<AppState>().ptys.set_popped(id, false);
+            let _ = a.emit("tabs-changed", ());
+        }
+    });
+    let _ = app.emit("tabs-changed", ());
+    Ok(())
 }
 
 /// Folders Claude Code can start in: the most recent session folders per config dir.
@@ -1169,6 +1207,8 @@ pub fn run() {
             resize_tab,
             close_tab,
             list_tabs,
+            tab_backlog,
+            popout_tab,
             recent_folders,
             config_dirs,
             quit_app,

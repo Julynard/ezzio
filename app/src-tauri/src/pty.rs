@@ -17,6 +17,9 @@ use ezzio_core::launch::Launch;
 
 use crate::batch::{Batcher, FLUSH_EVERY};
 
+/// How much of a tab's output is kept for a window opened later.
+pub const BACKLOG: usize = 512 * 1024;
+
 /// Where tab output and exits go.
 pub trait Sink: Send + Sync + 'static {
     fn output(&self, id: u32, data: String);
@@ -35,6 +38,8 @@ pub struct TabInfo {
     pub started_at: DateTime<Utc>,
     /// Started with --dangerously-skip-permissions.
     pub skip_permissions: bool,
+    /// Shown in its own window instead of the main window's tab strip.
+    pub popped: bool,
 }
 
 /// A tab. The pseudo-terminal parts are None once its process has ended; the
@@ -49,6 +54,8 @@ struct Tab {
 #[derive(Default)]
 pub struct PtyManager {
     tabs: Arc<Mutex<HashMap<u32, Tab>>>,
+    /// The latest output of each tab, so a window opened later can show it.
+    backlogs: Arc<Mutex<HashMap<u32, String>>>,
     next: AtomicU32,
     starting: Mutex<std::collections::HashSet<String>>,
 }
@@ -152,22 +159,41 @@ impl PtyManager {
             }
         });
         let out_sink = sink.clone();
+        let backlogs = self.backlogs.clone();
+        let keep = move |text: &str| {
+            if let Ok(mut all) = backlogs.lock() {
+                let b = all.entry(id).or_default();
+                b.push_str(text);
+                if b.len() > BACKLOG {
+                    // Cut at a line start so the replay begins cleanly.
+                    let mut at = b.len() - BACKLOG;
+                    while !b.is_char_boundary(at) {
+                        at += 1;
+                    }
+                    let cut = b[at..].find('\n').map_or(at, |n| at + n + 1);
+                    b.drain(..cut);
+                }
+            }
+        };
         let pump = thread::spawn(move || {
             let mut batch = Batcher::new(Instant::now());
             loop {
                 match rx.recv_timeout(FLUSH_EVERY) {
                     Ok(bytes) => {
                         if let Some(text) = batch.push(&bytes, Instant::now()) {
+                            keep(&text);
                             out_sink.output(id, text);
                         }
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         if let Some(text) = batch.flush(Instant::now()) {
+                            keep(&text);
                             out_sink.output(id, text);
                         }
                     }
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
                         if let Some(text) = batch.flush(Instant::now()) {
+                            keep(&text);
                             out_sink.output(id, text);
                         }
                         break;
@@ -196,6 +222,19 @@ impl PtyManager {
         Ok(info)
     }
 
+    /// The tab's latest output (up to [`BACKLOG`] bytes).
+    pub fn backlog(&self, id: u32) -> String {
+        self.backlogs.lock().ok().and_then(|b| b.get(&id).cloned()).unwrap_or_default()
+    }
+
+    pub fn set_popped(&self, id: u32, popped: bool) {
+        if let Ok(mut tabs) = self.tabs.lock() {
+            if let Some(t) = tabs.get_mut(&id) {
+                t.info.popped = popped;
+            }
+        }
+    }
+
     pub fn write(&self, id: u32, data: &str) -> Result<(), String> {
         let mut tabs = self.tabs.lock().map_err(|e| e.to_string())?;
         let writer = tabs.get_mut(&id).and_then(|t| t.writer.as_mut()).ok_or("Claude Code has exited in this tab.")?;
@@ -214,6 +253,9 @@ impl PtyManager {
     /// Stops the tab's process (if still running) and forgets the tab.
     pub fn close(&self, id: u32) {
         let tab = self.tabs.lock().ok().and_then(|mut t| t.remove(&id));
+        if let Ok(mut b) = self.backlogs.lock() {
+            b.remove(&id);
+        }
         if let Some(mut killer) = tab.and_then(|t| t.killer) {
             let _ = killer.kill();
         }
@@ -296,6 +338,7 @@ mod tests {
             exit_code: None,
             started_at: Utc::now(),
             skip_permissions: false,
+            popped: false,
         }
     }
 

@@ -16,7 +16,7 @@ import { Header } from "./shell/Header";
 import "./styles.css";
 import { Toasts } from "./ui/Toasts";
 import { TermContext } from "./term/context";
-import { dispose, entry, startListening } from "./term/host";
+import { dispose, entry, setMuted, startListening } from "./term/host";
 import { NewSession } from "./term/NewSession";
 import { SessionTabs } from "./term/SessionTabs";
 import { QuitDialog } from "./term/QuitDialog";
@@ -26,7 +26,7 @@ import { sessionsToMarkRead } from "./term/keys";
 
 export type View = "sessions" | "projects" | "files" | "skills" | "settings" | number;
 
-const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions, configDir: t.config_dir });
+const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions, configDir: t.config_dir, popped: !!t.popped });
 
 export default function App() {
   const [view, setView] = useState<View>("sessions");
@@ -106,6 +106,12 @@ export default function App() {
     return () => { window.removeEventListener("keydown", onKey); subs.forEach((p) => p.then((off) => off())); };
   }, []);
 
+  // A tab shown in its own window leaves the strip until that window closes.
+  useEffect(() => {
+    for (const t of tabs) setMuted(t.id, !!t.popped);
+    if (typeof view === "number" && tabs.find((t) => t.id === view)?.popped) setView("sessions");
+  }, [tabs]);
+
   const showSession = (id: string) => {
     const tab = tabsRef.current.find((t) => t.alive && t.sessionId === id);
     if (tab) { setView(tab.id); return; }
@@ -177,7 +183,8 @@ export default function App() {
           onQuery={(q) => { if (view === "skills") setSkillQuery(q); else if (view === "files") setFileQuery(q); else if (view === "projects") setProjectQuery(q); else { setQuery(q); if (q) setView("sessions"); } }}
           tabs={tabs} waiting={tabs.some((t) => t.alive && !!t.sessionId && waiting.has(t.sessionId))} />
         {(view === "sessions" || typeof view === "number") && (
-          <SessionTabs tabs={tabs} view={view} waiting={waiting} onView={setView} onClose={close} onNew={() => setNewOpen(true)} onOpen={open} />
+          <SessionTabs tabs={tabs.filter((t) => !t.popped)} view={view} waiting={waiting} onView={setView} onClose={close} onNew={() => setNewOpen(true)} onOpen={open}
+            onPopout={(id, x, y) => api.popoutTab(id, x, y).catch((e) => setError(String(e)))} />
         )}
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
         {view === "sessions" && setupDone === true && <Hub query={query} focus={focusId} only={only} onClearOnly={() => setOnly(null)} />}

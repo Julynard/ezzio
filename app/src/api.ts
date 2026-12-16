@@ -59,6 +59,7 @@ export type TabInfo = {
   exit_code: number | null;
   started_at: string;
   skip_permissions: boolean;
+  popped?: boolean;
 };
 export type SlashCommand = { name: string; description: string; source: string };
 export type UsageWindow = { pct: number; resets_at: string | null };
@@ -139,6 +140,8 @@ export const api = {
   resizeTab: (id: number, cols: number, rows: number) => invoke<void>("resize_tab", { id, cols, rows }),
   closeTab: (id: number) => invoke<void>("close_tab", { id }),
   listTabs: () => invoke<TabInfo[]>("list_tabs"),
+  tabBacklog: (id: number) => invoke<string>("tab_backlog", { id }),
+  popoutTab: (id: number, x: number | null, y: number | null) => invoke<void>("popout_tab", { id, x, y }),
   recentFolders: () => invoke<[string, string][]>("recent_folders"),
   configDirs: () => invoke<ConfigDirInfo[]>("config_dirs"),
   getSkipPermissions: () => invoke<boolean>("get_skip_permissions"),

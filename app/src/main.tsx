@@ -2,14 +2,17 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { Popover } from "./tray/Popover";
+import { TabWindow } from "./term/TabWindow";
 
-// The same page runs the main window and the tray popover (?window=tray).
-const isTray = new URLSearchParams(window.location.search).get("window") === "tray";
+// The same page runs the main window, the tray popover (?window=tray) and
+// sessions in their own window (?window=tab&id=N).
+const params = new URLSearchParams(window.location.search);
+const kind = params.get("window");
 
 // No right-click menu: the browser's own (Back, Reload, Inspect) means nothing
 // in an app.
 window.addEventListener("contextmenu", (e) => e.preventDefault());
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{isTray ? <Popover /> : <App />}</React.StrictMode>,
+  <React.StrictMode>{kind === "tray" ? <Popover /> : kind === "tab" ? <TabWindow id={Number(params.get("id"))} /> : <App />}</React.StrictMode>,
 );

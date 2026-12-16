@@ -14,22 +14,57 @@ type Props = {
   onClose: (id: number) => void;
   onNew: () => void;
   onOpen: (t: TabTarget) => void;
+  /** Show a tab in its own window, at screen point x, y. */
+  onPopout: (id: number, x: number, y: number) => void;
 };
+
+// A tab dragged this far away from the strip opens in its own window.
+const TEAR = 60;
 
 // Inside Sessions (mockup SessionTabs.html): the session list, then one tab
 // per open session, like Windows Terminal; + starts one, ⌄ offers accounts
 // and recent projects.
-export function SessionTabs({ tabs, view, waiting, onView, onClose, onNew, onOpen }: Props) {
+export function SessionTabs({ tabs, view, waiting, onView, onClose, onNew, onOpen, onPopout }: Props) {
   const [menu, setMenu] = useState(false);
+  const strip = useRef<HTMLDivElement>(null);
+  // Drag a tab out of the strip, like Windows Terminal, to give it a window.
+  const [drag, setDrag] = useState<{ id: number; x: number; y: number; out: boolean } | null>(null);
+  const down = (id: number) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || (e.target as Element).closest(".stab-x")) return;
+    const sx = e.clientX, sy = e.clientY;
+    let moved = false;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const away = (ev: PointerEvent) => {
+      const r = strip.current?.getBoundingClientRect();
+      return !!r && (ev.clientY < r.top - TEAR || ev.clientY > r.bottom + TEAR || ev.clientX < 0 || ev.clientX > window.innerWidth);
+    };
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      moved = true;
+      setDrag({ id, x: ev.clientX, y: ev.clientY, out: away(ev) });
+    };
+    const up = (ev: PointerEvent) => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      setDrag(null);
+      if (moved && ev.type === "pointerup" && away(ev)) onPopout(id, Math.max(0, ev.screenX - 120), Math.max(0, ev.screenY - 20));
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
   return (
-    <div className="sesstabs" role="tablist" aria-label="Open sessions">
+    <div className="sesstabs" role="tablist" aria-label="Open sessions" ref={strip}>
       <button role="tab" aria-selected={view === "sessions"} className={view === "sessions" ? "stab on" : "stab"} onClick={() => onView("sessions")} title="All sessions">
         <span aria-hidden="true">☰</span><span className="stab-t">All sessions</span>
       </button>
       {tabs.map((t) => {
         const state = !t.alive ? "done" : t.sessionId && waiting.has(t.sessionId) ? "wait" : "run";
         return (
-          <span key={t.id} role="tab" aria-selected={view === t.id} className={view === t.id ? "stab on" : "stab"} title={t.title}>
+          <span key={t.id} role="tab" aria-selected={view === t.id} className={`stab${view === t.id ? " on" : ""}${drag?.id === t.id ? " dragging" : ""}`}
+            title={`${t.title}\nDrag it out of the strip to open it in its own window.`} onPointerDown={down(t.id)}>
             <button className="stab-open" onClick={() => onView(t.id)}>
               <i className={`sdot ${state}`} aria-label={state === "wait" ? "Waiting for you" : state === "run" ? "Running" : "Ended"} />
               <span className="stab-t">{t.title}</span>
@@ -39,6 +74,11 @@ export function SessionTabs({ tabs, view, waiting, onView, onClose, onNew, onOpe
           </span>
         );
       })}
+      {drag && (
+        <span className={drag.out ? "stab-ghost out" : "stab-ghost"} style={{ left: drag.x + 12, top: drag.y + 12 }}>
+          {drag.out ? "Release to open in its own window" : tabs.find((t) => t.id === drag.id)?.title}
+        </span>
+      )}
       <button className="stab-sq" aria-label="New session" title="New session" onClick={onNew}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
