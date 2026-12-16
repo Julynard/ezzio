@@ -473,6 +473,11 @@ fn open_tab(app: AppHandle, target: TabTarget, cols: u16, rows: u16) -> Result<T
     if let Some(id) = claimed {
         state.ptys.release(&id);
     }
+    // Every window learns of the new tab (one opened from a session's own
+    // window shows in the main strip).
+    if result.is_ok() {
+        let _ = app.emit("tabs-changed", ());
+    }
     result
 }
 
