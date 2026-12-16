@@ -39,9 +39,13 @@ export function SessionTabs({ tabs, view, waiting, onView, onClose, onNew, onOpe
           </span>
         );
       })}
-      <button className="stab-sq" aria-label="New session" title="New session" onClick={onNew}>＋</button>
+      <button className="stab-sq" aria-label="New session" title="New session" onClick={onNew}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
       <span className="stab-more">
-        <button className="stab-sq" aria-label="More ways to start a session" aria-expanded={menu} onClick={() => setMenu(!menu)}>⌄</button>
+        <button className="stab-sq" aria-label="More ways to start a session" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
         {menu && <StartMenu onClose={() => setMenu(false)} onNew={onNew} onOpen={onOpen} />}
       </span>
     </div>
@@ -76,7 +80,7 @@ function StartMenu({ onClose, onNew, onOpen }: { onClose: () => void; onNew: () 
       {recent.length > 0 && <><hr /><span className="cap">Recent projects</span></>}
       {recent.map((p) => (
         <button role="menuitem" key={`${p.place}\n${p.path}`} onClick={() => inProject(p)}>
-          <span>{p.name}</span><span className="mono meta">{shortPath(p.path)}</span>
+          <span className="stab-menu-name">{p.name}</span><span className="mono meta stab-menu-path">{shortPath(p.path)}</span>
         </button>
       ))}
     </div>

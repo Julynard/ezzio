@@ -468,10 +468,10 @@ button.stab { padding-right: 12px; gap: 8px; }
 .stab-x:hover { background: var(--line2); color: #fff; }
 .sdot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .sdot.run { background: var(--ok); } .sdot.wait { background: var(--orange); } .sdot.done { background: var(--gone); }
-.stab-sq { flex: none; width: 32px; height: 32px; margin-bottom: 3px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 15px; }
+.stab-sq { flex: none; width: 32px; height: 32px; margin-bottom: 3px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .stab-sq:hover { background: var(--panel); color: #fff; }
-.stab-more { position: relative; }
-.stab-menu { position: absolute; top: 38px; left: 0; z-index: 30; width: 320px; padding: 6px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+.stab-more { position: relative; display: flex; }
+.stab-menu { position: absolute; top: 36px; left: 0; z-index: 30; width: 320px; padding: 6px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; }
 .stab-menu button { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .stab-menu button:hover { background: var(--sel); }
 .stab-menu .cap { padding: 8px 10px 4px; }
@@ -489,3 +489,5 @@ button.stab { padding-right: 12px; gap: 8px; }
 .usage-fold { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--dim); font-size: 16px; }
 .usage-fold:hover { background: var(--panel); color: #fff; }
 .usage > .row-line:first-child { justify-content: flex-start; gap: 6px; }
+.stab-menu-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stab-menu-path { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
