@@ -3,6 +3,7 @@ import { api, type Project } from "../api";
 import { useAccounts } from "../accounts/context";
 import { shortPath } from "../projects/model";
 import type { View } from "../App";
+import { useBusyTabs, useTermTitles } from "./host";
 import type { Tab, TabTarget } from "./tabs";
 
 type Props = {
@@ -26,6 +27,8 @@ const TEAR = 60;
 // and recent projects.
 export function SessionTabs({ tabs, view, waiting, onView, onClose, onNew, onOpen, onPopout }: Props) {
   const [menu, setMenu] = useState(false);
+  const busy = useBusyTabs();
+  const named = useTermTitles();
   const strip = useRef<HTMLDivElement>(null);
   // Drag a tab out of the strip, like Windows Terminal, to give it a window.
   const [drag, setDrag] = useState<{ id: number; x: number; y: number; out: boolean } | null>(null);
@@ -65,13 +68,16 @@ export function SessionTabs({ tabs, view, waiting, onView, onClose, onNew, onOpe
         <span aria-hidden="true">☰</span><span className="stab-t">All sessions</span>
       </button>
       {tabs.map((t) => {
-        const state = !t.alive ? "done" : t.sessionId && waiting.has(t.sessionId) ? "wait" : "run";
+        const title = named.get(t.id) ?? t.title;
+        const state = !t.alive ? "done" : t.sessionId && waiting.has(t.sessionId) ? "wait" : busy.has(t.id) ? "busy" : "run";
         return (
           <span key={t.id} role="tab" aria-selected={view === t.id} className={`stab${view === t.id ? " on" : ""}${drag?.id === t.id ? " dragging" : ""}`}
-            title={`${t.title}\nDrag it out of the strip to open it in its own window.`} onPointerDown={down(t.id)}>
+            title={`${title}${title !== t.title ? `\n${t.title}` : ""}\nDrag it out of the strip to open it in its own window.`} onPointerDown={down(t.id)}>
             <button className="stab-open" onClick={() => onView(t.id)}>
-              <i className={`sdot ${state}`} aria-label={state === "wait" ? "Waiting for you" : state === "run" ? "Running" : "Ended"} />
-              <span className="stab-t">{t.title}</span>
+              {state === "busy"
+                ? <i className="sdots" aria-label="Working"><b /><b /><b /></i>
+                : <i className={`sdot ${state}`} aria-label={state === "wait" ? "Waiting for you" : state === "run" ? "Idle" : "Ended"} />}
+              <span className="stab-t">{title}</span>
               {t.skip && <span className="skipmark" title="Started with --dangerously-skip-permissions">skip</span>}
             </button>
             <button className="stab-x" aria-label={`Close ${t.title}`} onClick={() => onClose(t.id)}>✕</button>
@@ -80,7 +86,7 @@ export function SessionTabs({ tabs, view, waiting, onView, onClose, onNew, onOpe
       })}
       {drag && (
         <span className={drag.out ? "stab-ghost out" : "stab-ghost"} style={{ left: drag.x + 12, top: drag.y + 12 }}>
-          {drag.out ? "Release to open in its own window" : tabs.find((t) => t.id === drag.id)?.title}
+          {drag.out ? "Release to open in its own window" : named.get(drag.id) ?? tabs.find((t) => t.id === drag.id)?.title}
         </span>
       )}
       <button className="stab-sq" aria-label="New session" title="New session" onClick={onNew}>

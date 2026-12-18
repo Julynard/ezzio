@@ -4,7 +4,7 @@ import { api } from "../api";
 import { TranscriptPane } from "../hub/Detail";
 import { CommandPalette } from "./CommandPalette";
 import { FindBar, type Scope } from "./FindBar";
-import { entry } from "./host";
+import { entry, resized } from "./host";
 import { keyAction } from "./keys";
 import { QuickCommands } from "./QuickCommands";
 import { StatusBar } from "./StatusBar";
@@ -71,6 +71,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
       timer = window.setTimeout(() => {
         if (!box.current || box.current.offsetWidth === 0) return;
         e.fit.fit();
+        resized(tab.id);
         api.resizeTab(tab.id, e.term.cols, e.term.rows).catch(() => {});
       }, 100);
     };
@@ -112,7 +113,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
     onViewed();
     if (view === "terminal") {
       const e = entry(tab.id);
-      requestAnimationFrame(() => { e.fit.fit(); e.term.focus(); });
+      requestAnimationFrame(() => { resized(tab.id); e.fit.fit(); e.term.focus(); });
     }
   }, [visible, view, tab.sessionId]);
 

@@ -218,6 +218,7 @@ export const api = {
   copySecret: (id: string) => invoke<void>("copy_secret", { id }),
   forgetTrusted: (configDir: string, folder: string) => invoke<void>("forget_trusted", { configDir, folder }),
   clipboardRecent: () => invoke<ClipItem[]>("clipboard_recent"),
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
   clipboardNow: () => invoke<{ image: boolean; text: string | null }>("clipboard_now"),
   clipboardCopy: (id: number) => invoke<void>("clipboard_copy", { id }),
   clipboardText: (id: number) => invoke<string>("clipboard_text", { id }),

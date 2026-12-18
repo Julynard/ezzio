@@ -2,6 +2,7 @@
 
 mod autostart;
 mod batch;
+mod browser;
 mod clipboard;
 mod discover;
 mod files_cmds;
@@ -1240,6 +1241,7 @@ pub fn run() {
             set_account,
             set_default_account,
             list_folder_rules,
+            browser::open_url,
             clipboard::clipboard_recent,
             clipboard::clipboard_now,
             clipboard::clipboard_copy,

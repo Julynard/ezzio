@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeTab, markExited, openOrFocus, type Tab } from "./tabs";
+import { closeTab, markExited, openOrFocus, termTitle, type Tab } from "./tabs";
 
 const tab = (id: number, sessionId: string | null = null): Tab => ({ id, sessionId, title: `t${id}`, alive: true, exitCode: null });
 
@@ -39,5 +39,18 @@ describe("markExited", () => {
     const out = markExited([tab(1), tab(2)], 1, 3);
     expect(out.map((t) => t.id)).toEqual([1, 2]);
     expect(out[0]).toMatchObject({ alive: false, exitCode: 3 });
+  });
+});
+
+describe("termTitle", () => {
+  it("drops Claude Code's spinner mark", () => {
+    expect(termTitle("✳ Fix the login page")).toBe("Fix the login page");
+    expect(termTitle("⠂ Fix the login page")).toBe("Fix the login page");
+    expect(termTitle("✻  Add tab titles ")).toBe("Add tab titles");
+  });
+  it("says nothing for a blank title or Claude Code's own name", () => {
+    expect(termTitle("")).toBe("");
+    expect(termTitle("✳ ")).toBe("");
+    expect(termTitle("✳ Claude Code")).toBe("");
   });
 });

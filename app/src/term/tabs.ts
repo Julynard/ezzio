@@ -28,3 +28,11 @@ export function closeTab(tabs: Tab[], active: number | null, id: number): { tabs
 export function markExited(tabs: Tab[], id: number, code: number | null): Tab[] {
   return tabs.map((t) => (t.id === id ? { ...t, alive: false, exitCode: code } : t));
 }
+
+// Claude Code names its terminal after the conversation ("✳ Fix the login
+// page"); the mark before it is its spinner. Its bare name or a blank title
+// says nothing, so the tab keeps the name Ezzio gave it.
+export function termTitle(raw: string): string {
+  const t = raw.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  return /^claude( code)?$/i.test(t) ? "" : t;
+}

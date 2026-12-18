@@ -3,8 +3,12 @@
 // is shown waits here.
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
+import { useSyncExternalStore } from "react";
 import { api, onPtyOutput } from "../api";
+import { termTitle } from "./tabs";
+import { ECHO_MS, REDRAW_MS, fresh, isBusy, noteOutput, quiet, type Activity } from "./activity";
 
 export type TermEntry = { term: Terminal; fit: FitAddon; search: SearchAddon; opened: boolean };
 
@@ -32,14 +36,83 @@ const THEME = {
 export function startListening() {
   if (listening) return;
   listening = true;
-  onPtyOutput((id, data) => entry(id).term.write(data));
+  onPtyOutput((id, data) => {
+    entry(id).term.write(data);
+    if (noteOutput(act(id), Date.now()) && !busy.has(id)) recheck();
+  });
 }
+
+// Which tabs are working right now, for the dots in the tab strip. Listeners
+// hear only when a tab starts or stops working, not on every chunk of output.
+const activity = new Map<number, Activity>();
+let busy: ReadonlySet<number> = new Set();
+const busyListeners = new Set<() => void>();
+let busyTimer: number | undefined;
+
+const act = (id: number) => {
+  let a = activity.get(id);
+  if (!a) activity.set(id, (a = fresh()));
+  return a;
+};
+
+function recheck() {
+  const now = Date.now();
+  const next = new Set([...activity].filter(([, a]) => isBusy(a, now)).map(([id]) => id));
+  if (next.size !== busy.size || [...next].some((id) => !busy.has(id))) {
+    busy = next;
+    busyListeners.forEach((l) => l());
+  }
+  if (next.size > 0 && busyTimer === undefined) busyTimer = window.setInterval(recheck, 300);
+  if (next.size === 0 && busyTimer !== undefined) { clearInterval(busyTimer); busyTimer = undefined; }
+}
+
+/** Resizing makes Claude Code redraw the screen; that isn't work. */
+export function resized(id: number) {
+  quiet(act(id), Date.now(), REDRAW_MS);
+}
+
+// The title Claude Code gives its terminal (the conversation's topic), per tab.
+let titles: ReadonlyMap<number, string> = new Map();
+const titleListeners = new Set<() => void>();
+function setTitle(id: number, title: string | null) {
+  if ((titles.get(id) ?? null) === title) return;
+  const next = new Map(titles);
+  if (title) next.set(id, title); else next.delete(id);
+  titles = next;
+  titleListeners.forEach((l) => l());
+}
+
+export function useTermTitles(): ReadonlyMap<number, string> {
+  return useSyncExternalStore((l) => { titleListeners.add(l); return () => titleListeners.delete(l); }, () => titles);
+}
+
+export function useBusyTabs(): ReadonlySet<number> {
+  return useSyncExternalStore((l) => { busyListeners.add(l); return () => busyListeners.delete(l); }, () => busy);
+}
+
+// Ctrl+click opens a link in the browser used last. Only web links: the
+// terminal shows whatever a program prints. A link that is both an OSC 8
+// hyperlink and plain text would fire twice.
+let lastLink = { url: "", at: 0 };
+function openLink(term: Terminal, ev: MouseEvent, url: string) {
+  if (!(ev.ctrlKey || ev.metaKey) || !/^https?:\/\//i.test(url)) return;
+  const now = Date.now();
+  if (url === lastLink.url && now - lastLink.at < 500) return;
+  lastLink = { url, at: now };
+  api.openUrl(url).catch((err) => term.write(`\r\n[Ezzio: couldn't open the link: ${String(err)}]\r\n`));
+}
+
+const linkTip = (term: Terminal, on: boolean) => {
+  if (term.element) term.element.title = on ? "Ctrl+click to open in your browser" : "";
+};
 
 export function entry(id: number): TermEntry {
   let e = entries.get(id);
   if (!e) {
-    const term = new Terminal({
+    const term: Terminal = new Terminal({
       allowProposedApi: true,
+      // OSC 8 hyperlinks, as Claude Code prints them.
+      linkHandler: { activate: (ev, url) => openLink(term, ev, url), hover: () => linkTip(term, true), leave: () => linkTip(term, false) },
       scrollback: 10_000,
       fontFamily: '"JetBrains Mono", Consolas, monospace',
       fontSize: 13,
@@ -50,8 +123,14 @@ export function entry(id: number): TermEntry {
     const search = new SearchAddon();
     term.loadAddon(fit);
     term.loadAddon(search);
+    // Plain-text URLs.
+    term.loadAddon(new WebLinksAddon((ev, url) => openLink(term, ev, url), { hover: () => linkTip(term, true), leave: () => linkTip(term, false) }));
     // Keystrokes and terminal replies (such as the cursor-position answer ConPTY waits for) go to the tab.
-    term.onData((d) => { if (!muted.has(id)) api.writeTab(id, d).catch(() => {}); });
+    term.onTitleChange((raw) => setTitle(id, termTitle(raw) || null));
+    term.onData((d) => {
+      quiet(act(id), Date.now(), ECHO_MS);
+      if (!muted.has(id)) api.writeTab(id, d).catch(() => {});
+    });
     e = { term, fit, search, opened: false };
     entries.set(id, e);
   }
@@ -61,4 +140,7 @@ export function entry(id: number): TermEntry {
 export function dispose(id: number) {
   entries.get(id)?.term.dispose();
   entries.delete(id);
+  activity.delete(id);
+  recheck();
+  setTitle(id, null);
 }

@@ -468,6 +468,11 @@ button.stab { padding-right: 12px; gap: 8px; }
 .stab-x:hover { background: var(--line2); color: #fff; }
 .sdot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .sdot.run { background: var(--ok); } .sdot.wait { background: var(--orange); } .sdot.done { background: var(--gone); }
+/* Working: three small dots bouncing in turn, in the same space as one dot. */
+.sdots { display: inline-flex; align-items: center; gap: 2px; height: 8px; flex: none; }
+.sdots b { width: 4px; height: 4px; border-radius: 50%; background: var(--ok); animation: sdot-bounce 0.9s ease-in-out infinite; }
+.sdots b:nth-child(2) { animation-delay: 0.15s; } .sdots b:nth-child(3) { animation-delay: 0.3s; }
+@keyframes sdot-bounce { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-3px); } }
 .stab-sq { flex: none; width: 32px; height: 32px; margin-bottom: 3px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .stab-sq:hover { background: var(--panel); color: #fff; }
 .stab-more { position: relative; display: flex; }
