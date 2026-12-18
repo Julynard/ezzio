@@ -291,12 +291,20 @@ impl PtyManager {
         ids.sort();
         for id in ids {
             let Some(tab) = tabs.get_mut(&id) else { continue };
-            if tab.info.session_id.is_some() {
+            if let Some(sid) = &tab.info.session_id {
+                // A tab opened before its session had a name (Ezzio named it
+                // after the folder) takes the name once the session has one.
+                if let Some(t) = indexed_title(sessions, sid) {
+                    if t != tab.info.title {
+                        tab.info.title = t.to_string();
+                        changed = true;
+                    }
+                }
                 continue;
             }
             if let Some(found) = match_new_session(&tab.info, sessions, &taken) {
-                if let Some(s) = sessions.iter().find(|s| s.id == found) {
-                    tab.info.title = s.title.clone();
+                if let Some(t) = indexed_title(sessions, &found) {
+                    tab.info.title = t.to_string();
                 }
                 taken.push(found.clone());
                 tab.info.session_id = Some(found);
@@ -305,6 +313,16 @@ impl PtyManager {
         }
         changed
     }
+}
+
+/// A session's own name (Claude Code's title for it, else its first prompt),
+/// once it has one.
+fn indexed_title<'a>(sessions: &'a [IndexedSession], id: &str) -> Option<&'a str> {
+    sessions
+        .iter()
+        .find(|s| s.id == id)
+        .map(|s| s.title.as_str())
+        .filter(|t| !t.trim().is_empty() && *t != ezzio_core::session::UNTITLED)
 }
 
 #[cfg(test)]
@@ -398,6 +416,21 @@ mod tests {
         assert!(m.claim("s1").is_err(), "a double click must not start a second claude --resume");
         m.release("s1");
         assert_eq!(m.claim("s1"), Ok(None));
+    }
+
+    #[test]
+    fn tab_title_comes_from_the_named_session_only() {
+        let t = Utc::now();
+        let mut named = session("a", "/home/dev/shop", "cfg", t);
+        named.title = "Fix the login page".into();
+        let mut untitled = session("b", "/home/dev/shop", "cfg", t);
+        untitled.title = ezzio_core::session::UNTITLED.into();
+        let blank = session("c", "/home/dev/shop", "cfg", t);
+        let sessions = vec![named, untitled, blank];
+        assert_eq!(indexed_title(&sessions, "a"), Some("Fix the login page"));
+        assert_eq!(indexed_title(&sessions, "b"), None);
+        assert_eq!(indexed_title(&sessions, "c"), None);
+        assert_eq!(indexed_title(&sessions, "missing"), None);
     }
 
     #[test]

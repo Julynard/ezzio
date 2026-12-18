@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, onPtyExit, onPtyOutput, onTabsChanged, type TabInfo } from "../api";
 import { AccountsProvider } from "../accounts/context";
 import { Toasts } from "../ui/Toasts";
-import { entry } from "./host";
+import { entry, useTermTitles } from "./host";
 import type { Tab } from "./tabs";
 import { TerminalView } from "./TerminalView";
 import "../fonts";
@@ -39,7 +39,8 @@ export function TabWindow({ id }: { id: number }) {
     return () => { subs.forEach((p) => p.then((off) => off())); };
   }, [id]);
 
-  useEffect(() => { if (tab) document.title = `${tab.title} · Ezzio`; }, [tab?.title]);
+  const named = useTermTitles().get(id);
+  useEffect(() => { if (tab) document.title = `${named ?? tab.title} · Ezzio`; }, [tab?.title, named]);
   const closeWindow = () => getCurrentWindow().close();
 
   if (gone) return <div className="screen"><p className="meta">This session's tab was closed.</p><button className="btn" onClick={closeWindow}>Close window</button></div>;

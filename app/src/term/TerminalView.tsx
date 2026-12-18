@@ -4,7 +4,7 @@ import { api } from "../api";
 import { TranscriptPane } from "../hub/Detail";
 import { CommandPalette } from "./CommandPalette";
 import { FindBar, type Scope } from "./FindBar";
-import { entry, resized } from "./host";
+import { entry, resized, useTermTitles } from "./host";
 import { keyAction } from "./keys";
 import { QuickCommands } from "./QuickCommands";
 import { StatusBar } from "./StatusBar";
@@ -27,6 +27,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
   const setUsage = (on: boolean) => { localStorage.setItem("ezzio.usageOpen", on ? "1" : "0"); setUsageState(on); };
   const status = useLive(() => api.tabStatus(tab.id), [tab.id, tab.sessionId], visible);
   const banner = skillBanner(status?.skill ?? null);
+  const title = useTermTitles().get(tab.id) ?? tab.title;
 
   useEffect(() => {
     const e = entry(tab.id);
@@ -120,7 +121,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
   return (
     <div className="termview" style={{ display: visible ? "flex" : "none" }}>
       <div className="termhead">
-        <strong className="clip">{tab.title}</strong>
+        <strong className="clip">{title}</strong>
         <div className="subtabs" role="tablist">
           <button role="tab" aria-selected={view === "terminal"} className={view === "terminal" ? "tab on" : "tab"} onClick={() => setView("terminal")}>Terminal</button>
           {tab.sessionId && (

@@ -13,7 +13,7 @@ use crate::error::CoreError;
 use crate::transcript::clean_prompt;
 
 const TITLE_MAX_CHARS: usize = 60;
-const UNTITLED: &str = "Untitled session";
+pub const UNTITLED: &str = "Untitled session";
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
 pub struct UsageTotals {
