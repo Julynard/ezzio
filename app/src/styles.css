@@ -292,7 +292,10 @@ mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
 /* Notifications */
 .toasts { position: fixed; inset: auto auto 20px 20px; margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: visible; }
 .toasts:popover-open { display: flex; flex-direction: column; gap: 8px; }
-.toast { display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(420px, calc(100vw - 40px)); padding: 10px 12px; border: 1px solid #28503d; border-radius: 10px; background: #14231c; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); overflow-wrap: anywhere; }
+.toast { display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(420px, calc(100vw - 40px)); padding: 10px 12px; border: 1px solid #28503d; border-radius: 10px; background: #14231c; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+/* Only the message wraps (a long path may break anywhere); the buttons keep their size and words. */
+.toast > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.toast > button { flex: none; white-space: nowrap; }
 .toast svg { flex: none; color: var(--ok); }
 .toast-error { border-color: #6b2e2e; background: #2a1717; }
 .toast-error svg { color: #f7a8a8; }
