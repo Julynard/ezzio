@@ -82,7 +82,14 @@ Screenshots show made-up sample data.
 
 Everything stays on your computer: no server, no sign-up, no telemetry.
 Ezzio goes online only to check this repository for a new version, and when
-you use `git` or `gh` features in Projects.
+you use `git` or `gh` features in Projects. It opens no network ports, so
+other computers and other programs can't connect to it.
+
+Ezzio's copies of your sessions are as private as Claude Code's own files:
+other Windows users can't read them by default, but anything running as you
+can. Lock your PC when you step away, and turn on device encryption (BitLocker) so a
+lost laptop doesn't expose them. Keys and passwords can additionally be
+locked behind a PIN in **Protected**.
 
 ## Build from source
 
