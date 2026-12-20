@@ -3,11 +3,14 @@ import { entry } from "./host";
 
 export type Scope = "terminal" | "session" | "all";
 
+// Every match is orange: dark for the others, bright with a light edge for the
+// current one. Backgrounds stay deep enough for the terminal's light text.
 const DECOR = {
-  matchBackground: "#3a4252",
-  activeMatchBackground: "#E8964A",
-  matchOverviewRuler: "#3a4252",
-  activeMatchColorOverviewRuler: "#E8964A",
+  matchBackground: "#7A3F10",
+  activeMatchBackground: "#E0670C",
+  activeMatchBorder: "#FFC27A",
+  matchOverviewRuler: "#B0581A",
+  activeMatchColorOverviewRuler: "#FF8A1F",
 };
 
 type Props = {
