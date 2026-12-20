@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, onPtyExit, onQuitRequested, onTabsChanged, onTrustAnswered, onTrustRemembered, onUnreadChanged, type TabInfo, type TrustEvent } from "./api";
 import { notify } from "./ui/notify";
 import { checkForUpdate } from "./update";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { CloseTabDialog } from "./term/CloseTabDialog";
 import "./fonts";
 import { Hub } from "./hub/Hub";
@@ -212,19 +213,19 @@ export default function App() {
             onPopout={(id, x, y) => api.popoutTab(id, x, y).catch((e) => setError(String(e)))} />
         )}
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
-        {view === "sessions" && setupDone === true && <Hub query={query} focus={focusId} only={only} onClearOnly={() => setOnly(null)} />}
-        {view === "sessions" && setupDone === false && <Setup step={setupStep} onStep={setSetupStep} onDone={() => setSetupDone(true)} />}
-        {view === "projects" && <Projects query={projectQuery} />}
-        {view === "files" && <Files key={fileSession?.at} query={fileQuery} session={fileSession?.id ?? null} />}
-        {view === "skills" && <Skills query={skillQuery} focus={skillFocus} />}
-        {view === "settings" && <Connect />}
+        {view === "sessions" && setupDone === true && <ErrorBoundary key="hub" name="Sessions"><Hub query={query} focus={focusId} only={only} onClearOnly={() => setOnly(null)} /></ErrorBoundary>}
+        {view === "sessions" && setupDone === false && <ErrorBoundary key="setup" name="Setup"><Setup step={setupStep} onStep={setSetupStep} onDone={() => setSetupDone(true)} /></ErrorBoundary>}
+        {view === "projects" && <ErrorBoundary key="projects" name="Projects"><Projects query={projectQuery} /></ErrorBoundary>}
+        {view === "files" && <ErrorBoundary key="files" name="Files, photos & links"><Files key={fileSession?.at} query={fileQuery} session={fileSession?.id ?? null} /></ErrorBoundary>}
+        {view === "skills" && <ErrorBoundary key="skills" name="Skills"><Skills query={skillQuery} focus={skillFocus} /></ErrorBoundary>}
+        {view === "settings" && <ErrorBoundary key="settings" name="Settings"><Connect /></ErrorBoundary>}
         {tabs.map((t) => (
           <TerminalView key={t.id} tab={t} visible={view === t.id} onClose={() => close(t.id)} onResume={() => resume(t)}
             onViewed={() => { if (t.sessionId) api.markRead(t.sessionId).catch(() => {}); }}
             onSearchAll={(text) => { setQuery(text); setView("sessions"); }} />
         ))}
         {dropOver && <div className="drop-hint">Drop to type the file's path into the prompt</div>}
-        {newOpen && <NewSession onStart={open} onCancel={() => setNewOpen(false)} />}
+        {newOpen && <ErrorBoundary name="New session"><NewSession onStart={open} onCancel={() => setNewOpen(false)} /></ErrorBoundary>}
         <Toasts />
         {closeAsk && (
           <CloseTabDialog title={closeAsk.title} onKeep={() => setCloseAsk(null)}

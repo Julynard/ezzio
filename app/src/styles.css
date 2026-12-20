@@ -512,3 +512,10 @@ button.stab { padding-right: 12px; gap: 8px; }
 .stab.dragging { opacity: .6; }
 .stab-ghost { position: fixed; z-index: 50; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line2); color: var(--text); font-size: 12px; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .stab-ghost.out { border-color: var(--orange); color: #f5c08e; }
+
+/* A screen that crashed (ErrorBoundary) and first-run empty states. */
+.screen.crashed { max-width: 640px; padding-top: 48px; }
+.crashed-msg { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.empty.welcome p { margin: 0 0 6px; }
+.welcome-side { padding: 24px; display: flex; flex-direction: column; gap: 8px; }
+.welcome-side h2 { margin: 0; font-size: 18px; }

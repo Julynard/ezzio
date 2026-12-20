@@ -54,7 +54,7 @@ export function Projects({ query }: { query: string }) {
           {error && <p className="notice" role="alert">{error}</p>}
           {data?.notes.map((n) => <p key={n} className="notice">{n}</p>)}
           {!data && !error && <p className="meta">Reading projects…</p>}
-          {data && rows.length === 0 && <p className="empty">{query.trim() ? `No project matches “${query.trim()}”.` : "No projects here."}</p>}
+          {data && rows.length === 0 && <p className="empty">{query.trim() ? `No project matches “${query.trim()}”.` : "Folders where you run Claude Code show up here. Start a session with + New session in Sessions."}</p>}
           {rows.length > 0 && (
             <div className="skillbox">
               <table className="projtable">

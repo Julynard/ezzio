@@ -25,9 +25,11 @@ type Props = {
   loading: boolean;
   bar?: ReactNode;
   tools?: ReactNode;
+  /** Shown instead of the list when it is empty and not searching. */
+  empty?: ReactNode;
 };
 
-export function SessionList({ title, actions, rows, by, snippets, current, checked, onCheck, onClick, onDragStart, loading, bar, tools }: Props) {
+export function SessionList({ title, actions, rows, by, snippets, current, checked, onCheck, onClick, onDragStart, loading, bar, tools, empty }: Props) {
   // Search results stay in best-match order, so they get no date headings.
   const groups = useMemo(() => (snippets ? [{ label: "", rows }] : groupByDate(rows, by)), [rows, by, snippets]);
   // A new list shows its first rows at once and the rest a batch at a time,
@@ -72,7 +74,7 @@ export function SessionList({ title, actions, rows, by, snippets, current, check
       {tools}
       <div className="rows">
         {loading && <p className="empty">{snippets ? "Searching…" : "Looking for Claude Code sessions…"}</p>}
-        {!loading && rows.length === 0 && <p className="empty">{snippets ? "No matches." : "No sessions here."}</p>}
+        {!loading && rows.length === 0 && (snippets ? <p className="empty">No matches.</p> : empty ?? <p className="empty">No sessions match these filters.</p>)}
         {groups.map((g) => (
           <Fragment key={g.label}>
             {g.label && <h2 className="datehead"><TickAll label={`Select all from ${g.label}`} rows={g.rows} checked={checked} onCheck={onCheck} />{g.label}<span className="count">{g.rows.length}</span></h2>}

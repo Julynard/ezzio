@@ -34,6 +34,10 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
     if (box.current && !e.opened) {
       e.term.open(box.current);
       e.opened = true;
+    } else if (box.current && e.term.element && e.term.element.parentElement !== box.current) {
+      // Shown again after its screen was rebuilt (such as after "Try again"):
+      // the terminal moves into the new box with its scrollback.
+      box.current.appendChild(e.term.element);
     }
     // Ctrl+/ opens the command list instead of going to the terminal.
     e.term.attachCustomKeyEventHandler((ev) => {

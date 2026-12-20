@@ -122,7 +122,7 @@ export function Skills({ query, focus }: { query: string; focus: SkillFocus | nu
           <span className="meta">{TABS.find((t) => t.id === tab)!.note}</span>
           {error && <p className="notice" role="alert">{error}</p>}
           {!list && !error && <p className="meta">Reading skills…</p>}
-          {list && rows.length === 0 && <p className="empty">{query.trim() ? `No skill matches “${query.trim()}” here.` : "No skills here."}</p>}
+          {list && rows.length === 0 && <p className="empty">{query.trim() ? `No skill matches “${query.trim()}” here.` : "No skills in this list."}</p>}
           {shown.length > 0 && (
             <div className="skillbox">
               <table className="skilltable">

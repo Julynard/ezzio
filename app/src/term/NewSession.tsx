@@ -114,7 +114,12 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
             <div className="picklist">
               {typed && <button className="side-item" onClick={() => start(dir, typed)}><span>Start in <span className="mono">{typed}</span></span></button>}
               {!typed && projects === null && <span className="meta">Reading projects…</span>}
-              {!typed && projects && list.length === 0 && <span className="meta">{query.trim() ? "No project matches. Type a folder path to use any folder." : "No projects yet."}</span>}
+              {!typed && projects && list.length === 0 && (query.trim()
+                ? <span className="meta">No project matches. Type a folder path to use any folder.</span>
+                : <>
+                    <button className="side-item" disabled={!dir} onClick={() => start(dir, "")}><span>Start in your home folder</span></button>
+                    <span className="meta">No projects yet. You can also type a folder path above.</span>
+                  </>)}
               {!typed && list.map((p) => (
                 <button key={`${p.place}\n${p.path}`} className="side-item pick" onClick={() => startProject(p)}>
                   <span className="pickname">{p.name}{p.made && <span className="madetag">Made by Ezzio</span>}</span>

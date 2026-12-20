@@ -18,6 +18,7 @@ const BATCH = 90;
 export function Files({ query, session }: { query: string; session: string | null }) {
   const { accounts } = useAccounts();
   const [files, setFiles] = useState<FileRow[] | null>(null);
+  const [failed, setFailed] = useState("");
   const [links, setLinks] = useState<LinkRow[]>([]);
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -41,7 +42,7 @@ export function Files({ query, session }: { query: string; session: string | nul
     const sub = onIndexChanged(loadSessions);
     return () => { sub.then((off) => off()); };
   }, []);
-  const load = () => Promise.all([api.listFiles(q), api.listLinks(q)]).then(([f, l]) => { setFiles(f); setLinks(l); }, () => setFiles([]));
+  const load = () => Promise.all([api.listFiles(q), api.listLinks(q)]).then(([f, l]) => { setFiles(f); setLinks(l); setFailed(""); }, (e) => { setFiles([]); setFailed(String(e)); });
   useEffect(() => {
     const t = setTimeout(load, q ? 150 : 0);
     const sub = onFilesChanged(load);
@@ -105,9 +106,10 @@ export function Files({ query, session }: { query: string; session: string | nul
         </div>
         <div className="filerows">
           {!files && <p className="empty">Looking for files…</p>}
-          {kind === "links" && files && (shownLinks.length ? <Links rows={shownLinks} sessions={sessions} /> : <p className="empty">No links here.</p>)}
-          {kind !== "links" && files && shown.length === 0 && (
-            <p className="empty">{q ? "No file matches." : "No files here."} {shownLinks.length > 0 && <button className="linkish inherit" onClick={() => setKind("links")}>{shownLinks.length} {shownLinks.length === 1 ? "link matches" : "links match"}</button>}</p>
+          {failed && <p className="empty" role="alert">Ezzio couldn't read your files: {failed} <button className="linkish inherit" onClick={() => load()}>Try again</button></p>}
+          {kind === "links" && files && !failed && (shownLinks.length ? <Links rows={shownLinks} sessions={sessions} /> : <p className="empty">{q ? "No link matches." : "Links from your sessions show up here: ones you paste, ones Claude gives you, and pages it looks up."}</p>)}
+          {kind !== "links" && files && !failed && shown.length === 0 && (
+            <p className="empty">{q ? "No file matches." : "Screenshots, pastes and files from your sessions show up here."} {shownLinks.length > 0 && <button className="linkish inherit" onClick={() => setKind("links")}>{shownLinks.length} {shownLinks.length === 1 ? "link matches" : "links match"}</button>}</p>
           )}
           {kind !== "links" && byDate(shown.slice(0, limit)).map((g) => (
             <section key={g.label}>

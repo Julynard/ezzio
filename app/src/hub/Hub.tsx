@@ -74,11 +74,15 @@ export function Hub({ query, focus, only, onClearOnly }: Props) {
   const [current, setCurrent] = useState<string | null>(null);
   const [ticked, setTicked] = useState<Selection>({ ids: [], anchor: null });
 
+  const [failed, setFailed] = useState("");
   const refresh = async () => {
     try {
       const [s, g] = await Promise.all([api.listSessions(), api.listGroups()]);
       setSessions(s);
       setGroups(g);
+      setFailed("");
+    } catch (e) {
+      setFailed(String(e));
     } finally {
       setLoading(false);
     }
@@ -200,9 +204,14 @@ export function Hub({ query, focus, only, onClearOnly }: Props) {
         onClick={onClick}
         onDragStart={rowDrag.start}
         loading={loading || (!!q && hits === null)}
+        empty={failed
+          ? <p className="empty" role="alert">Ezzio couldn't read your sessions: {failed} <button className="linkish inherit" onClick={refresh}>Try again</button></p>
+          : sessions.length === 0
+            ? <div className="empty welcome"><p><strong>No Claude Code sessions yet.</strong></p><p>Start one with <strong>+ New session</strong> above. Sessions you run in any other terminal show up here too.</p></div>
+            : undefined}
         bar={checkedRows.length > 0 && <SelectionBar rows={checkedRows} groups={groups} group={group} onDone={() => { clearTicks(); refresh(); }} onClear={clearTicks} />}
       />
-      <Detail row={primary} prompts={primary ? sessions.find((s) => s.id === primary.id)?.prompts ?? null : null}
+      <Detail none={!loading && !failed && sessions.length === 0} row={primary} prompts={primary ? sessions.find((s) => s.id === primary.id)?.prompts ?? null : null}
         background={primary ? sessions.find((s) => s.id === primary.id)?.background ?? [] : []} groups={groups} onChanged={refresh} />
     </div>
   );

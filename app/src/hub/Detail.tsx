@@ -15,11 +15,18 @@ import { Menu, type MenuItem } from "../ui/Menu";
 import { act, notify } from "../ui/notify";
 import { dateTime, groupSkills, statusLabel, type HubRow } from "./model";
 
-type DetailProps = { row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void };
+type DetailProps = { none?: boolean; row: HubRow | null; prompts: number | null; background: BackgroundTask[]; groups: Group[]; onChanged: () => void };
 
 // Top: what the session is. Middle: its transcript. Bottom, always in view:
 // opening it again. Everything else is in the "⋯" menu.
-export function Detail({ row, prompts, background, groups, onChanged }: DetailProps) {
+export function Detail({ none, row, prompts, background, groups, onChanged }: DetailProps) {
+  if (!row && none) return (
+    <section className="detail welcome-side">
+      <h2>Welcome to Ezzio</h2>
+      <p className="meta">Each Claude Code session gets a tab. Dots mean Claude is working, orange means it's done and waiting for you.</p>
+      <p className="meta">Past sessions stay here, searchable with Ctrl+K, even after Claude Code cleans them up.</p>
+    </section>
+  );
   if (!row) return <section className="detail"><p className="meta">Pick a session to see it here.</p></section>;
   return (
     <section className="detail split" aria-label="Session detail">
