@@ -1,0 +1,55 @@
+# Builds the Windows installer when a version tag (v0.1.0, …) is pushed and
+# puts it on a draft GitHub Release, with latest.json for the in-app updater.
+# Check the draft, then publish it by hand.
+#
+# Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (the update-signing
+# key, made with `npx tauri signer generate`), and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD if that key has a password.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          args: --config src-tauri/tauri.release.conf.json
+          tagName: ${{ github.ref_name }}
+          releaseName: Ezzio ${{ github.ref_name }}
+          releaseBody: |
+            Download `Ezzio_*_x64-setup.exe` below and run it.
+
+            Windows may say "Windows protected your PC", because the installer
+            isn't code-signed yet. Click **More info**, then **Run anyway**.
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true

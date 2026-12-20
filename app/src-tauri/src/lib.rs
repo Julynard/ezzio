@@ -1131,6 +1131,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // config.json first: it says where the data folder is. Before
             // setup picks one, the window reads from in-memory stores.

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, onPtyExit, onQuitRequested, onTabsChanged, onTrustAnswered, onTrustRemembered, onUnreadChanged, type TabInfo, type TrustEvent } from "./api";
 import { notify } from "./ui/notify";
+import { checkForUpdate } from "./update";
 import { CloseTabDialog } from "./term/CloseTabDialog";
 import "./fonts";
 import { Hub } from "./hub/Hub";
@@ -63,6 +64,7 @@ export default function App() {
 
   useEffect(() => {
     startListening();
+    checkForUpdate();
     api.listTabs().then((l) => setTabs(l.map(toTab)));
     api.listUnread().then((all) => setWaiting(new Set(all.map((u) => u.entry.session_id))), () => {});
     const subs = [

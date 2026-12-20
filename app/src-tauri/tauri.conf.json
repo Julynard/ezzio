@@ -42,5 +42,12 @@
       "../../hook/ezzio-stop-hook.sh": "hook/ezzio-stop-hook.sh",
       "../../hook/ezzio-statusline.sh": "hook/ezzio-statusline.sh"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhDOUFDQzY0NDgzMTk2MjgKUldRb2xqRklaTXlhak5CY2dMSFdaMXQxZVlORFo0WmFXUzF0LytFbDI3eFhTQTJVVG9VY0N0UjAK",
+      "endpoints": ["https://github.com/Julynard/ezzio/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

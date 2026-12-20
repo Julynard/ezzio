@@ -9,9 +9,8 @@ Ezzio is an independent project. It is not made by or affiliated with
 Anthropic.
 
 **Status: early (v0.1).** It runs every day on its author's machine, on
-Windows with Claude Code in WSL and natively. There is no installer to
-download yet; build it from source (below). macOS and Linux are not supported
-yet.
+Windows with Claude Code in WSL and natively. macOS and Linux are not
+supported yet.
 
 ## What it does
 
@@ -87,11 +86,37 @@ yet.
 ## Privacy
 
 Ezzio runs on your computer and has no server and no telemetry. It does not
-fetch links you haven't clicked. The only things that reach the internet are
-tools you already use: `git` when you click Fetch or connect a repo, and
-`gh` for pull request counts and creating GitHub repos.
+fetch links you haven't clicked. It reaches the internet only to check this
+repository's GitHub Releases for a new version when it starts, and through
+tools you already use: `git` when you click Fetch or connect a repo, and `gh`
+for pull request counts and creating GitHub repos.
 
-## Install (build from source, Windows)
+## Install (Windows)
+
+You need [Claude Code](https://docs.claude.com/en/docs/claude-code) on
+Windows or in WSL, signed in at least once. Nothing else.
+
+1. Download `Ezzio_<version>_x64-setup.exe` from the latest
+   [release](https://github.com/Julynard/ezzio/releases/latest).
+2. Run it. It installs for your user only, no administrator rights needed.
+3. Ezzio starts and walks you through four steps: where to keep its data,
+   which Claude Code folders to read, naming your accounts, and connecting to
+   Claude Code (the settings change described above).
+
+**"Windows protected your PC"**: the installer is not code-signed yet, so
+Windows SmartScreen warns about it. Click **More info**, then **Run anyway**.
+The installer is built from this repository's source by
+[GitHub Actions](.github/workflows/release.yml) and attached to the release
+as is.
+
+**Updates**: Ezzio checks for a new version when it starts and offers to
+install it. Installing closes Ezzio and the Claude Code sessions open in it,
+then starts it again. Updates are signed, and Ezzio refuses one whose
+signature doesn't match.
+
+## Build from source (Windows)
+
+For working on Ezzio itself.
 
 ### Prerequisites
 
@@ -119,10 +144,6 @@ npm install
 npm run tauri dev      # run it
 npm run tauri build    # or make an installer (target\release\bundle)
 ```
-
-On first start Ezzio walks you through four steps: where to keep its data,
-which Claude Code folders to read, naming your accounts, and connecting to
-Claude Code (the settings change described above).
 
 Run the tests with `npm test` (in `app`) and `cargo test` (in the repo root).
 
