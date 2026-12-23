@@ -240,13 +240,13 @@ impl Index {
     }
 
     /// Start Claude Code with `--dangerously-skip-permissions` in new tabs.
-    /// On by default (the author's choice); a switch in the header changes it.
+    /// Off until the person turns it on with the switch in the header.
     pub fn skip_permissions(&self) -> Result<bool, CoreError> {
         let v: Option<String> = self
             .conn
             .query_row("SELECT value FROM settings WHERE key = 'skip_permissions'", [], |r| r.get(0))
             .optional()?;
-        Ok(v.as_deref() != Some("0"))
+        Ok(v.as_deref() == Some("1"))
     }
 
     pub fn set_skip_permissions(&self, on: bool) -> Result<(), CoreError> {

@@ -67,6 +67,10 @@ screenshots is searchable.
 
 Screenshots show made-up sample data.
 
+**Permission prompts stay on.** Claude Code asks before it runs commands or
+edits files, as usual. The **Skip permissions** switch in the header turns that
+off for new tabs (`--dangerously-skip-permissions`); it is off by default.
+
 ## What it changes on your computer
 
 - **Claude Code's `settings.json`:** Ezzio adds a `Stop` hook and a status

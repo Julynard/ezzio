@@ -62,27 +62,47 @@ function Live() {
 }
 
 // "Skip permissions": new tabs start Claude Code with
-// --dangerously-skip-permissions. Running tabs keep the mode they started with.
+// --dangerously-skip-permissions. Off by default; turning it on asks first.
+// Running tabs keep the mode they started with.
 function SkipSwitch() {
   const [on, setOn] = useState<boolean | null>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => { api.getSkipPermissions().then(setOn); }, []);
   if (on === null) return null;
-  const flip = async () => {
-    await api.setSkipPermissions(!on);
-    setOn(!on);
+  const set = async (next: boolean) => {
+    setAsking(false);
+    await api.setSkipPermissions(next);
+    setOn(next);
   };
   return (
+    <>
     <button
       role="switch"
       aria-checked={on}
       className={on ? "switch on" : "switch"}
-      onClick={flip}
+      onClick={() => (on ? set(false) : setAsking(true))}
       title={on
         ? "New tabs start Claude Code with --dangerously-skip-permissions: it runs commands and edits files without asking. Click to turn off."
         : "New tabs ask before Claude runs commands or edits files. Click to skip permission prompts."}
     >
       <i aria-hidden="true" />Skip permissions
     </button>
+    {asking && (
+      <div className="modal-back" onKeyDown={(e) => { if (e.key === "Escape") setAsking(false); }}>
+        <div className="card modal confirm" role="alertdialog" aria-modal="true" aria-label="Skip permissions">
+          <h2>Skip permission prompts?</h2>
+          <span className="meta">
+            Claude will run commands and change or delete files without asking you first. This applies to every new tab
+            until you turn it off. Tabs already open don't change.
+          </span>
+          <div className="actions">
+            <button className="btn primary" autoFocus onClick={() => setAsking(false)}>Keep asking</button>
+            <button className="btn danger-btn" onClick={() => set(true)}>Skip permissions</button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }
 

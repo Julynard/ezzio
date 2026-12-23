@@ -130,13 +130,16 @@ fn resume_command_quotes_and_names_config_dir() {
 }
 
 #[test]
-fn skip_permissions_defaults_on_and_is_remembered() {
+fn skip_permissions_defaults_off_and_is_remembered() {
     let tmp = tempfile::tempdir().unwrap();
     let db = tmp.path().join("ezzio.db");
     {
         let index = Index::open(&db).unwrap();
-        assert!(index.skip_permissions().unwrap(), "on by default (author's choice)");
-        index.set_skip_permissions(false).unwrap();
+        assert!(!index.skip_permissions().unwrap(), "off until turned on");
+        index.set_skip_permissions(true).unwrap();
     }
-    assert!(!Index::open(&db).unwrap().skip_permissions().unwrap());
+    let index = Index::open(&db).unwrap();
+    assert!(index.skip_permissions().unwrap());
+    index.set_skip_permissions(false).unwrap();
+    assert!(!index.skip_permissions().unwrap());
 }
