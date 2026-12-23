@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canOpenInTerminal, keyAction, sessionsToMarkRead } from "./keys";
+import { canOpenInTerminal, handledByEzzio, keyAction, sessionsToMarkRead } from "./keys";
 
 const k = (code: string, ctrl = true, shift = false) => ({ type: "keydown", ctrlKey: ctrl, shiftKey: shift, metaKey: false, code });
 
@@ -53,5 +53,26 @@ describe("canOpenInTerminal", () => {
   it("finished sessions can be opened", () => {
     expect(canOpenInTerminal("done", false, false)).toBe(true);
     expect(canOpenInTerminal("unread", false, false)).toBe(true);
+  });
+});
+
+describe("handledByEzzio", () => {
+  const report = (code: number, end = "M") => `\x1b[<${code};10;5${end}`;
+  it("keeps right-clicks: Ezzio pastes, so Claude must not paste too", () => {
+    expect(handledByEzzio(report(2), false)).toBe(true);
+    expect(handledByEzzio(report(2, "m"), false)).toBe(true);
+  });
+  it("keeps Ctrl+click on a web link, press and release", () => {
+    expect(handledByEzzio(report(16), true)).toBe(true);
+    expect(handledByEzzio(report(16, "m"), true)).toBe(true);
+  });
+  it("passes everything else to Claude", () => {
+    expect(handledByEzzio(report(16), false)).toBe(false); // Ctrl+click on a file path
+    expect(handledByEzzio(report(0), true)).toBe(false); // plain click
+    expect(handledByEzzio(report(35), true)).toBe(false); // moving
+    expect(handledByEzzio(report(64), false)).toBe(false); // wheel
+    expect(handledByEzzio(report(66), false)).toBe(false); // sideways wheel
+    expect(handledByEzzio("\x16", true)).toBe(false);
+    expect(handledByEzzio("\x1b[200~hi\x1b[201~", true)).toBe(false);
   });
 });

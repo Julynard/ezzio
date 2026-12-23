@@ -18,6 +18,20 @@ export function keyAction(e: KeyLike, hasSelection: boolean): KeyAction {
   return "pass";
 }
 
+// Claude Code tracks the mouse and acts on clicks too: it pastes on right-click
+// and opens links on Ctrl+click. Clicks Ezzio handles itself must not reach it,
+// or they happen twice. `data` is what the terminal sends (SGR mouse reports);
+// `onWebLink`: the mouse is over a link Ezzio opens.
+export function handledByEzzio(data: string, onWebLink: boolean): boolean {
+  const m = /^\x1b\[<(\d+);\d+;\d+[Mm]$/.exec(data);
+  if (!m) return false;
+  const code = Number(m[1]);
+  if (code >= 64) return false; // wheel
+  const button = code & 3;
+  const moving = (code & 32) !== 0;
+  return button === 2 || (button === 0 && !moving && (code & 16) !== 0 && onWebLink);
+}
+
 // A finished turn in the tab you are looking at is read at once (spec §5.3),
 // but not while Ezzio is in the background.
 export function sessionsToMarkRead(unread: string[], visibleSession: string | null, focused: boolean): string[] {

@@ -8,6 +8,7 @@ import { Terminal } from "@xterm/xterm";
 import { useSyncExternalStore } from "react";
 import { api, onPtyOutput } from "../api";
 import { termTitle } from "./tabs";
+import { handledByEzzio } from "./keys";
 import { ECHO_MS, REDRAW_MS, fresh, isBusy, noteOutput, quiet, type Activity } from "./activity";
 
 export type TermEntry = { term: Terminal; fit: FitAddon; search: SearchAddon; opened: boolean };
@@ -93,17 +94,23 @@ export function useBusyTabs(): ReadonlySet<number> {
 // Ctrl+click opens a link in the browser used last. Only web links: the
 // terminal shows whatever a program prints. A link that is both an OSC 8
 // hyperlink and plain text would fire twice.
+const isWeb = (url: string) => /^https?:\/\//i.test(url);
 let lastLink = { url: "", at: 0 };
 function openLink(term: Terminal, ev: MouseEvent, url: string) {
-  if (!(ev.ctrlKey || ev.metaKey) || !/^https?:\/\//i.test(url)) return;
+  if (!(ev.ctrlKey || ev.metaKey) || !isWeb(url)) return;
   const now = Date.now();
   if (url === lastLink.url && now - lastLink.at < 500) return;
   lastLink = { url, at: now };
   api.openUrl(url).catch((err) => term.write(`\r\n[Ezzio: couldn't open the link: ${String(err)}]\r\n`));
 }
 
-const linkTip = (term: Terminal, on: boolean) => {
-  if (term.element) term.element.title = on ? "Ctrl+click to open in your browser" : "";
+// Terminals with the mouse over a web link.
+const onWebLink = new WeakSet<Terminal>();
+const linkTip = (term: Terminal, url: string | null) => {
+  // Other links, such as file paths, are left to Claude Code.
+  const web = url !== null && isWeb(url);
+  if (web) onWebLink.add(term); else onWebLink.delete(term);
+  if (term.element) term.element.title = web ? "Ctrl+click to open in your browser" : "";
 };
 
 export function entry(id: number): TermEntry {
@@ -112,7 +119,7 @@ export function entry(id: number): TermEntry {
     const term: Terminal = new Terminal({
       allowProposedApi: true,
       // OSC 8 hyperlinks, as Claude Code prints them.
-      linkHandler: { activate: (ev, url) => openLink(term, ev, url), hover: () => linkTip(term, true), leave: () => linkTip(term, false) },
+      linkHandler: { activate: (ev, url) => openLink(term, ev, url), hover: (_, url) => linkTip(term, url), leave: () => linkTip(term, null) },
       scrollback: 10_000,
       fontFamily: '"JetBrains Mono", Consolas, monospace',
       fontSize: 13,
@@ -124,10 +131,11 @@ export function entry(id: number): TermEntry {
     term.loadAddon(fit);
     term.loadAddon(search);
     // Plain-text URLs.
-    term.loadAddon(new WebLinksAddon((ev, url) => openLink(term, ev, url), { hover: () => linkTip(term, true), leave: () => linkTip(term, false) }));
+    term.loadAddon(new WebLinksAddon((ev, url) => openLink(term, ev, url), { hover: (_, url) => linkTip(term, url), leave: () => linkTip(term, null) }));
     // Keystrokes and terminal replies (such as the cursor-position answer ConPTY waits for) go to the tab.
     term.onTitleChange((raw) => setTitle(id, termTitle(raw) || null));
     term.onData((d) => {
+      if (handledByEzzio(d, onWebLink.has(term))) return;
       quiet(act(id), Date.now(), ECHO_MS);
       if (!muted.has(id)) api.writeTab(id, d).catch(() => {});
     });
