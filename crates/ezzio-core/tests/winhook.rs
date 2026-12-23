@@ -140,7 +140,9 @@ fn config_dir_prefers_the_env_variable() {
 fn git_bash_found_from_env_then_path() {
     let have: HashSet<PathBuf> = [PathBuf::from("/opt/git/cmd/git.exe"), PathBuf::from("/opt/git/bin/bash.exe")].into();
     let exists = |p: &Path| have.contains(p);
-    assert_eq!(git_bash(None, Some(OsString::from("/usr/bin:/opt/git/cmd")), &exists), Some(PathBuf::from("/opt/git/bin/bash.exe")));
+    // The separator is `;` on Windows.
+    let path = std::env::join_paths(["/usr/bin", "/opt/git/cmd"]).unwrap();
+    assert_eq!(git_bash(None, Some(path), &exists), Some(PathBuf::from("/opt/git/bin/bash.exe")));
     assert_eq!(git_bash(Some(OsString::from("/opt/git/bin/bash.exe")), None, &exists), Some(PathBuf::from("/opt/git/bin/bash.exe")));
     assert_eq!(git_bash(None, Some(OsString::from("/usr/bin")), &exists), None);
 }

@@ -1,6 +1,6 @@
 # Builds the Windows installer when a version tag (v0.1.0, …) is pushed and
 # puts it on a draft GitHub Release, with latest.json for the in-app updater.
-# Check the draft, then publish it by hand.
+# Check the draft, then publish it by hand. Nothing is built if a test fails.
 #
 # Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (the update-signing
 # key, made with `npx tauri signer generate`), and
@@ -15,7 +15,13 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
   windows:
+    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

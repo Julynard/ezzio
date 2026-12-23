@@ -195,14 +195,19 @@ fn probe_real_repos() {
     assert!(!text.contains("SECRET"), "token leaked");
     let f = parse_probe(&text);
     assert_eq!(f.probes.len(), 5);
+    // Git Bash on Windows writes the same folder its own way (`/tmp/…/home`).
+    #[cfg(unix)]
     assert_eq!(f.home.as_deref(), Some(home.to_str().unwrap()));
+    #[cfg(windows)]
+    assert!(f.home.as_deref().is_some_and(|h| h.ends_with("/home")), "{:?}", f.home);
     assert_eq!(f.ssh[0].alias, "gh-me");
     assert_eq!(f.gh, vec![("github.com".to_string(), "me".to_string())]);
 
     let r = &f.probes[0];
     assert_eq!(r.dir, repo.join("sub").to_str().unwrap());
     assert!(r.exists);
-    assert_eq!(r.top.as_deref(), Some(repo.to_str().unwrap()));
+    // Compared as real folders: git on Windows prints `C:/…` and long names.
+    assert_eq!(fs::canonicalize(r.top.as_deref().unwrap()).unwrap(), fs::canonicalize(&repo).unwrap());
     assert_eq!(r.url.as_deref(), Some(origin.to_str().unwrap()));
     assert_eq!(r.email.as_deref(), Some("me@gmail.com"));
     assert_eq!(r.branch.as_deref(), Some("main"));
@@ -474,9 +479,12 @@ fn first_files_lists_without_changing_the_folder() {
     let n = t.path().join("odd");
     fs::create_dir_all(n.join("données")).unwrap();
     fs::write(n.join("données/.env"), "S=1").unwrap();
+    // Windows doesn't allow `"` in a file name.
+    #[cfg(unix)]
     fs::write(n.join("say \"hi\".txt"), "x").unwrap();
     let (_, out) = sh_run(FIRST_FILES, &[n.display().to_string()]);
     let files: Vec<String> = out.split('\0').filter(|x| !x.is_empty()).map(str::to_string).collect();
+    #[cfg(unix)]
     assert!(files.contains(&"say \"hi\".txt".to_string()), "{files:?}");
     assert_eq!(secret_files(&files), ["données/.env"]);
 }
@@ -539,8 +547,11 @@ fn pieces_on_an_empty_folder() {
     assert_eq!(fs::read_to_string(d.join(".gitignore")).unwrap(), ".env\n.audit/\n.claude/settings.local.json\n");
     let check = d.join("scripts/check");
     assert!(fs::read_to_string(&check).unwrap().starts_with("#!/bin/sh\n"));
-    use std::os::unix::fs::PermissionsExt;
-    assert!(fs::metadata(&check).unwrap().permissions().mode() & 0o111 != 0, "executable");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert!(fs::metadata(&check).unwrap().permissions().mode() & 0o111 != 0, "executable");
+    }
 }
 
 #[test]
@@ -681,6 +692,7 @@ fn pieces_see_gitignore_patterns_and_crlf() {
     assert!(out.contains("wrote .gitignore"), "{out}");
 }
 
+#[cfg(unix)]
 #[test]
 fn pieces_refuse_links_out_of_the_folder() {
     let t = tempfile::tempdir().unwrap();
