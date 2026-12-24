@@ -42,10 +42,10 @@ so they stay readable after Claude Code's 30-day cleanup.
 
 ![Session list with a session's latest turn](docs/media/sessions.png)
 
-**A terminal made for Claude Code.** A status bar with branch, model, context
-and plan usage; buttons for common slash commands; find in the session
-(Ctrl+Shift+F); paste images; Ctrl+click links; drag a tab out into its own
-window. A side panel shows your plan usage and recent copies.
+**A terminal made for Claude Code.** Buttons for common slash commands; find in
+the session (Ctrl+Shift+F); paste images; Ctrl+click links; drag a tab out
+into its own window. A side panel shows your plan usage and when it resets,
+how full the session's context is, and your recent copies.
 
 ![Claude Code running in an Ezzio tab, with plan usage on the right](docs/media/terminal.png)
 

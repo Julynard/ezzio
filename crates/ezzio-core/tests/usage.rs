@@ -120,13 +120,14 @@ fn stale_pace_is_not_shown() {
 }
 
 #[test]
-fn window_past_its_reset_shows_as_reset() {
+fn window_past_its_reset_is_unknown_not_zero() {
     let (_tmp, index) = open();
     let reset = t0() + Duration::hours(1);
     index.record_sample("org-a", &snap("s1", "/p", t0(), 40, reset)).unwrap();
     index.record_sample("org-a", &snap("s1", "/p", t0() + Duration::minutes(30), 60, reset)).unwrap();
     let u = index.account_usage(t0() + Duration::hours(4)).unwrap();
-    assert_eq!(u[0].five_hour.as_ref().map(|w| w.pct), Some(0));
+    assert_eq!(u[0].five_hour, None);
+    assert_eq!(u[0].seven_day.as_ref().map(|w| w.pct), Some(10), "the week hasn't reset");
     assert_eq!(u[0].minutes_left, None);
 }
 

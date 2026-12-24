@@ -1,7 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { api, onLiveChanged } from "../api";
-import { useLive } from "../usage/useLive";
-import { useAccounts } from "../accounts/context";
+import { api } from "../api";
 import type { View } from "../App";
 import type { Tab } from "../term/tabs";
 
@@ -33,33 +31,6 @@ type Props = {
   onQuery: (q: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
 };
-
-// "Used today": weekly-limit points each account used since midnight.
-function UsedToday() {
-  const all = useLive(() => api.accountUsage(), []) ?? [];
-  const { byOrg } = useAccounts();
-  const used = all.filter((a) => a.used_today !== null);
-  if (!used.length) return null;
-  return (
-    <span title="Share of each account's weekly limit used since midnight">
-      Used today · {used.map((a, i) => <span key={a.org}>{i ? " · " : ""}<span style={{ color: byOrg(a.org)?.color }}>{byOrg(a.org)?.name ?? a.org.slice(0, 4)}</span> {a.used_today}% of week</span>)}
-    </span>
-  );
-}
-
-function Live() {
-  const [live, setLive] = useState(false);
-  useEffect(() => {
-    api.isLive().then(setLive);
-    const sub = onLiveChanged(setLive);
-    return () => { sub.then((off) => off()); };
-  }, []);
-  return (
-    <span className="live" title={live ? "Watching your Claude Code folders" : "Can't read a Claude Code folder right now"}>
-      <i className={live ? "" : "off"} />{live ? "Live" : "Paused"}
-    </span>
-  );
-}
 
 // "Skip permissions": new tabs start Claude Code with
 // --dangerously-skip-permissions. Off by default; turning it on asks first.
@@ -136,7 +107,6 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, waiting 
         <span className="mono kbd">Ctrl K</span>
       </label>
       <SkipSwitch />
-      <span className="hstatus"><UsedToday /><Live /></span>
       <button
         className={view === "settings" ? "icon-btn on" : "icon-btn"}
         aria-label="Settings"

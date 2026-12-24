@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asOfText, barTone, minutesText, skillBanner } from "./format";
+import { asOfText, barTone, minutesText, resetText, skillBanner } from "./format";
 
 describe("minutesText", () => {
   it("hours and minutes", () => {
@@ -7,6 +7,21 @@ describe("minutesText", () => {
     expect(minutesText(120)).toBe("2 h");
     expect(minutesText(25)).toBe("25 min");
     expect(minutesText(0)).toBe("less than a minute");
+  });
+});
+
+describe("resetText", () => {
+  const now = new Date(2026, 11, 24, 14, 0);
+  const at = (day: number, h: number, m: number) => new Date(2026, 11, day, h, m).toISOString();
+  it("counts down within a day", () => expect(resetText(at(24, 16, 20), now)).toMatch(/^Resets in 2 h 20 min · .*20/));
+  it("gives the date further out", () => {
+    const t = resetText(at(28, 9, 5), now);
+    expect(t).toMatch(/^Resets .*28/);
+    expect(t).not.toContain(" in ");
+  });
+  it("says nothing when unknown or past", () => {
+    expect(resetText(null, now)).toBeNull();
+    expect(resetText(at(24, 13, 0), now)).toBeNull();
   });
 });
 

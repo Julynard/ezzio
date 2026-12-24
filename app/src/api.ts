@@ -227,7 +227,6 @@ export const api = {
   protectFile: (id: number) => invoke<void>("protect_file", { id }),
   unprotectFile: (id: number) => invoke<void>("unprotect_file", { id }),
   quitApp: () => invoke<void>("quit_app"),
-  isLive: () => invoke<boolean>("is_live"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),
   markAllRead: () => invoke<void>("mark_all_read"),
@@ -245,8 +244,6 @@ export const onUnreadChanged = (cb: (all: NumberedUnread[]) => void): Promise<Un
 
 export const onIndexChanged = (cb: () => void): Promise<UnlistenFn> => listen("index-changed", () => cb());
 
-export const onLiveChanged = (cb: (live: boolean) => void): Promise<UnlistenFn> =>
-  listen<boolean>("live-changed", (e) => cb(e.payload));
 
 export const onDirsReady = (cb: () => void): Promise<UnlistenFn> => listen("dirs-ready", () => cb());
 

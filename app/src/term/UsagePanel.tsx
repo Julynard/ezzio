@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { api, onClipboardChanged, type ClipItem, type TabStatus } from "../api";
 import { AccountChip } from "../hub/Badges";
 import { useAccounts } from "../accounts/context";
-import { asOfText, minutesText } from "../usage/format";
+import { asOfText, minutesText, resetText } from "../usage/format";
 import { Bar } from "../usage/Bar";
 import { useLive } from "../usage/useLive";
 
-export function UsagePanel({ status, visible, onClose }: { status: TabStatus | null; visible: boolean; onClose: () => void }) {
+export function UsagePanel({ status, visible, onClose, onCompact }: { status: TabStatus | null; visible: boolean; onClose: () => void; onCompact?: () => void }) {
   const accounts = useLive(() => api.accountUsage(), [], visible) ?? [];
   const { byOrg } = useAccounts();
   const near = accounts.filter((a) => (a.five_hour?.pct ?? 0) >= 80);
@@ -17,8 +17,8 @@ export function UsagePanel({ status, visible, onClose }: { status: TabStatus | n
       {accounts.map((a) => (
         <div key={a.org} className="card">
           <div className="row-line"><AccountChip org={a.org} /><span className="meta">as of {asOfText(a.as_of)}</span></div>
-          <Bar label="5-hour window" pct={a.five_hour?.pct ?? null} />
-          <Bar label="Weekly" pct={a.seven_day?.pct ?? null} />
+          <Bar label="5-hour window" pct={a.five_hour?.pct ?? null} note={resetText(a.five_hour?.resets_at)} />
+          <Bar label="Weekly" pct={a.seven_day?.pct ?? null} note={resetText(a.seven_day?.resets_at)} />
         </div>
       ))}
       {near.map((a) => (
@@ -26,7 +26,10 @@ export function UsagePanel({ status, visible, onClose }: { status: TabStatus | n
       ))}
       {status && (
         <div className="card">
-          <div className="cap">This session</div>
+          <div className="row-line">
+            <span className="cap">This session</span>
+            <button className="btn small" disabled={!onCompact} title="Types /compact in the terminal. Press Enter to run it: Claude sums up the conversation so far to free up context." onClick={onCompact}>Compact</button>
+          </div>
           <Bar label="Context used" pct={status.context_pct} />
           {status.share !== null && <div className="row-line"><span>This session so far</span><span className="mono">~{status.share}% of 5h</span></div>}
           {status.minutes_left !== null && (
@@ -35,7 +38,7 @@ export function UsagePanel({ status, visible, onClose }: { status: TabStatus | n
           {status.resets_first && <span className="meta">At this pace, the 5-hour window resets before you reach the limit.</span>}
         </div>
       )}
-      <span className="meta">Numbers come from each account's latest status line, so an account shows its last known value until one of its sessions runs again.</span>
+      <span className="meta">Numbers come from each account's latest status line, so an account shows its last known value until one of its sessions runs again, or no number once that limit has reset.</span>
       <ClipboardList visible={visible} />
     </aside>
   );

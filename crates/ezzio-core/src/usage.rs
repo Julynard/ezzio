@@ -138,12 +138,10 @@ fn rows(stmt: &mut rusqlite::Statement, p: &[&dyn rusqlite::ToSql]) -> Result<Ve
     Ok(out.collect::<Result<_, _>>()?)
 }
 
-/// A window whose reset time has passed is empty again.
+/// None once the window has reset: the old number is over, and what was used
+/// since then (elsewhere, or in a folder Ezzio isn't connected to) isn't known.
 fn current(w: Option<Window>, now: DateTime<Utc>) -> Option<Window> {
-    w.map(|w| match w.resets_at {
-        Some(r) if r <= now => Window { pct: 0, resets_at: None },
-        _ => w,
-    })
+    w.filter(|w| w.resets_at.is_none_or(|r| r > now))
 }
 
 impl Index {

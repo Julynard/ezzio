@@ -7,7 +7,6 @@ import { FindBar, type Scope } from "./FindBar";
 import { entry, resized, useTermTitles } from "./host";
 import { keyAction } from "./keys";
 import { QuickCommands } from "./QuickCommands";
-import { StatusBar } from "./StatusBar";
 import { UsagePanel } from "./UsagePanel";
 import { useLive } from "../usage/useLive";
 import { skillBanner } from "../usage/format";
@@ -113,6 +112,13 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
     return () => { ro.disconnect(); clearTimeout(timer); el?.removeEventListener("paste", onPaste, true); el?.removeEventListener("contextmenu", onMenu); };
   }, [tab.id]);
 
+  // Types /compact and leaves Enter to the person: a half-written prompt must
+  // not be sent by a click, and /compact can take instructions.
+  const compact = () => {
+    api.writeTab(tab.id, "/compact").catch(() => {});
+    entry(tab.id).term.focus();
+  };
+
   useEffect(() => {
     if (!visible) return;
     onViewed();
@@ -133,7 +139,6 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
           )}
         </div>
       </div>
-      <StatusBar s={status} />
       {banner && view === "terminal" && <div className="skillbanner" role="status">{banner}</div>}
       {find && (
         <FindBar
@@ -157,7 +162,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
       <div className="termrow">
         <div className="termbox" ref={box} style={{ display: view === "terminal" ? "block" : "none" }} />
         {view !== "terminal" ? null : usage
-          ? <UsagePanel status={status} visible={visible} onClose={() => setUsage(false)} />
+          ? <UsagePanel status={status} visible={visible} onClose={() => setUsage(false)} onCompact={tab.alive ? compact : undefined} />
           : (
             <button className="usagerail" aria-label="Show usage and clipboard" title="Show usage and clipboard" onClick={() => setUsage(true)}>
               <span aria-hidden="true">‹</span><span className="usagerail-t">Usage &amp; Clipboard</span>

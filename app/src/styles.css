@@ -34,9 +34,6 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; line-height: 1.25; fo
 .search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--text); font: inherit; }
 .search:focus-within { border-color: #3a4252; }
 .kbd { color: var(--dim); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; }
-.hstatus { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 12px; }
-.live { display: flex; align-items: center; gap: 6px; }
-.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .icon-btn { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); display: flex; align-items: center; justify-content: center; }
 .icon-btn.on { background: var(--sel); }
 
@@ -106,7 +103,6 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .screen .title { font-weight: 600; margin-right: 0.75em; }
-.live i.off { background: var(--gone); }
 .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .row-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #1f2633; color: var(--muted); }
@@ -173,9 +169,6 @@ mark { background: #E8964A; color: #1a1208; border-radius: 2px; }
 .drag-ghost { position: fixed; z-index: 30; pointer-events: none; background: #1c2230; border: 1px solid var(--blue); color: var(--text); border-radius: 8px; padding: 4px 10px; font-size: 12px; }
 .panes.dragging { cursor: grabbing; user-select: none; }
 .drop-hint { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 30; background: var(--orange); color: #1a1208; font-weight: 600; border-radius: 8px; padding: 8px 14px; pointer-events: none; }
-.statusbar { display: flex; flex-wrap: wrap; gap: 0; padding: 6px 16px; border-bottom: 1px solid var(--line); background: #13161b; color: var(--soft); font-size: 12px; }
-.statusbar .sep::before { content: "·"; margin: 0 8px; color: var(--dim); }
-.statusbar .src { margin-left: auto; }
 .skillbanner { padding: 6px 16px; background: #1c2230; color: #b9ceff; border-bottom: 1px solid #2c3a55; font-size: 12px; }
 .termrow { flex: 1; min-height: 0; display: flex; }
 .termrow .termbox { flex: 1; min-width: 0; }
