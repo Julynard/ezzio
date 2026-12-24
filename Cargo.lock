@@ -1093,7 +1093,7 @@ dependencies = [
 
 [[package]]
 name = "ezzio-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "ezzio-core",
@@ -1114,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "ezzio-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "ezzio-hook"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "ezzio-core",
