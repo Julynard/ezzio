@@ -14,103 +14,86 @@ or affiliated with Anthropic.
 
 ## Install
 
-You only need [Claude Code](https://docs.claude.com/en/docs/claude-code),
-signed in once.
-
 1. Download `Ezzio_<version>_x64-setup.exe` from the
-   [latest release](https://github.com/Julynard/ezzio/releases/latest).
-2. Run it. No administrator rights needed.
-3. Follow the short setup. Ezzio finds your Claude Code sessions by itself.
+   [latest release](https://github.com/Julynard/ezzio/releases/latest) and run
+   it. No administrator rights needed.
+2. Follow the short setup. Ezzio finds your Claude Code sessions by itself. No
+   Claude Code yet? Ezzio can install it in WSL for you.
 
-**"Windows protected your PC"?** The installer isn't code-signed yet, so
-Windows warns about it. Click **More info**, then **Run anyway**. The
-installer is built from this repository by
+**"Windows protected your PC"?** The installer isn't code-signed yet. Click
+**More info**, then **Run anyway**. It is built from this repository by
 [GitHub Actions](.github/workflows/release.yml).
 
-Ezzio updates itself: when a new version is out, it offers to install it.
+Ezzio offers new versions when they are out.
 
 ## What you get
 
-**Know what each session is doing.** Every Claude Code session runs in its
-own tab. Bouncing dots mean Claude is working, orange means it finished and
-is waiting for you, green means idle. A desktop notification and the tray
-icon tell you when a session is done, even when Ezzio is in the background.
-
-**Find any session again.** All your sessions in one list, with clean
-transcripts and full-text search (Ctrl+K). Ezzio keeps a copy of each one,
-so they stay readable after Claude Code's 30-day cleanup.
+- **See what each session is doing.** Dots: working. Orange: waiting for you.
+  Green: idle. A notification tells you when one is done.
+- **Find any session again.** Full-text search (Ctrl+K), also after Claude
+  Code's 30-day cleanup.
+- **A terminal made for Claude Code.** Command buttons, find, image paste,
+  clickable links, tabs in their own window, and your plan usage.
+- **Files, photos and links** from all sessions in one place, with searchable
+  text in screenshots.
+- **Skills and projects.** Which skills you use, with an off switch, and every
+  project with its git status.
+- **Protected.** Lock keys and passwords found in your sessions behind a PIN.
+  Forget the PIN and they're gone for good.
+- **More than one Claude account,** if you have them.
 
 ![Session list with a session's latest turn](docs/media/sessions.png)
 
-**A terminal made for Claude Code.** Buttons for common slash commands; find in
-the session (Ctrl+Shift+F); paste images; Ctrl+click links; drag a tab out
-into its own window. A side panel shows your plan usage and when it resets,
-how full the session's context is, and your recent copies.
-
 ![Claude Code running in an Ezzio tab, with plan usage on the right](docs/media/terminal.png)
-
-**Files, photos and links.** Every screenshot, paste and file from your
-sessions in one place, and every link grouped by site. Text inside
-screenshots is searchable.
-
-![Links from all sessions, grouped by site](docs/media/links.png)
-
-**Also:**
-- **Skills:** which skills you actually use, and a switch to turn each off.
-- **Projects:** every folder you used Claude Code in, with its git status.
-  Start a new session there in one click.
-- **Protected:** keys and passwords found in your sessions can be locked
-  behind a PIN. Forget the PIN and they're gone for good.
-- **Move to another computer:** export your Claude Code setup (instructions,
-  settings, skills, hooks, memories, plugin list) to one file and import it on
-  the next one. You pick what goes in, account by account, and see every
-  change before it's made. Paths are changed to the new home folder.
-- **More than one Claude account?** Ezzio shows which account each session
-  used and lets you start or resume a session as either one. Optional; with
-  one account you never need it.
 
 Screenshots show made-up sample data.
 
-**Permission prompts stay on.** Claude Code asks before it runs commands or
-edits files, as usual. The **Skip permissions** switch in the header turns that
-off for new tabs (`--dangerously-skip-permissions`); it is off by default.
+## Move to a new computer
+
+1. **Old computer:** Settings → **Export setup…**, tick what to take, save the
+   file. With more than one account, nothing is ticked until you pick one.
+2. **New computer:** install Ezzio. **This computer** (in its setup and in
+   Settings) installs the latest WSL, Claude Code and Node.js if they're
+   missing, then helps you sign in. You see each command first.
+3. Settings → **Import setup…**, open the file, check the changes, import.
+4. Install your plugins with the button shown after the import.
+
+| Moves | Doesn't move |
+|---|---|
+| `CLAUDE.md`, settings, skills, commands, agents, hooks, memories | Sign-ins and chats |
+| The list of your plugins | Files that seem to hold a key or password (they're listed) |
+| Ezzio's account names, folder rules and groups | MCP servers in `.claude.json`, `.bashrc`, git settings, SSH keys |
+
+The file isn't encrypted and memories can be private: delete it afterwards.
+Moving works from WSL to WSL, or from Windows to Windows.
 
 ## What it changes on your computer
 
-- **Claude Code's `settings.json`:** Ezzio adds a `Stop` hook and a status
-  line wrapper, so it knows when a session is done and what its usage is. It
-  shows you the exact change first and keeps a backup. Your own status line
-  keeps working.
-- **Its own data folder,** chosen at setup: the search index, copies of
-  transcripts, saved images and pastes.
-- **An imported setup, if you ask for one:** the files you tick are written to
-  your Claude Code folders. You see the changes first, and replaced files are
-  copied to `~/.claude/ezzio-import-backup-<time>`.
-- **Nothing else.** Transcripts are only read. Your project files change only
-  when you ask, after a preview.
+- **Claude Code's `settings.json`:** a `Stop` hook and a wrapper around your
+  status line, which keeps working. You see the change first, and a backup is
+  kept.
+- **Its own data folder,** chosen at setup: search index, transcript copies,
+  images and pastes.
+- **Only when you ask:** an imported setup (replaced files are copied to
+  `~/.claude/ezzio-import-backup-<time>`), programs and plugins you have it
+  install, and project files after a preview.
+
+Transcripts are only read. Claude Code's permission prompts stay on; the **Skip
+permissions** switch turns them off for new tabs.
 
 ## Privacy
 
-Everything stays on your computer: no server, no sign-up, no telemetry.
-Ezzio goes online only to check this repository for a new version, and when
-you use `git` or `gh` features in Projects. It opens no network ports, so
-other computers and other programs can't connect to it.
+No server, no sign-up, no telemetry, no open network ports. Ezzio goes online
+only to look for a new version, for `git` and `gh` in Projects, and to install
+what you ask for.
 
-Ezzio's copies of your sessions are as private as Claude Code's own files:
-other Windows users can't read them by default, but anything running as you
-can. Lock your PC when you step away, and turn on device encryption (BitLocker) so a
-lost laptop doesn't expose them. Keys and passwords can additionally be
-locked behind a PIN in **Protected**.
-
-A setup file made by **Export setup** never holds sign-ins or chats, and files
-that seem to hold a key or password are left out. It isn't encrypted, and
-memories can be private: keep the file to yourself.
+Its copies of your sessions are as private as Claude Code's own files: anything
+running as you can read them. Lock your PC and turn on device encryption.
+See also [SECURITY.md](SECURITY.md).
 
 ## Build from source
 
-For working on Ezzio itself (Windows).
-
-You need [Git](https://git-scm.com), [Rust](https://rustup.rs) (stable,
+On Windows, you need [Git](https://git-scm.com), [Rust](https://rustup.rs) (stable,
 MSVC), [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 with "Desktop development with C++", and [Node.js](https://nodejs.org) 20.19
 or newer.
@@ -124,8 +107,7 @@ npm run tauri build    # or make an installer (target\release\bundle)
 ```
 
 Tests: `npm test` (in `app`) and `cargo test` (repo root). Design notes:
-[`docs/`](docs/). README images come from [`scripts/media/`](scripts/media/),
-which runs the app's UI with made-up data.
+[`docs/`](docs/).
 
 ## License
 

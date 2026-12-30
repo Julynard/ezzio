@@ -12,6 +12,7 @@ pub mod history;
 pub mod hooks;
 pub mod index;
 pub mod launch;
+pub mod machine;
 pub mod organize;
 pub mod paste;
 pub mod projects;

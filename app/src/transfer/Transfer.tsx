@@ -2,6 +2,7 @@ import { useState } from "react";
 import { open as pickFile, save as pickTarget } from "@tauri-apps/plugin-dialog";
 import { useAccounts } from "../accounts/context";
 import { api } from "../api";
+import { useTerm } from "../term/context";
 import { count } from "../ui/notify";
 import {
   changeText, exportName, importable, orgsOf, orgsPicked, pickOrg, sections, startingPicks, toggle,
@@ -201,6 +202,7 @@ function ImportRow({ item, on, onFlip }: { item: PlanItem; on: boolean; onFlip: 
 }
 
 function DoneCard({ result, onClose }: { result: ImportDone; onClose: () => void }) {
+  const term = useTerm();
   return (
     <div className="card" role="status">
       <p>Imported {count(result.written, "file")}{result.added > 0 && ` and ${result.added} of Ezzio's own names, rules and groups`}.</p>
@@ -215,7 +217,8 @@ function DoneCard({ result, onClose }: { result: ImportDone; onClose: () => void
       <strong>Left to do</strong>
       <ol>
         {result.sign_in.length > 0 && <li>Sign in, in a terminal:<Commands lines={result.sign_in.map(([, command]) => command)} /></li>}
-        {result.plugin_commands.length > 0 && <li>Get your plugins, in a terminal:<Commands lines={result.plugin_commands} /></li>}
+        {result.plugin_commands.length > 0 && <li>Get your plugins, in a terminal:<Commands lines={result.plugin_commands} />
+          {result.can_install_plugins && <button className="btn" onClick={() => term.open({ kind: "Setup", job: { kind: "plugins" } })}>Run these in a tab</button>}</li>}
         <li>Use Connect… below for each folder that isn't connected yet.</li>
         <li>Set keys and other secrets again by hand. They weren't in the file.</li>
       </ol>

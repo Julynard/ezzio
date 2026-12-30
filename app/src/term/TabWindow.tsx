@@ -9,7 +9,7 @@ import { TerminalView } from "./TerminalView";
 import "../fonts";
 import "../styles.css";
 
-const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions, configDir: t.config_dir });
+const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions, configDir: t.config_dir, tool: !!t.tool });
 
 // One session in its own window (?window=tab&id=N), dragged out of the
 // Sessions strip. Closing the window puts it back there, still running.

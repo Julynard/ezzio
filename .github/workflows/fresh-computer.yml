@@ -1,0 +1,45 @@
+# Installs Claude Code and Node.js for real on a bare Ubuntu, with the same
+# scripts "Set up this computer" runs in WSL. It depends on other people's
+# servers, so it is no part of the tests a release waits for.
+name: Fresh computer
+
+on:
+  pull_request:
+    paths:
+      - crates/ezzio-core/src/machine.rs
+      - crates/ezzio-core/examples/machine_script.rs
+      - .github/workflows/fresh-computer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - name: Write the scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/s"
+          cargo run -q --locked -p ezzio-core --example machine_script -- probe > "$RUNNER_TEMP/s/probe"
+          cargo run -q --locked -p ezzio-core --example machine_script -- install basics claude node > "$RUNNER_TEMP/s/install"
+      - name: Set up a bare Ubuntu
+        run: |
+          cat > "$RUNNER_TEMP/s/run.sh" <<'EOF'
+          set -eu
+          apt-get update -qq && apt-get install -y -qq sudo >/dev/null
+          useradd -m -s /bin/bash sam
+          echo 'sam ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/sam
+          as_sam() { sudo -iu sam bash -lic "$(cat "/s/$1")"; }
+          before=$(as_sam probe); echo "$before"
+          echo "$before" | grep -q '^@ezzio end'
+          ! echo "$before" | grep -qE '^@ezzio (basics|claude|node)'
+          as_sam install
+          after=$(as_sam probe); echo "$after"
+          for what in basics claude node; do echo "$after" | grep -qE "^@ezzio $what .+"; done
+          EOF
+          docker run --rm -v "$RUNNER_TEMP/s:/s:ro" ubuntu:24.04 bash /s/run.sh

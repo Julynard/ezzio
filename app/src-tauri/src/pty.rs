@@ -40,6 +40,8 @@ pub struct TabInfo {
     pub skip_permissions: bool,
     /// Shown in its own window instead of the main window's tab strip.
     pub popped: bool,
+    /// Installs something or signs in (machine_cmds.rs): never a session.
+    pub tool: bool,
 }
 
 /// A tab. The pseudo-terminal parts are None once its process has ended; the
@@ -290,7 +292,7 @@ impl PtyManager {
         let mut ids: Vec<u32> = tabs.keys().copied().collect();
         ids.sort();
         for id in ids {
-            let Some(tab) = tabs.get_mut(&id) else { continue };
+            let Some(tab) = tabs.get_mut(&id).filter(|t| !t.info.tool) else { continue };
             if let Some(sid) = &tab.info.session_id {
                 // A tab opened before its session had a name (Ezzio named it
                 // after the folder) takes the name once the session has one.
@@ -357,6 +359,7 @@ mod tests {
             started_at: Utc::now(),
             skip_permissions: false,
             popped: false,
+            tool: false,
         }
     }
 

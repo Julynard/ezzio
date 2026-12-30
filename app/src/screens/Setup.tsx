@@ -3,6 +3,7 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { api, onDirsReady, type ConfigDirInfo, type SetupState } from "../api";
 import { useAccounts } from "../accounts/context";
 import { AccountsSettings } from "../accounts/AccountsSettings";
+import { MachineSetup } from "../machine/Machine";
 import { ConnectIntro, ConnectList, onWindows } from "./Connect";
 
 const STEPS = ["Storage", "Sources", "Accounts", "Connect"];
@@ -161,9 +162,10 @@ function Sources({ state, onChanged }: { state: SetupState; onChanged: () => voi
       {dirs === null && <p className="meta">Looking…</p>}
       {dirs?.length === 0 && (
         <p className="notice">
-          No Claude Code folders found yet. Install Claude Code (in WSL or Windows), run <span className="mono">claude</span> once and sign in, then click Look again.
+          No Claude Code folders found yet. {onWindows ? "Set it up in WSL below, or install it on Windows yourself. " : "Install Claude Code. "}Run <span className="mono">claude</span> once and sign in, then click Look again.
         </p>
       )}
+      {dirs?.length === 0 && <MachineSetup />}
       {dirs?.map((d) => (
         <div key={d.path} className="card">
           <div className="row-line">

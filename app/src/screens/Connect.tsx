@@ -3,6 +3,7 @@ import { api, onDirsReady, type ConnectItem } from "../api";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 import { FolderRules } from "../accounts/FolderRules";
 import { notify } from "../ui/notify";
+import { MachineSetup } from "../machine/Machine";
 import { TransferSettings } from "../transfer/Transfer";
 import { StorageSettings } from "./Storage";
 
@@ -140,6 +141,7 @@ export function Connect() {
   return (
     <div className="screen">
       <StartWithWindows />
+      <MachineSetup />
       <StorageSettings />
       <TransferSettings />
       <AccountsSettings />

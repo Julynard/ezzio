@@ -30,7 +30,7 @@ import { sessionsToMarkRead } from "./term/keys";
 
 export type View = "sessions" | "projects" | "files" | "skills" | "settings" | number;
 
-const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions, configDir: t.config_dir, popped: !!t.popped });
+const toTab = (t: TabInfo): Tab => ({ id: t.id, sessionId: t.session_id, title: t.title, alive: t.alive, exitCode: t.exit_code, skip: t.skip_permissions, configDir: t.config_dir, popped: !!t.popped, tool: !!t.tool });
 
 export default function App() {
   const [view, setView] = useState<View>("sessions");
@@ -228,7 +228,7 @@ export default function App() {
         {newOpen && <ErrorBoundary name="New session"><NewSession onStart={open} onCancel={() => setNewOpen(false)} /></ErrorBoundary>}
         <Toasts />
         {closeAsk && (
-          <CloseTabDialog title={closeAsk.title} onKeep={() => setCloseAsk(null)}
+          <CloseTabDialog title={closeAsk.title} tool={closeAsk.tool} onKeep={() => setCloseAsk(null)}
             onClose={() => { const id = closeAsk.id; setCloseAsk(null); closeNow(id); }} />
         )}
         {quitAsk && <QuitDialog running={tabs.filter((t) => t.alive).length} onCancel={() => setQuitAsk(false)} />}

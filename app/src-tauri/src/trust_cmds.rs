@@ -24,7 +24,7 @@ struct Trusted {
 }
 
 fn config_dir<R: Runtime>(app: &AppHandle<R>, id: u32) -> Option<String> {
-    app.state::<AppState>().ptys.list().into_iter().find(|t| t.id == id).map(|t| t.config_dir)
+    app.state::<AppState>().ptys.list().into_iter().find(|t| t.id == id && !t.tool).map(|t| t.config_dir)
 }
 
 fn alive<R: Runtime>(app: &AppHandle<R>, id: u32) -> bool {

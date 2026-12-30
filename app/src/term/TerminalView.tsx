@@ -50,7 +50,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
           // The browser pastes (text, or an image Ezzio saves); xterm would also send ^V.
           return false;
         case "palette":
-          setPalette(true);
+          if (!tab.tool) setPalette(true);
           return false;
         case "find":
           // Ctrl+Shift+F is Ezzio's find bar; Ctrl+F stays with the CLI.
@@ -154,14 +154,14 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
       )}
       {!tab.alive && (
         <div className="exited" role="status">
-          <span>Claude Code exited{tab.exitCode !== null ? ` (code ${tab.exitCode})` : ""}.</span>
+          <span>{tab.tool ? (tab.exitCode === 0 ? "Finished." : "This stopped before it was done. The messages below say why.") : `Claude Code exited${tab.exitCode !== null ? ` (code ${tab.exitCode})` : ""}.`}</span>
           {tab.sessionId && <button className="btn" onClick={onResume}>Resume</button>}
           <button className="btn" onClick={onClose}>Close</button>
         </div>
       )}
       <div className="termrow">
         <div className="termbox" ref={box} style={{ display: view === "terminal" ? "block" : "none" }} />
-        {view !== "terminal" ? null : usage
+        {view !== "terminal" || tab.tool ? null : usage
           ? <UsagePanel status={status} visible={visible} onClose={() => setUsage(false)} onCompact={tab.alive ? compact : undefined} />
           : (
             <button className="usagerail" aria-label="Show usage and clipboard" title="Show usage and clipboard" onClick={() => setUsage(true)}>
@@ -169,7 +169,7 @@ export function TerminalView({ tab, visible, onResume, onClose, onViewed, onSear
             </button>
           )}
       </div>
-      {view === "terminal" && <QuickCommands tabId={tab.id} alive={tab.alive} onAll={() => setPalette(true)} onTyped={(c) => { if (c === "/usage") setUsage(true); }} />}
+      {view === "terminal" && !tab.tool && <QuickCommands tabId={tab.id} alive={tab.alive} onAll={() => setPalette(true)} onTyped={(c) => { if (c === "/usage") setUsage(true); }} />}
       {palette && (
         <CommandPalette tabId={tab.id} configDir={tab.configDir} onClose={() => { setPalette(false); entry(tab.id).term.focus(); }} />
       )}

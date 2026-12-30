@@ -122,3 +122,15 @@ fn folder_labels() {
     assert_eq!(label_for(Path::new(r"C:\Users\dev\.claude")), r"Windows ~\.claude");
     assert_eq!(label_for(Path::new(r"D:\tools\claude")), r"D:\tools\claude");
 }
+
+#[test]
+fn a_fresh_sign_in_is_found_before_any_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join(".claude");
+    std::fs::create_dir(&dir).unwrap();
+    let find = || ezzio_core::sources::find_config_dirs(&[dir.clone()], std::time::Duration::from_secs(3)).len();
+    assert_eq!(find(), 0);
+    // For the default folder, Claude Code keeps the sign-in next to it.
+    std::fs::write(tmp.path().join(".claude.json"), "{}").unwrap();
+    assert_eq!(find(), 1);
+}

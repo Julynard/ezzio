@@ -1,10 +1,15 @@
 // Terminal tab list logic, kept pure so it can be tested.
 
-export type Tab = { id: number; sessionId: string | null; title: string; alive: boolean; exitCode: number | null; skip?: boolean; configDir?: string; popped?: boolean };
+export type Tab = { id: number; sessionId: string | null; title: string; alive: boolean; exitCode: number | null; skip?: boolean; configDir?: string; popped?: boolean; tool?: boolean };
 
 export type TabTarget =
   | { kind: "Resume"; session_id: string }
-  | { kind: "New"; config_dir: string; cwd: string | null; prompt?: string };
+  | { kind: "New"; config_dir: string; cwd: string | null; prompt?: string }
+  // Installs something or signs in, in a tab of its own (machine_cmds.rs).
+  | { kind: "Setup"; job: SetupJob };
+
+export type SetupJob = { kind: "install"; tools: Tool[] } | { kind: "signin" } | { kind: "plugins" };
+export type Tool = "basics" | "claude" | "node";
 
 // Resuming a session that already runs in a tab focuses that tab instead of
 // starting a second Claude Code on the same transcript.

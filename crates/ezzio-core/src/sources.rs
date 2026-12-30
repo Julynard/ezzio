@@ -132,7 +132,9 @@ pub fn find_config_dirs(roots: &[PathBuf], timeout: Duration) -> Vec<ConfigDir> 
         let root = root.clone();
         thread::spawn(move || {
             // A folder with sessions, or a fresh one Claude Code has signed in to.
-            let ok = root.join("projects").is_dir() || root.join(".claude.json").is_file();
+            // The default ~/.claude keeps that file next to it, not inside.
+            let beside = root.file_name().is_some_and(|n| n == ".claude") && root.is_dir() && root.with_file_name(".claude.json").is_file();
+            let ok = root.join("projects").is_dir() || root.join(".claude.json").is_file() || beside;
             let _ = tx.send((i, root, ok));
         });
     }
