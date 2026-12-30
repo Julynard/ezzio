@@ -29,7 +29,7 @@ fn what_runs_is_what_was_shown() {
     for t in [Tool::Claude, Tool::Node] {
         assert!(s.contains(&format!("{{ {}; }} || fail", t.command())));
     }
-    assert!(!s.contains("sudo"));
+    assert!(!s.contains("install -y curl"), "only what was picked");
     assert!(s.find("claude.ai").unwrap() < s.find("nvm install").unwrap(), "in a fixed order");
     assert_eq!(s.matches("| bash; } || fail").count(), 1, "nothing twice");
 }
@@ -84,10 +84,10 @@ mod run {
     fn the_probe_finds_programs_with_their_version() {
         let home = tempfile::tempdir().unwrap();
         program(home.path(), "claude", "echo '9.9.9 (Claude Code)'");
-        program(home.path(), "node", "exit 1");
+        program(home.path(), "node", "echo 'error while loading shared libraries' >&2; exit 127");
         let (_, out) = bash(home.path(), ezzio_core::machine::PROBE);
         let f = parse_probe(&out).unwrap();
-        assert_eq!((f.claude.as_deref(), f.node.as_deref()), (Some("9.9.9 (Claude Code)"), Some("installed")));
+        assert_eq!((f.claude.as_deref(), f.node.as_deref()), (Some("9.9.9 (Claude Code)"), None), "one that doesn't start isn't installed");
     }
 
     #[test]

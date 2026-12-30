@@ -34,8 +34,10 @@ impl Tool {
         match self {
             Tool::Basics => "sudo apt-get update && sudo apt-get install -y curl git ca-certificates".into(),
             Tool::Claude => format!("curl -fsSL {CLAUDE_INSTALL} | bash"),
+            // Node needs libatomic, which a bare Ubuntu doesn't have: it installs
+            // but doesn't start. So it is started once, and that added if needed.
             Tool::Node => format!(
-                "mkdir -p ~/.nvm && export NVM_DIR=~/.nvm && {{ [ -s ~/.nvm/nvm.sh ] || curl -fsSL {NVM_INSTALL} | bash; }} && . ~/.nvm/nvm.sh && nvm install --lts"
+                "mkdir -p ~/.nvm && export NVM_DIR=~/.nvm && {{ [ -s ~/.nvm/nvm.sh ] || curl -fsSL {NVM_INSTALL} | bash; }} && . ~/.nvm/nvm.sh && nvm install --lts && {{ node --version || {{ sudo apt-get update && sudo apt-get install -y libatomic1 && node --version; }}; }}"
             ),
         }
     }
@@ -56,9 +58,9 @@ pub struct Found {
 
 /// Prints one marked line per fact; `.bashrc` may print lines of its own. A
 /// program under /mnt/ is Windows' own, which WSL puts on its PATH too: it
-/// doesn't count.
+/// doesn't count. Nor does one that can't say its version: it doesn't start.
 pub const PROBE: &str = r#"own() { p=$(command -v "$1" 2>/dev/null) || return 1; case "$p" in /mnt/*) return 1;; esac; }
-ver() { own "$1" && printf '@ezzio %s %s\n' "$1" "$("$1" --version </dev/null 2>/dev/null | head -n 1)"; }
+ver() { own "$1" && v=$("$1" --version </dev/null 2>/dev/null | head -n 1) && [ -n "$v" ] && printf '@ezzio %s %s\n' "$1" "$v"; }
 printf '\n@ezzio uid %s\n' "$(id -u)"
 own apt-get && printf '@ezzio apt yes\n'
 own curl && own git && printf '@ezzio basics yes\n'
@@ -74,7 +76,7 @@ pub fn parse_probe(out: &str) -> Option<Found> {
     for line in out.lines() {
         let Some(rest) = line.trim_end().strip_prefix("@ezzio ") else { continue };
         let (what, value) = rest.split_once(' ').unwrap_or((rest, ""));
-        let version = || Some(if value.is_empty() { "installed".to_string() } else { value.chars().take(60).collect() });
+        let version = || (!value.is_empty()).then(|| value.chars().take(60).collect());
         match what {
             "uid" => f.root = value == "0",
             "apt" => f.apt = true,
