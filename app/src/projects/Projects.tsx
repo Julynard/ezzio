@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, onProjectsChanged, type ConnectAsk, type GitAccount, type Project, type ProjectList } from "../api";
 import { useAccounts } from "../accounts/context";
+import { projectSessionDir } from "../accounts/model";
 import { Dialog } from "../files/Dialogs";
 import { useTerm } from "../term/context";
 import { act } from "../ui/notify";
@@ -134,8 +135,7 @@ function ProjectDetail({ p, onConnect }: { p: Project; onConnect: (a: ConnectAsk
 
   const newSession = async (prompt?: string) => {
     const org = await api.accountForFolder(p.path).catch(() => null);
-    const dir = (org && accounts.find((a) => a.org === org)?.login_dir) || p.config_dir;
-    term.open({ kind: "New", config_dir: dir, cwd: p.path, ...(prompt ? { prompt } : {}) });
+    term.open({ kind: "New", config_dir: projectSessionDir(accounts, org, p.config_dir), cwd: p.path, ...(prompt ? { prompt } : {}) });
   };
   const fetch = async () => {
     setFetching(true);

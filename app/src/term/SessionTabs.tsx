@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Project } from "../api";
 import { useAccounts } from "../accounts/context";
+import { projectSessionDir } from "../accounts/model";
 import { shortPath } from "../projects/model";
 import type { View } from "../App";
 import { useBusyTabs, useTermTitles } from "./host";
@@ -117,7 +118,7 @@ function StartMenu({ onClose, onNew, onOpen }: { onClose: () => void; onNew: () 
   const go = (t: TabTarget) => { onClose(); onOpen(t); };
   const inProject = async (p: Project) => {
     const org = await api.accountForFolder(p.path).catch(() => null);
-    go({ kind: "New", config_dir: (org && accounts.find((a) => a.org === org)?.login_dir) || p.config_dir, cwd: p.path });
+    go({ kind: "New", config_dir: projectSessionDir(accounts, org, p.config_dir), cwd: p.path });
   };
   return (
     <div className="stab-menu" ref={box} role="menu">
