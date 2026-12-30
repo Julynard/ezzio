@@ -3,6 +3,7 @@ import { api, onDirsReady, type ConnectItem } from "../api";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 import { FolderRules } from "../accounts/FolderRules";
 import { notify } from "../ui/notify";
+import { TransferSettings } from "../transfer/Transfer";
 import { StorageSettings } from "./Storage";
 
 type Pending = { path: string; kind: "connect" | "disconnect"; before: string; after: string };
@@ -140,6 +141,7 @@ export function Connect() {
     <div className="screen">
       <StartWithWindows />
       <StorageSettings />
+      <TransferSettings />
       <AccountsSettings />
       <FolderRules />
       <h1>Connect to Claude Code</h1>

@@ -193,7 +193,7 @@ pub fn local_path(dir: &ConfigDir, path: &str) -> PathBuf {
 
 /// Where `paths` really are. Windows can't follow links inside WSL, so WSL is
 /// asked; a path it can't resolve, or one outside WSL, stays as it is.
-fn real_paths(dir: &ConfigDir, paths: &[PathBuf]) -> Vec<PathBuf> {
+pub(crate) fn real_paths(dir: &ConfigDir, paths: &[PathBuf]) -> Vec<PathBuf> {
     #[cfg(windows)]
     if let Some(distro) = ezzio_core::trash::wsl_distro(&dir.path) {
         let linux: Vec<String> = paths.iter().filter_map(|p| ezzio_core::sources::wsl_linux_path(&p.to_string_lossy())).collect();

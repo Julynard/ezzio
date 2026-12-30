@@ -13,6 +13,7 @@ mod scanner;
 mod setup_cmds;
 mod skills_cmds;
 mod state;
+mod transfer_cmds;
 mod tray;
 mod trust_cmds;
 mod vault_cmds;
@@ -779,7 +780,7 @@ fn recent_commands(app: AppHandle) -> Result<Vec<String>, String> {
 }
 
 /// Each discovered folder and who it is signed in as.
-fn logins(app: &AppHandle) -> Result<Vec<(String, Identity)>, String> {
+pub(crate) fn logins(app: &AppHandle) -> Result<Vec<(String, Identity)>, String> {
     let dirs = app.state::<AppState>().dirs.lock().map_err(|e| e.to_string())?.clone();
     Ok(dirs
         .iter()
@@ -1305,6 +1306,10 @@ pub fn run() {
             skills_cmds::open_skill_file,
             autostart::get_autostart,
             autostart::set_autostart,
+            transfer_cmds::transfer_inventory,
+            transfer_cmds::transfer_export,
+            transfer_cmds::transfer_plan,
+            transfer_cmds::transfer_import,
             vault_cmds::vault_status,
             vault_cmds::set_pin,
             vault_cmds::unlock_vault,

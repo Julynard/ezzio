@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { SkillList, Switch } from "./skills/model";
 import type { FileRow, LinkRow } from "./files/model";
+import type { Exported, ImportDone, ImportPlan, Inventory } from "./transfer/model";
 
 export type BackgroundTask = { tool_use_id: string; kind: string; description: string; started_at: string | null };
 
@@ -226,6 +227,10 @@ export const api = {
   protectText: (text: string) => invoke<void>("protect_text", { text }),
   protectFile: (id: number) => invoke<void>("protect_file", { id }),
   unprotectFile: (id: number) => invoke<void>("unprotect_file", { id }),
+  transferInventory: () => invoke<Inventory>("transfer_inventory"),
+  transferExport: (path: string, items: string[], orgs: string[]) => invoke<Exported>("transfer_export", { path, items, orgs }),
+  transferPlan: (path: string) => invoke<ImportPlan>("transfer_plan", { path }),
+  transferImport: (path: string, items: [string, string][]) => invoke<ImportDone>("transfer_import", { path, items }),
   quitApp: () => invoke<void>("quit_app"),
   listUnread: () => invoke<NumberedUnread[]>("list_unread"),
   markRead: (sessionId: string) => invoke<void>("mark_read", { sessionId }),
