@@ -56,16 +56,62 @@ fn candidate_roots() -> Vec<PathBuf> {
 
 #[cfg(windows)]
 pub(crate) fn wsl(args: &[&str]) -> Option<std::process::Output> {
+    wsl_within(args, WSL_TIMEOUT)
+}
+
+#[cfg(windows)]
+fn wsl_within(args: &[&str], timeout: Duration) -> Option<std::process::Output> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut cmd = Command::new("wsl.exe");
     cmd.args(args).creation_flags(CREATE_NO_WINDOW);
-    output_with_timeout(cmd, WSL_TIMEOUT)
+    output_with_timeout(cmd, timeout)
 }
 
 #[cfg(windows)]
 fn wsl_distros() -> Vec<String> {
-    wsl(&["-l", "-q"]).map(|o| parse_wsl_list(&o.stdout)).unwrap_or_default()
+    distros().unwrap_or_default()
+}
+
+/// The WSL distros, the default one first; an error when WSL doesn't answer.
+/// Without WSL or without a distro, wsl.exe fails and prints help: that text
+/// is no list.
+#[cfg(windows)]
+pub(crate) fn distros() -> Result<Vec<String>, String> {
+    match wsl(&["-l", "-q"]) {
+        Some(o) if o.status.success() => Ok(parse_wsl_list(&o.stdout)),
+        Some(_) => Ok(Vec::new()),
+        // No wsl.exe at all is an answer too.
+        None if !wsl_exe_exists() => Ok(Vec::new()),
+        None => Err("WSL didn't answer.".into()),
+    }
+}
+
+#[cfg(windows)]
+fn wsl_exe_exists() -> bool {
+    std::env::var("SystemRoot").is_ok_and(|r| PathBuf::from(r).join("System32").join("wsl.exe").is_file())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn distros() -> Result<Vec<String>, String> {
+    Ok(Vec::new())
+}
+
+/// What is installed in a distro; None when it can't be told. Waits longer
+/// than other questions: the distro may have to start first.
+pub(crate) fn probe(distro: &str) -> Option<ezzio_core::machine::Found> {
+    #[cfg(windows)]
+    {
+        let launch = ezzio_core::machine::in_wsl(distro, ezzio_core::machine::PROBE);
+        let args: Vec<&str> = launch.args.iter().map(String::as_str).collect();
+        let out = wsl_within(&args, Duration::from_secs(40))?;
+        ezzio_core::machine::parse_probe(&String::from_utf8_lossy(&out.stdout))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = distro;
+        None
+    }
 }
 
 #[cfg(windows)]

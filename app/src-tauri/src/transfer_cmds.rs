@@ -12,6 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::discover;
+use crate::machine_cmds::PluginQueue;
 use crate::state::AppState;
 use crate::with_index;
 
@@ -85,6 +86,8 @@ pub struct ImportDone {
     added: usize,
     /// Folders nobody has signed in to yet, and the command that does it.
     sign_in: Vec<(String, String)>,
+    /// The plugin commands can run in an Ezzio tab (see machine_cmds.rs).
+    can_install_plugins: bool,
     /// Something that didn't work but lost nothing.
     note: Option<String>,
 }
@@ -100,6 +103,11 @@ pub fn transfer_import(app: AppHandle, path: String, items: Vec<(String, String)
         note = Some(format!("The files were imported, but Ezzio's own names and rules weren't: {e}"));
         0
     });
+    let queue = wsl_distro(&first.path).filter(|_| !done.plugin_commands.is_empty()).map(|d| (d, done.plugin_commands.clone()));
+    let can_install_plugins = queue.is_some();
+    if let Ok(mut q) = app.state::<PluginQueue>().0.lock() {
+        *q = queue;
+    }
     let mut sign_in = Vec::new();
     for name in &done.dirs {
         let dir = home.local.join(name);
@@ -116,7 +124,7 @@ pub fn transfer_import(app: AppHandle, path: String, items: Vec<(String, String)
     }
     let _ = app.emit("dirs-ready", ());
     let _ = app.emit("accounts-changed", ());
-    Ok(ImportDone { done, added, sign_in, note })
+    Ok(ImportDone { done, added, sign_in, can_install_plugins, note })
 }
 
 /// Files written from Windows aren't runnable in WSL until WSL says so.

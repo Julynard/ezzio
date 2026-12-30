@@ -14,8 +14,8 @@ or affiliated with Anthropic.
 
 ## Install
 
-You only need [Claude Code](https://docs.claude.com/en/docs/claude-code),
-signed in once.
+You need [Claude Code](https://docs.claude.com/en/docs/claude-code), signed in
+once. Don't have it yet? Ezzio can install it in WSL for you, during its setup.
 
 1. Download `Ezzio_<version>_x64-setup.exe` from the
    [latest release](https://github.com/Julynard/ezzio/releases/latest).
@@ -61,6 +61,9 @@ screenshots is searchable.
   Start a new session there in one click.
 - **Protected:** keys and passwords found in your sessions can be locked
   behind a PIN. Forget the PIN and they're gone for good.
+- **Set up this computer:** Ezzio checks for WSL, Claude Code and Node.js, and
+  installs the latest of what's missing once you agree. You see each command
+  first and it runs in a tab.
 - **Move to another computer:** export your Claude Code setup (instructions,
   settings, skills, hooks, memories, plugin list) to one file and import it on
   the next one. You pick what goes in, account by account, and see every
@@ -86,14 +89,17 @@ off for new tabs (`--dangerously-skip-permissions`); it is off by default.
 - **An imported setup, if you ask for one:** the files you tick are written to
   your Claude Code folders. You see the changes first, and replaced files are
   copied to `~/.claude/ezzio-import-backup-<time>`.
+- **Programs, if you ask for them:** WSL, Claude Code, Node.js, curl, git and
+  plugins, each with its own official installer. You see the command first.
 - **Nothing else.** Transcripts are only read. Your project files change only
   when you ask, after a preview.
 
 ## Privacy
 
 Everything stays on your computer: no server, no sign-up, no telemetry.
-Ezzio goes online only to check this repository for a new version, and when
-you use `git` or `gh` features in Projects. It opens no network ports, so
+Ezzio goes online only to check this repository for a new version, when you use
+`git` or `gh` features in Projects, and when you have it install something
+(from Microsoft, claude.ai, GitHub, nodejs.org, Ubuntu or a plugin's own source). It opens no network ports, so
 other computers and other programs can't connect to it.
 
 Ezzio's copies of your sessions are as private as Claude Code's own files:

@@ -6,6 +6,7 @@ mod browser;
 mod clipboard;
 mod discover;
 mod files_cmds;
+mod machine_cmds;
 mod ocr;
 mod projects_cmds;
 mod pty;
@@ -507,6 +508,7 @@ fn start_tab(app: &AppHandle, spec: &mut LaunchSpec, session_id: Option<String>,
         started_at: Utc::now(),
         skip_permissions: skip,
         popped: false,
+        tool: false,
     };
     state.ptys.open(&launch, &env, info, cols, rows, Arc::new(WindowSink(app.clone())))
 }
@@ -1151,6 +1153,7 @@ pub fn run() {
             app.manage(projects_cmds::Projects::default());
             app.manage(clipboard::Clips::default());
             app.manage(trust_cmds::Watches::default());
+            app.manage(machine_cmds::PluginQueue::default());
             clipboard::start(app.handle().clone());
             let store = UnreadStore::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
             let index = Index::open(&db).map_err(|e| Box::new(std::io::Error::other(e.to_string())))?;
@@ -1306,6 +1309,9 @@ pub fn run() {
             skills_cmds::open_skill_file,
             autostart::get_autostart,
             autostart::set_autostart,
+            machine_cmds::check_machine,
+            machine_cmds::install_wsl,
+            machine_cmds::open_setup_tab,
             transfer_cmds::transfer_inventory,
             transfer_cmds::transfer_export,
             transfer_cmds::transfer_plan,

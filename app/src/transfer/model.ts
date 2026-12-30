@@ -13,7 +13,7 @@ export type PlanItem = { id: string; kind: Kind; label: string; dir: string; fil
 export type ImportPlan = { made_at: string; home_from: string; home_to: string; items: PlanItem[] };
 export type ImportDone = {
   written: number; backup: string | null; failed: [string, string][]; dirs: string[]; plugin_commands: string[];
-  added: number; sign_in: [string, string][]; note: string | null;
+  added: number; sign_in: [string, string][]; can_install_plugins: boolean; note: string | null;
 };
 
 const SECTIONS: [string, Kind[]][] = [
@@ -51,7 +51,7 @@ export function orgsPicked(picked: Set<string>, items: Item[]): string[] {
   return orgsOf(items.filter((i) => picked.has(i.id)));
 }
 
-export function toggle(picked: Set<string>, id: string): Set<string> {
+export function toggle<T>(picked: Set<T>, id: T): Set<T> {
   const next = new Set(picked);
   if (!next.delete(id)) next.add(id);
   return next;

@@ -6,7 +6,7 @@ export function QuitDialog({ running, onCancel }: { running: number; onCancel: (
       <div className="card modal confirm" role="alertdialog" aria-label="Quit Ezzio">
         <h2>Quit Ezzio?</h2>
         <span className="meta">
-          Claude Code is running in {running} {running === 1 ? "tab" : "tabs"}. Quitting stops {running === 1 ? "it" : "them"}.
+          Claude Code or an installation is running in {running} {running === 1 ? "tab" : "tabs"}. Quitting stops {running === 1 ? "it" : "them"}.
           Closing the window instead keeps everything running.
         </span>
         <div className="actions">

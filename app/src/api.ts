@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { SkillList, Switch } from "./skills/model";
 import type { FileRow, LinkRow } from "./files/model";
+import type { Machine } from "./machine/model";
 import type { Exported, ImportDone, ImportPlan, Inventory } from "./transfer/model";
 
 export type BackgroundTask = { tool_use_id: string; kind: string; description: string; started_at: string | null };
@@ -61,6 +62,7 @@ export type TabInfo = {
   started_at: string;
   skip_permissions: boolean;
   popped?: boolean;
+  tool?: boolean;
 };
 export type SlashCommand = { name: string; description: string; source: string };
 export type UsageWindow = { pct: number; resets_at: string | null };
@@ -136,7 +138,11 @@ export const api = {
   resumeCommand: (id: string) => invoke<string>("resume_command_for", { id }),
   deletePreview: (ids: string[]) => invoke<DeletePreview>("delete_preview", { ids }),
   deleteSessions: (ids: string[], withFiles: boolean) => invoke<DeleteReport>("delete_sessions", { ids, withFiles }),
-  openTab: (target: import("./term/tabs").TabTarget, cols: number, rows: number) => invoke<TabInfo>("open_tab", { target, cols, rows }),
+  openTab: (target: import("./term/tabs").TabTarget, cols: number, rows: number) => target.kind === "Setup"
+    ? invoke<TabInfo>("open_setup_tab", { job: target.job, cols, rows })
+    : invoke<TabInfo>("open_tab", { target, cols, rows }),
+  checkMachine: (look: boolean) => invoke<Machine>("check_machine", { look }),
+  installWsl: () => invoke<void>("install_wsl"),
   writeTab: (id: number, data: string) => invoke<void>("write_tab", { id, data }),
   resizeTab: (id: number, cols: number, rows: number) => invoke<void>("resize_tab", { id, cols, rows }),
   closeTab: (id: number) => invoke<void>("close_tab", { id }),
