@@ -1,4 +1,6 @@
 // Accounts as the window shows them (see crates/ezzio-core/src/accounts.rs).
+import { ink } from "../theme/store";
+
 export type Account = {
   org: string;
   name: string;
@@ -12,8 +14,9 @@ export type Account = {
 export const ACCOUNT_COLORS = ["#E8964A", "#5B8DEF", "#4CC38A", "#C084FC", "#F472B6", "#FACC15"];
 
 // A badge in the account's colour: coloured text and border on a faint tint.
+// Light themes darken the text.
 export function badgeColors(color: string): { fg: string; bg: string; border: string } {
-  return { fg: color, border: color, bg: `${color}26` };
+  return { fg: ink(color), border: color, bg: `${color}26` };
 }
 
 // The folder a new session starts in: the chosen account's, else the default's.

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, onProjectsChanged, type ConfigDirInfo, type FolderRule, type Project } from "../api";
 import type { TabTarget } from "./tabs";
+import { ink } from "../theme/store";
 import { useAccounts } from "../accounts/context";
 import { Dropdown } from "../ui/Dropdown";
 import { newSessionDir, projectSessionDir } from "../accounts/model";
@@ -140,7 +141,7 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
                 const other = otherAccount(p);
                 return (
                   <button key={`${p.place}\n${p.path}`} className="side-item pick" onClick={() => startProject(p)}>
-                    <span className="pickname">{p.name}{p.made && <span className="madetag">Made by Ezzio</span>}{other && <span className="meta">uses <span style={{ color: other.color }}>{other.name}</span></span>}</span>
+                    <span className="pickname">{p.name}{p.made && <span className="madetag">Made by Ezzio</span>}{other && <span className="meta">uses <span style={{ color: other.color && ink(other.color) }}>{other.name}</span></span>}</span>
                     <span className="mono meta">{shortPath(p.path)}</span>
                   </button>
                 );

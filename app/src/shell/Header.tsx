@@ -6,10 +6,10 @@ import type { Tab } from "../term/tabs";
 export function Bell({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 256 256" aria-hidden="true">
-      <path d="M38 182a90 90 0 0 1 180 0z" fill="#E6E8EC" />
-      <rect x="116" y="74" width="24" height="26" fill="#E6E8EC" />
-      <circle cx="128" cy="58" r="28" fill="#E8964A" />
-      <rect x="18" y="194" width="220" height="30" rx="15" fill="#E6E8EC" />
+      <path d="M38 182a90 90 0 0 1 180 0z" fill="var(--text)" />
+      <rect x="116" y="74" width="24" height="26" fill="var(--text)" />
+      <circle cx="128" cy="58" r="28" fill="var(--orange)" />
+      <rect x="18" y="194" width="220" height="30" rx="15" fill="var(--text)" />
     </svg>
   );
 }
@@ -93,7 +93,7 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, waiting 
         <button className={view === "skills" ? "tab on" : "tab"} onClick={() => onView("skills")}>Skills</button>
       </nav>
       <label className="search">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A919E" strokeWidth="2" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" strokeWidth="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
         </svg>
         <input
@@ -113,7 +113,7 @@ export function Header({ view, onView, query, onQuery, searchRef, tabs, waiting 
         title="Settings"
         onClick={() => onView(view === "settings" ? "sessions" : "settings")}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9CDD4" strokeWidth="2" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--soft)" strokeWidth="2" aria-hidden="true">
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
         </svg>

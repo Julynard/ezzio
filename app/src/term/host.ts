@@ -7,6 +7,8 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import { useSyncExternalStore } from "react";
 import { api, onPtyOutput } from "../api";
+import { onTheme, themeNow } from "../theme/store";
+import { terminal } from "../theme/themes";
 import { termTitle } from "./tabs";
 import { handledByEzzio } from "./keys";
 import { ECHO_MS, REDRAW_MS, fresh, isBusy, noteOutput, quiet, type Activity } from "./activity";
@@ -23,16 +25,15 @@ export function setMuted(id: number, on: boolean) {
 }
 let listening = false;
 
-const THEME = {
-  background: "#0F1115",
-  foreground: "#E6E8EC",
-  cursor: "#E8964A",
-  selectionBackground: "#2A3550",
-  black: "#1A1E26", red: "#F08C8C", green: "#7FD6A4", yellow: "#F5C08E", blue: "#8FB4FF",
-  magenta: "#C9A2FF", cyan: "#7FD3E0", white: "#C9CDD4",
-  brightBlack: "#5A606B", brightRed: "#F5A3A3", brightGreen: "#A7E8C9", brightYellow: "#FACC15",
-  brightBlue: "#B9CEFF", brightMagenta: "#E2C6FF", brightCyan: "#A6E6EF", brightWhite: "#FFFFFF",
-};
+// Every open terminal takes a new theme at once.
+onTheme(() => {
+  const { theme, contrast } = terminal(themeNow().theme);
+  for (const { term } of entries.values()) {
+    if (term.options.theme?.background === theme.background && term.options.theme?.cursor === theme.cursor) continue;
+    term.options.theme = theme;
+    term.options.minimumContrastRatio = contrast;
+  }
+});
 
 export function startListening() {
   if (listening) return;
@@ -124,7 +125,8 @@ export function entry(id: number): TermEntry {
       fontFamily: '"JetBrains Mono", Consolas, monospace',
       fontSize: 13,
       cursorBlink: true,
-      theme: THEME,
+      theme: terminal(themeNow().theme).theme,
+      minimumContrastRatio: terminal(themeNow().theme).contrast,
     });
     const fit = new FitAddon();
     const search = new SearchAddon();

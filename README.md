@@ -40,6 +40,8 @@ Ezzio offers new versions when they are out.
   project with its git status.
 - **Protected.** Lock keys and passwords found in your sessions behind a PIN.
   Forget the PIN and they're gone for good.
+- **Eight color themes,** light and dark, or one that follows Windows. Switch
+  with Ctrl+Alt+T.
 - **More than one Claude account,** if you have them.
 
 ![Session list with a session's latest turn](docs/media/sessions.png)
