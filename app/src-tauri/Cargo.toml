@@ -1,6 +1,6 @@
 [package]
 name = "ezzio-app"
-version = "0.1.2"
+version = "0.1.3"
 description = "Ezzio: tray app and session hub for Claude Code"
 authors = ["Julynard"]
 license = "MIT"
