@@ -3,7 +3,7 @@ import { api, onProjectsChanged, type ConfigDirInfo, type FolderRule, type Proje
 import type { TabTarget } from "./tabs";
 import { useAccounts } from "../accounts/context";
 import { Dropdown } from "../ui/Dropdown";
-import { newSessionDir } from "../accounts/model";
+import { newSessionDir, projectSessionDir } from "../accounts/model";
 import { shortPath } from "../projects/model";
 import { defaultParent, homeOf, isTypedPath, pickProjects } from "./folderPick";
 
@@ -38,6 +38,13 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
     const sub = onProjectsChanged(load);
     return () => { sub.then((off) => off()); };
   }, []);
+  const [ruleOrgs, setRuleOrgs] = useState<Record<string, string | null>>({});
+  useEffect(() => {
+    let live = true;
+    Promise.all((projects ?? []).map(async (p) => [p.path, await api.accountForFolder(p.path).catch(() => null)] as const))
+      .then((l) => { if (live) setRuleOrgs(Object.fromEntries(l)); });
+    return () => { live = false; };
+  }, [projects]);
   const ruleDir = (org: string | null) => (org ? accounts.find((a) => a.org === org)?.login_dir ?? null : null);
   const typed = mode === "existing" && isTypedPath(query) ? query.trim() : "";
   // Until an account is picked by hand: the folder rule's account for a typed
@@ -76,8 +83,17 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
   const list = useMemo(() => pickProjects(projects ?? [], typed ? "" : query), [projects, query, typed]);
   const start = (configDir: string, folder: string) => onStart({ kind: "New", config_dir: configDir, cwd: folder.trim() || null });
   const startProject = async (p: Project) => {
-    const org = picked ? null : await api.accountForFolder(p.path).catch(() => null);
-    start(ruleDir(org) || (picked ? dir : p.config_dir) || dir, p.path);
+    if (picked) { start(dir, p.path); return; }
+    const org = await api.accountForFolder(p.path).catch(() => null);
+    start(projectSessionDir(accounts, org, p.config_dir), p.path);
+  };
+  // Named on the project when it isn't the account shown below the list.
+  const otherAccount = (p: Project) => {
+    if (picked || !(p.path in ruleOrgs)) return null;
+    const d = projectSessionDir(accounts, ruleOrgs[p.path], p.config_dir);
+    if (d === dir) return null;
+    const a = accounts.find((x) => x.login_dir === d || x.extra_dirs.includes(d));
+    return a ? { name: a.name, color: a.color } : { name: dirs.find((x) => x.path === d)?.label ?? d, color: undefined };
   };
   const create = async () => {
     setBusy(true);
@@ -120,12 +136,15 @@ export function NewSession({ onStart, onCancel }: { onStart: (t: TabTarget) => v
                     <button className="side-item" disabled={!dir} onClick={() => start(dir, "")}><span>Start in your home folder</span></button>
                     <span className="meta">No projects yet. You can also type a folder path above.</span>
                   </>)}
-              {!typed && list.map((p) => (
-                <button key={`${p.place}\n${p.path}`} className="side-item pick" onClick={() => startProject(p)}>
-                  <span className="pickname">{p.name}{p.made && <span className="madetag">Made by Ezzio</span>}</span>
-                  <span className="mono meta">{shortPath(p.path)}</span>
-                </button>
-              ))}
+              {!typed && list.map((p) => {
+                const other = otherAccount(p);
+                return (
+                  <button key={`${p.place}\n${p.path}`} className="side-item pick" onClick={() => startProject(p)}>
+                    <span className="pickname">{p.name}{p.made && <span className="madetag">Made by Ezzio</span>}{other && <span className="meta">uses <span style={{ color: other.color }}>{other.name}</span></span>}</span>
+                    <span className="mono meta">{shortPath(p.path)}</span>
+                  </button>
+                );
+              })}
             </div>
           </>
         ) : (
