@@ -237,9 +237,17 @@ fn entries(dir: &Path) -> std::io::Result<Vec<String>> {
 fn collect(home: &Home, real: RealPaths) -> (Vec<Raw>, Vec<LeftOut>) {
     let mut raws = Vec::new();
     let mut out = Vec::new();
+    // Which scripts the settings run. Read without Ezzio's wrapper, which hides
+    // the person's own command as hex on native Windows; one folder's settings
+    // may run a script kept in another's.
+    let settings: String = home
+        .dirs
+        .iter()
+        .filter_map(|d| fs::read_to_string(home.local.join(&d.name).join("settings.json")).ok())
+        .map(|t| settings_to_carry(&t).map(|(t, _)| t).unwrap_or(t))
+        .collect();
     for dir in &home.dirs {
         let root = home.local.join(&dir.name);
-        let settings = fs::read_to_string(root.join("settings.json")).unwrap_or_default();
         // Files and folders to walk: (path below home, where it is).
         let mut top: Vec<(String, PathBuf)> = Vec::new();
         for name in entries(&root).unwrap_or_default() {
@@ -283,7 +291,8 @@ fn collect(home: &Home, real: RealPaths) -> (Vec<Raw>, Vec<LeftOut>) {
 }
 
 fn follow(paths: &mut [(String, PathBuf)], real: RealPaths) {
-    let links: Vec<usize> = (0..paths.len()).filter(|i| is_link(&paths[*i].1)).collect();
+    // One that is there but can't be opened may be a link Windows doesn't show as one.
+    let links: Vec<usize> = (0..paths.len()).filter(|i| is_link(&paths[*i].1) || fs::metadata(&paths[*i].1).is_err()).collect();
     if links.is_empty() {
         return;
     }

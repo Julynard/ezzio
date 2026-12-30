@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, TimeZone, Utc};
 use ezzio_core::accounts::{EzzioSetup, FolderRule, SavedAccount, SavedRule};
+use ezzio_core::hooks::wrap_statusline_exe;
 use ezzio_core::index::Index;
 use ezzio_core::transfer::{apply_import, export, inventory, plan_import, Dir, Home, ImportPlan, Imported, State, ACCOUNTS, GROUPS};
 use serde_json::{json, Value};
@@ -241,6 +242,18 @@ fn linked_skills_travel_as_real_folders_and_deeper_links_stay_out() {
     let done = export(&h, &ids, &ezzio(), &real, &zip, now()).unwrap();
     assert_eq!(names_in(&zip), ["files/.claude/skills/brief/SKILL.md", "files/.claude/skills/greet/SKILL.md", "manifest.json"]);
     assert_eq!(done.left_out.iter().map(|l| l.path.as_str()).collect::<Vec<_>>(), [".claude/skills/greet/notes.md"]);
+}
+
+#[test]
+fn a_status_line_script_behind_ezzios_windows_wrapper_is_found() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = home(tmp.path(), r"C:\Users\ana", &[(".claude", None), (".claude-shop", None)]);
+    let command = wrap_statusline_exe("C:/Ezzio/ezzio-hook.exe", Some("bash ~/.claude/line.sh"));
+    put(&h.local, ".claude-shop/settings.json", &json!({ "statusLine": { "type": "command", "command": command } }).to_string());
+    put(&h.local, ".claude/line.sh", "echo hi\n");
+    put(&h.local, ".claude/unused.sh", "echo no\n");
+    let ids = all_ids(&h);
+    assert!(ids.contains(&".claude/line.sh".to_string()) && !ids.contains(&".claude/unused.sh".to_string()), "{ids:?}");
 }
 
 #[test]
