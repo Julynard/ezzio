@@ -23,6 +23,7 @@ import { TermContext } from "./term/context";
 import { dispose, entry, setMuted, startListening } from "./term/host";
 import { NewSession } from "./term/NewSession";
 import { SessionTabs } from "./term/SessionTabs";
+import { UpdatedBanner } from "./ui/UpdatedBanner";
 import { QuitDialog } from "./term/QuitDialog";
 import { closeTab, markExited, openOrFocus, type Tab, type TabTarget } from "./term/tabs";
 import { TerminalView } from "./term/TerminalView";
@@ -212,6 +213,7 @@ export default function App() {
           <SessionTabs tabs={tabs.filter((t) => !t.popped)} view={view} waiting={waiting} onView={setView} onClose={close} onNew={() => setNewOpen(true)} onOpen={open}
             onPopout={(id, x, y) => api.popoutTab(id, x, y).catch((e) => setError(String(e)))} />
         )}
+        {setupDone !== null && <UpdatedBanner newHere={!setupDone} />}
         {error && <div className="banner-error" role="alert">{error}<button className="linkish" onClick={() => setError("")}>Dismiss</button></div>}
         {view === "sessions" && setupDone === true && <ErrorBoundary key="hub" name="Sessions"><Hub query={query} focus={focusId} only={only} onClearOnly={() => setOnly(null)} /></ErrorBoundary>}
         {view === "sessions" && setupDone === false && <ErrorBoundary key="setup" name="Setup"><Setup step={setupStep} onStep={setSetupStep} onDone={() => setSetupDone(true)} /></ErrorBoundary>}
