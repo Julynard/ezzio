@@ -23,6 +23,7 @@ import { TermContext } from "./term/context";
 import { dispose, entry, setMuted, startListening } from "./term/host";
 import { NewSession } from "./term/NewSession";
 import { SessionTabs } from "./term/SessionTabs";
+import { QuickSwitch } from "./theme/QuickSwitch";
 import { UpdatedBanner } from "./ui/UpdatedBanner";
 import { QuitDialog } from "./term/QuitDialog";
 import { closeTab, markExited, openOrFocus, type Tab, type TabTarget } from "./term/tabs";
@@ -229,6 +230,7 @@ export default function App() {
         {dropOver && <div className="drop-hint">Drop to type the file's path into the prompt</div>}
         {newOpen && <ErrorBoundary name="New session"><NewSession onStart={open} onCancel={() => setNewOpen(false)} /></ErrorBoundary>}
         <Toasts />
+        <QuickSwitch />
         {closeAsk && (
           <CloseTabDialog title={closeAsk.title} tool={closeAsk.tool} onKeep={() => setCloseAsk(null)}
             onClose={() => { const id = closeAsk.id; setCloseAsk(null); closeNow(id); }} />

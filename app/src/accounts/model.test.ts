@@ -7,7 +7,7 @@ const acct = (org: string, over: Partial<Account> = {}): Account => ({
 
 describe("badgeColors", () => {
   it("uses the colour as border and text, a dark tint behind", () => {
-    expect(badgeColors("#5B8DEF")).toEqual({ fg: "#5B8DEF", border: "#5B8DEF", bg: "#5B8DEF26" });
+    expect(badgeColors("#5B8DEF")).toEqual({ fg: "color-mix(in srgb, #5B8DEF var(--ink), #000)", border: "#5B8DEF", bg: "#5B8DEF26" });
   });
 });
 

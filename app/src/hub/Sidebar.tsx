@@ -3,6 +3,7 @@ import { api, onDirsReady, type Group } from "../api";
 import { useTerm } from "../term/context";
 import { notify } from "../ui/notify";
 import { GROUP_COLORS } from "./model";
+import { ink } from "../theme/store";
 import { useAccounts } from "../accounts/context";
 import { barTone } from "../usage/format";
 import { useLive } from "../usage/useLive";
@@ -66,7 +67,7 @@ export function Sidebar(p: Props) {
             const on = connected!.some((c) => [a.login_dir!, ...a.extra_dirs].some((d) => inFolder(c, d)));
             return (
               <div key={a.org} className="row-line">
-                <span style={{ color: a.color }}>{a.name}</span>
+                <span style={{ color: ink(a.color) }}>{a.name}</span>
                 {on
                   ? <span className="meta">after its next session</span>
                   : <button className="linkish" title={`Ezzio isn't connected to ${a.name}'s Claude Code folder, so it can't see its usage`} onClick={term.openSettings}>Connect to see usage</button>}
@@ -134,8 +135,8 @@ function PlanLine({ name, color, five, week }: { name: string; color?: string; f
   const pct = (n: number | null) => <span className={n === null ? "meta" : `pct-${barTone(n)}`}>{n === null ? "–" : `${n}%`}</span>;
   return (
     <div className="planline" title={`${name}: 5-hour ${five === null ? "unknown" : `${five}%`}, weekly ${week === null ? "unknown" : `${week}%`}`}>
-      <div className="row-line"><span style={{ color }}>{name}</span><span>{pct(five)} · {pct(week)}</span></div>
-      <div className="track"><div className="fill" style={{ width: `${five ?? 0}%`, background: color }} /></div>
+      <div className="row-line"><span style={{ color: color && ink(color) }}>{name}</span><span>{pct(five)} · {pct(week)}</span></div>
+      <div className="track"><div className="fill" style={{ width: `${five ?? 0}%`, background: color && ink(color) }} /></div>
     </div>
   );
 }

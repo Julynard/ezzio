@@ -4,9 +4,12 @@ import App from "./App";
 import { Popover } from "./tray/Popover";
 import { TabWindow } from "./term/TabWindow";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { startTheme } from "./theme/store";
 
 // The same page runs the main window, the tray popover (?window=tray) and
 // sessions in their own window (?window=tab&id=N).
+startTheme();
+
 const params = new URLSearchParams(window.location.search);
 const kind = params.get("window");
 

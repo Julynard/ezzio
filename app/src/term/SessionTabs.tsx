@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Project } from "../api";
+import { ink } from "../theme/store";
 import { useAccounts } from "../accounts/context";
 import { projectSessionDir } from "../accounts/model";
 import { shortPath } from "../projects/model";
@@ -125,7 +126,7 @@ function StartMenu({ onClose, onNew, onOpen }: { onClose: () => void; onNew: () 
       <button role="menuitem" onClick={() => { onClose(); onNew(); }}>New session…</button>
       {accounts.filter((a) => a.login_dir).map((a) => (
         <button role="menuitem" key={a.org} onClick={() => go({ kind: "New", config_dir: a.login_dir!, cwd: null })}>
-          <span>New session as <span className="acctchip" style={{ color: a.color }}>{a.name}</span></span><span className="meta">home folder</span>
+          <span>New session as <span className="acctchip" style={{ color: ink(a.color) }}>{a.name}</span></span><span className="meta">home folder</span>
         </button>
       ))}
       {recent.length > 0 && <><hr /><span className="cap">Recent projects</span></>}

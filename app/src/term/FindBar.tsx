@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { themeNow } from "../theme/store";
 import { entry } from "./host";
 
 export type Scope = "terminal" | "session" | "all";
 
 // Every match is orange: dark for the others, bright with a light edge for the
-// current one. Backgrounds stay deep enough for the terminal's light text.
-const DECOR = {
+// current one. Deep enough for light text, or pale enough for dark text.
+const decor = () => themeNow().theme.kind === "light" ? {
+  matchBackground: "#FFE0B8",
+  activeMatchBackground: "#FFB45C",
+  activeMatchBorder: "#A94F0C",
+  matchOverviewRuler: "#D98A3D",
+  activeMatchColorOverviewRuler: "#A94F0C",
+} : {
   matchBackground: "#7A3F10",
   activeMatchBackground: "#E0670C",
   activeMatchBorder: "#FFC27A",
@@ -38,14 +45,14 @@ export function FindBar({ tabId, hasSession, scope, onScope, query, onQuery, onA
   useEffect(() => {
     const e = entry(tabId);
     if (scope !== "terminal" || !query) { e.search.clearDecorations(); setCount(null); return; }
-    e.search.findNext(query, { incremental: true, decorations: DECOR });
+    e.search.findNext(query, { incremental: true, decorations: decor() });
   }, [query, scope, tabId]);
 
   const step = (back: boolean) => {
     if (scope !== "terminal" || !query) return;
     const e = entry(tabId);
-    if (back) e.search.findPrevious(query, { decorations: DECOR });
-    else e.search.findNext(query, { decorations: DECOR });
+    if (back) e.search.findPrevious(query, { decorations: decor() });
+    else e.search.findNext(query, { decorations: decor() });
   };
 
   return (

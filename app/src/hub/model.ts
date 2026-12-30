@@ -1,4 +1,5 @@
 // Pure logic behind the session hub: filters, counts, badges and labels.
+import { badgeColors } from "../accounts/model";
 
 export type Status = "running" | "unread" | "done" | "gone";
 export type Filter = "all" | "unread" | "running" | "background" | "pinned" | "gone" | "archived" | "hidden";
@@ -73,14 +74,9 @@ export function projectCounts(rows: HubRow[]): { project: string; count: number 
     .sort((a, b) => b.count - a.count || a.project.localeCompare(b.project));
 }
 
-// Mockup badge colours (fg, bg, border), picked by a stable hash of the org id
-// until M4 lets the user name and colour accounts.
-const PALETTE = [
-  { fg: "#B9CEFF", bg: "#16233F", border: "#5B8DEF" },
-  { fg: "#F5C08E", bg: "#3A2614", border: "#E8964A" },
-  { fg: "#A7E8C9", bg: "#12301F", border: "#4CC38A" },
-  { fg: "#E2C6FF", bg: "#2A1840", border: "#C084FC" },
-];
+// Badge colours for an account without a name yet, picked by a stable hash of
+// the org id.
+const PALETTE = ["#5B8DEF", "#E8964A", "#4CC38A", "#C084FC"].map(badgeColors);
 
 export function orgBadge(orgId: string): { label: string; fg: string; bg: string; border: string } {
   let h = 0;

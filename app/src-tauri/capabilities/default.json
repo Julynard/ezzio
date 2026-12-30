@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Capability for the main window, the tray popover and sessions in their own window",
   "windows": ["main", "tray", "tab-*"],
-  "permissions": ["core:default", "core:window:allow-close", "notification:default", "dialog:allow-open", "dialog:allow-save", "updater:default"]
+  "permissions": ["core:default", "core:window:allow-close", "core:window:allow-set-theme", "notification:default", "dialog:allow-open", "dialog:allow-save", "updater:default"]
 }

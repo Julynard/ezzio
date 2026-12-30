@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, onPtyExit, onPtyOutput, onTabsChanged, type TabInfo } from "../api";
 import { AccountsProvider } from "../accounts/context";
 import { Toasts } from "../ui/Toasts";
+import { QuickSwitch } from "../theme/QuickSwitch";
 import { entry, useTermTitles } from "./host";
 import type { Tab } from "./tabs";
 import { TerminalView } from "./TerminalView";
@@ -59,6 +60,7 @@ export function TabWindow({ id }: { id: number }) {
           onViewed={() => { if (tab.sessionId) api.markRead(tab.sessionId).catch(() => {}); }}
           onSearchAll={() => {}} />
         <Toasts />
+        <QuickSwitch />
       </div>
     </AccountsProvider>
   );
