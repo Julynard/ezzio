@@ -200,7 +200,7 @@ struct Found {
 }
 
 /// Runs `f` on every item with a few threads; results keep the items' order.
-fn in_parallel<T: Send, R: Send>(items: Vec<T>, f: impl Fn(T) -> R + Sync) -> Vec<R> {
+pub(crate) fn in_parallel<T: Send, R: Send>(items: Vec<T>, f: impl Fn(T) -> R + Sync) -> Vec<R> {
     const THREADS: usize = 16;
     let n = items.len();
     let queue = Mutex::new(items.into_iter().enumerate());

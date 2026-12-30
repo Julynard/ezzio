@@ -219,6 +219,25 @@ pub fn plan_uninstall(settings_path: &Path) -> Result<InstallPlan, CoreError> {
     Ok(changed(settings_path, before, &root))
 }
 
+/// Takes everything Ezzio added out of a settings map.
+pub(crate) fn strip_ezzio(root: &mut Map<String, Value>) {
+    if remove_stop_hook(root) && root.get("hooks").and_then(Value::as_object).is_some_and(Map::is_empty) {
+        root.remove("hooks");
+    }
+    unwrap_status(root);
+}
+
+/// Ezzio's wrapper `ours`, around another status line command. None when
+/// `ours` isn't Ezzio's wrapper.
+pub(crate) fn rewrap_statusline(ours: &str, original: Option<&str>) -> Option<String> {
+    if unwrap_statusline_exe(ours).is_some() {
+        return Some(wrap_statusline_exe(ours.split(' ').find(|p| !p.is_empty())?, original));
+    }
+    unwrap_statusline(ours)?;
+    let (script, _) = ours.strip_prefix("sh \"")?.split_once('"')?;
+    Some(wrap_statusline(script, original))
+}
+
 fn remove_stop_hook(root: &mut Map<String, Value>) -> bool {
     let Some(hooks) = root.get_mut("hooks").and_then(Value::as_object_mut) else { return false };
     let Some(stop) = hooks.get_mut("Stop").and_then(Value::as_array_mut) else { return false };

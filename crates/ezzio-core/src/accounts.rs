@@ -388,3 +388,75 @@ pub fn copy_is_stale(original: &Path, copy: &Path) -> bool {
     let m = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
     matches!((m(original), m(copy)), (Some(o), Some(c)) if o > c)
 }
+
+/// Ezzio's own choices that travel in a setup file (see transfer.rs).
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize, Serialize)]
+pub struct EzzioSetup {
+    #[serde(default)]
+    pub accounts: Vec<SavedAccount>,
+    #[serde(default)]
+    pub rules: Vec<SavedRule>,
+    /// Name and colour. Their sessions stay behind: chats aren't exported.
+    #[serde(default)]
+    pub groups: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize)]
+pub struct SavedAccount {
+    pub org: String,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize)]
+pub struct SavedRule {
+    pub folder: String,
+    pub org: String,
+}
+
+fn is_color(c: &str) -> bool {
+    c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+impl Index {
+    /// Names, colours and folder rules of these accounts, and every group.
+    pub fn saved_setup(&self, orgs: &[String]) -> Result<EzzioSetup, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT org, name, color FROM accounts WHERE name IS NOT NULL AND color IS NOT NULL ORDER BY org")?;
+        let accounts: Vec<SavedAccount> =
+            stmt.query_map([], |r| Ok(SavedAccount { org: r.get(0)?, name: r.get(1)?, color: r.get(2)? }))?.collect::<Result<_, _>>()?;
+        Ok(EzzioSetup {
+            accounts: accounts.into_iter().filter(|a| orgs.contains(&a.org)).collect(),
+            rules: self
+                .folder_rules()?
+                .into_iter()
+                .filter(|r| orgs.contains(&r.org))
+                .map(|r| SavedRule { folder: r.folder, org: r.org })
+                .collect(),
+            groups: self.groups()?.into_iter().map(|g| (g.name, g.color)).collect(),
+        })
+    }
+
+    /// Adds what isn't here yet; a name, rule or group already set here stays
+    /// as it is. A rule may name an account that hasn't signed in on this
+    /// computer: it starts working once it does. Returns how many were added.
+    pub fn add_saved_setup(&self, s: &EzzioSetup) -> Result<usize, CoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut added = 0;
+        for a in s.accounts.iter().filter(|a| is_color(&a.color) && !a.name.trim().is_empty()) {
+            added += tx.execute(
+                "INSERT INTO accounts (org, name, color) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(org) DO UPDATE SET name = excluded.name, color = excluded.color WHERE accounts.name IS NULL",
+                params![a.org, a.name.trim(), a.color],
+            )?;
+        }
+        for r in &s.rules {
+            let Some(folder) = normalize_folder(&r.folder, None) else { continue };
+            added += tx.execute("INSERT OR IGNORE INTO folder_rules (folder, org) VALUES (?1, ?2)", params![folder, r.org])?;
+        }
+        for (name, color) in s.groups.iter().filter(|(n, c)| is_color(c) && !n.trim().is_empty()) {
+            added += tx.execute("INSERT OR IGNORE INTO groups (name, color) VALUES (?1, ?2)", params![name.trim(), color])?;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+}

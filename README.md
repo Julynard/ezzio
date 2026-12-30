@@ -61,6 +61,10 @@ screenshots is searchable.
   Start a new session there in one click.
 - **Protected:** keys and passwords found in your sessions can be locked
   behind a PIN. Forget the PIN and they're gone for good.
+- **Move to another computer:** export your Claude Code setup (instructions,
+  settings, skills, hooks, memories, plugin list) to one file and import it on
+  the next one. You pick what goes in, account by account, and see every
+  change before it's made. Paths are changed to the new home folder.
 - **More than one Claude account?** Ezzio shows which account each session
   used and lets you start or resume a session as either one. Optional; with
   one account you never need it.
@@ -79,6 +83,9 @@ off for new tabs (`--dangerously-skip-permissions`); it is off by default.
   keeps working.
 - **Its own data folder,** chosen at setup: the search index, copies of
   transcripts, saved images and pastes.
+- **An imported setup, if you ask for one:** the files you tick are written to
+  your Claude Code folders. You see the changes first, and replaced files are
+  copied to `~/.claude/ezzio-import-backup-<time>`.
 - **Nothing else.** Transcripts are only read. Your project files change only
   when you ask, after a preview.
 
@@ -94,6 +101,10 @@ other Windows users can't read them by default, but anything running as you
 can. Lock your PC when you step away, and turn on device encryption (BitLocker) so a
 lost laptop doesn't expose them. Keys and passwords can additionally be
 locked behind a PIN in **Protected**.
+
+A setup file made by **Export setup** never holds sign-ins or chats, and files
+that seem to hold a key or password are left out. It isn't encrypted, and
+memories can be private: keep the file to yourself.
 
 ## Build from source
 
